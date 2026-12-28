@@ -1,0 +1,215 @@
+// Runs a game on this PC. Solo games stay on this PC only. Hosting opens a second door that
+// friends on the same Wi-Fi can come through, but only with the 4-digit code.
+import http from 'node:http';
+import dgram from 'node:dgram';
+import os from 'node:os';
+import { randomInt } from 'node:crypto';
+import { Sim } from './sim.js';
+import { acceptSocket } from './ws.js';
+import { TICK_RATE } from '../shared/config.js';
+
+export const DISCOVERY_PORT = 47421;
+const LAN_PORT = 47422;
+const MAX_WRONG_CODES = 5;
+const TOKENS_PER_SECOND = 150; // most messages one player may send
+
+export class Game {
+  constructor({ discoveryPort = DISCOVERY_PORT } = {}) {
+    this.discoveryPort = discoveryPort;
+    this.links = new Map(); // player id -> connection
+    this.sim = null;
+    this.code = null;
+    this.lan = null;
+    this.udp = null;
+    this.wrong = new Map(); // address -> { count, until }
+  }
+
+  start() {
+    this.stop();
+    this.sim = new Sim({ send: (id, msg) => this.links.get(id)?.send(typeof msg === 'string' ? msg : JSON.stringify(msg)) });
+    let last = performance.now(), owed = 0;
+    this.timer = setInterval(() => {
+      const now = performance.now();
+      owed = Math.min(0.25, owed + (now - last) / 1000);
+      last = now;
+      let stepped = false;
+      while (owed >= 1 / TICK_RATE) {
+        this.sim.step(1 / TICK_RATE);
+        owed -= 1 / TICK_RATE;
+        stepped = true;
+      }
+      if (stepped) this.broadcast();
+    }, 10);
+    this.pinger = setInterval(() => {
+      for (const link of this.links.values()) {
+        if (Date.now() - link.lastHeard > 15000) link.close();
+        else link.ping();
+      }
+    }, 4000);
+  }
+
+  broadcast() {
+    const snap = JSON.stringify(this.sim.snapshot());
+    for (const [id, link] of this.links) {
+      const p = this.sim.players.get(id);
+      if (!p || link.backedUp) continue;
+      link.send(snap);
+      link.send(JSON.stringify(this.sim.status(p)));
+    }
+  }
+
+  stop() {
+    clearInterval(this.timer);
+    clearInterval(this.pinger);
+    for (const link of [...this.links.values()]) link.close();
+    this.links.clear();
+    this.closeLan();
+    this.sim = null;
+  }
+
+  closeLan() {
+    this.lan?.close();
+    this.lan?.closeAllConnections?.();
+    try { this.udp?.close(); } catch { /* already closed */ }
+    this.lan = this.udp = this.code = null;
+  }
+
+  // Lets friends on the same network in. Returns the code to give them.
+  async openLan() {
+    if (this.code) return this.code;
+    const code = String(randomInt(0, 10000)).padStart(4, '0');
+    this.lan = http.createServer((req, res) => { res.writeHead(404); res.end(); });
+    this.lan.on('upgrade', (req, socket) => {
+      socket.on('error', () => {});
+      if (req.url !== '/play') return socket.destroy();
+      this.connect(req, socket, { needCode: true });
+    });
+    this.lanPort = await listen(this.lan, LAN_PORT, '0.0.0.0');
+    this.udp = dgram.createSocket({ type: 'udp4', reuseAddr: true });
+    this.udp.on('error', () => {});
+    // Friends' PCs shout "who has code 1234?" and we answer if it's us.
+    this.udp.on('message', (data, from) => {
+      if (data.length > 200 || this.blocked(from.address)) return;
+      let q;
+      try { q = JSON.parse(data.toString()); } catch { return; }
+      if (q?.offduty !== 1 || q.code !== this.code) return;
+      this.udp.send(JSON.stringify({ offduty: 1, code: this.code, port: this.lanPort }), from.port, from.address);
+    });
+    await new Promise((done) => {
+      this.udp.once('error', done);
+      this.udp.bind(this.discoveryPort, done);
+    });
+    this.code = code;
+    return code;
+  }
+
+  blocked(address) {
+    const w = this.wrong.get(address);
+    return !!w && w.count >= MAX_WRONG_CODES && Date.now() < w.until;
+  }
+
+  wrongCode(address) {
+    const w = this.wrong.get(address);
+    const count = w && Date.now() < w.until ? w.count + 1 : 1;
+    if (this.wrong.size > 1000) this.wrong.clear();
+    this.wrong.set(address, { count, until: Date.now() + 60000 });
+  }
+
+  connect(req, socket, { needCode }) {
+    const address = req.socket.remoteAddress;
+    if (!this.sim || (needCode && this.blocked(address))) return socket.destroy();
+    const link = acceptSocket(req, socket);
+    if (!link) return;
+    let id = null, tokens = TOKENS_PER_SECOND, last = Date.now();
+    const refuse = (why) => { link.send(JSON.stringify({ t: 'no', why })); link.close(); };
+    const late = setTimeout(() => { if (!id) link.close(); }, 5000);
+    link.onmessage = (m) => {
+      const now = Date.now();
+      tokens = Math.min(TOKENS_PER_SECOND, tokens + ((now - last) / 1000) * TOKENS_PER_SECOND);
+      last = now;
+      if (--tokens < 0) return;
+      if (id) return this.sim?.input(id, m);
+      if (m?.t !== 'hello') return link.close();
+      if (needCode && m.code !== this.code) {
+        this.wrongCode(address);
+        return refuse('Wrong code');
+      }
+      // The player id is only known after joining, so hold the first messages until then.
+      const waiting = [];
+      const real = this.sim.send;
+      this.sim.send = (to, msg) => (this.links.has(to) ? real(to, msg) : waiting.push(msg));
+      try { id = this.sim.addPlayer(m.name); } finally { this.sim.send = real; }
+      if (!id) return refuse('That game is full');
+      this.links.set(id, link);
+      for (const msg of waiting) link.send(JSON.stringify(msg));
+    };
+    link.onclose = () => {
+      clearTimeout(late);
+      if (!id) return;
+      this.links.delete(id);
+      this.sim?.removePlayer(id);
+    };
+  }
+}
+
+export function listen(server, port, address) {
+  return new Promise((resolve, reject) => {
+    const tryPort = (p) => {
+      const fail = (e) => {
+        server.off('listening', ok);
+        if (e.code === 'EADDRINUSE' && p !== 0) tryPort(p < port + 10 ? p + 1 : 0);
+        else reject(e);
+      };
+      const ok = () => { server.off('error', fail); resolve(server.address().port); };
+      server.once('error', fail);
+      server.once('listening', ok);
+      server.listen(p, address);
+    };
+    tryPort(port);
+  });
+}
+
+// Asks the local network who is hosting the game with this code.
+export function findGame(code, { discoveryPort = DISCOVERY_PORT, wait = 2500, targets } = {}) {
+  return new Promise((resolve) => {
+    const sock = dgram.createSocket('udp4');
+    const ask = Buffer.from(JSON.stringify({ offduty: 1, code }));
+    let timer, again;
+    const finish = (found) => {
+      clearTimeout(timer);
+      clearInterval(again);
+      try { sock.close(); } catch { /* already closed */ }
+      resolve(found);
+    };
+    sock.on('error', () => finish(null));
+    sock.on('message', (data, from) => {
+      try {
+        const a = JSON.parse(data.toString());
+        if (a.offduty === 1 && a.code === code && Number.isInteger(a.port) && a.port > 0 && a.port < 65536) {
+          finish({ host: from.address, port: a.port });
+        }
+      } catch { /* not for us */ }
+    });
+    sock.bind(0, () => {
+      sock.setBroadcast(true);
+      const shout = () => {
+        for (const to of targets || broadcastAddresses()) sock.send(ask, discoveryPort, to, () => {});
+      };
+      shout();
+      again = setInterval(shout, 500);
+      timer = setTimeout(() => finish(null), wait);
+    });
+  });
+}
+
+function broadcastAddresses() {
+  const out = new Set(['127.0.0.1', '255.255.255.255']);
+  for (const list of Object.values(os.networkInterfaces())) {
+    for (const n of list) {
+      if (n.family !== 'IPv4' || n.internal) continue;
+      const ip = n.address.split('.').map(Number), mask = n.netmask.split('.').map(Number);
+      out.add(ip.map((b, i) => (b & mask[i]) | (~mask[i] & 255)).join('.'));
+    }
+  }
+  return out;
+}

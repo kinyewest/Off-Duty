@@ -1,0 +1,730 @@
+// The game itself. One Sim runs on the host's PC and decides everything that matters:
+// who got hit, who's wanted, who has which item. Players only send what they're trying to do.
+import {
+  MAX_PLAYERS, PLAYER, GUN, TASER, COP, PED, WANTED, INVENTORY, ITEMS, STARTING_ITEMS, STARTING_CASH, CARD_LIMIT,
+} from '../shared/config.js';
+import { buildCity, seededRandom, SPAWNS, DALE, POLICE_DOOR, EDGE, groundHeight } from '../shared/city.js';
+import { rayCity, rayPerson, canSee } from '../shared/physics.js';
+import { Nav } from './nav.js';
+import { TOWNSFOLK, COPS, LINES, SHOUTS, randomLook, copLook, DALE_LOOK, PLAYER_SHIRTS } from './people.js';
+
+const SLOTS = INVENTORY.hotbar + INVENTORY.bag;
+const round = (n) => Math.round(n * 100) / 100;
+const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+const yawTo = (a, b) => Math.atan2(-(b.x - a.x), -(b.z - a.z)); // yaw 0 faces north (-z)
+const turn = (from, to, most) => {
+  const d = Math.atan2(Math.sin(to - from), Math.cos(to - from));
+  return from + Math.max(-most, Math.min(most, d));
+};
+const isNum = (n) => typeof n === 'number' && Number.isFinite(n);
+
+export class Sim {
+  // send(playerId, message) delivers a message to one player.
+  constructor({ send = () => {}, seed = Date.now(), peds = PED.count, cops = COP.count } = {}) {
+    this.send = send;
+    this.rnd = seededRandom(seed);
+    this.t = 1; // never 0, because dead: 0 means alive
+    this.nextId = 1;
+    this.players = new Map();
+    this.npcs = new Map();
+    this.items = new Map();
+    this.city = buildCity();
+    this.nav = new Nav(this.city.solids);
+    this.names = [...TOWNSFOLK].sort(() => this.rnd() - 0.5);
+    this.copNames = [...COPS];
+    this.returning = []; // people waiting to come back
+    this.pathBudget = 0;
+    this.addNpc('dale', { x: DALE.x, z: DALE.z });
+    for (let i = 0; i < peds; i++) this.addNpc('ped', this.nav.randomSidewalk(this.rnd));
+    for (let i = 0; i < cops; i++) this.addNpc('cop', this.nav.randomSidewalk(this.rnd));
+  }
+
+  of(list) { return list[Math.floor(this.rnd() * list.length)]; }
+  tell(msg) { for (const id of this.players.keys()) this.send(id, msg); }
+  say(npc, text) { this.tell({ t: 'say', id: npc.id, text }); }
+
+  // ---- Players ------------------------------------------------------------------------
+  addPlayer(rawName) {
+    if (this.players.size >= MAX_PLAYERS) return null;
+    const clean = String(rawName ?? '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 16);
+    const used = new Set([...this.players.values()].map((p) => p.look.shirt));
+    const shirt = PLAYER_SHIRTS.find((c) => !used.has(c)) || PLAYER_SHIRTS[0];
+    const p = {
+      id: this.nextId++, kind: 'player', name: clean || 'Officer',
+      look: { ...randomLook(this.rnd), shirt, size: 1, wide: 1 },
+      x: 0, y: 0, z: 0, yaw: 0, pitch: 0, crouch: false, speed: 0, history: [],
+      hp: PLAYER.hp, hurtAt: -99, dead: 0, stun: 0, tp: 0, movedAt: 0,
+      inv: [], sel: 0, cash: STARTING_CASH, card: CARD_LIMIT, fireAt: 0, tazeAt: 0, reloading: 0,
+      wanted: 0, wantedUntil: 0, seenAt: -99, seenX: 0, seenZ: 0, grab: 0, talkAt: 0,
+    };
+    this.players.set(p.id, p);
+    this.giveKit(p);
+    this.send(p.id, { t: 'welcome', id: p.id, people: [...this.npcs.values()].map((n) => this.card(n)) });
+    this.spawn(p);
+    this.sendInv(p);
+    this.roster();
+    this.tell({ t: 'note', text: `${p.name} showed up` });
+    return p.id;
+  }
+
+  removePlayer(id) {
+    const p = this.players.get(id);
+    if (!p) return;
+    this.players.delete(id);
+    this.roster();
+    this.tell({ t: 'note', text: `${p.name} went home` });
+  }
+
+  roster() {
+    this.tell({ t: 'roster', players: [...this.players.values()].map((p) => ({ id: p.id, name: p.name, look: p.look })) });
+  }
+
+  giveKit(p) {
+    p.inv = new Array(SLOTS).fill(null);
+    STARTING_ITEMS.forEach((type, i) => { p.inv[i] = this.makeItem(type); });
+    p.sel = 0;
+  }
+
+  makeItem(type) { return type === 'gun' ? { type, ammo: GUN.mag } : { type }; }
+
+  sendInv(p) {
+    this.send(p.id, { t: 'inv', slots: p.inv, sel: p.sel, cash: p.cash, card: p.card });
+  }
+
+  spawn(p) {
+    const spot = SPAWNS[[...this.players.keys()].indexOf(p.id) % SPAWNS.length];
+    Object.assign(p, {
+      hp: PLAYER.hp, dead: 0, stun: 0, wanted: 0, wantedUntil: 0, seenAt: -99, grab: 0, reloading: 0, crouch: false,
+    });
+    // Fresh start: witnesses drop whatever they were about to report.
+    for (const n of this.npcs.values()) if (n.report?.id === p.id) n.report = null;
+    this.teleport(p, spot.x, spot.z, 0);
+  }
+
+  teleport(p, x, z, yaw) {
+    p.x = x; p.z = z; p.y = groundHeight(x, z); p.yaw = yaw; p.pitch = 0;
+    p.tp++;
+    p.movedAt = this.t;
+    p.history = [];
+    this.send(p.id, { t: 'tp', n: p.tp, x: p.x, y: p.y, z: p.z, yaw });
+  }
+
+  held(p) { return p.inv[p.sel]; }
+
+  // Everything a player's PC can ask for. Nothing in here is trusted.
+  input(id, m) {
+    const p = this.players.get(id);
+    if (!p || !m || typeof m !== 'object') return;
+    if (m.t === 'move') return this.move(p, m);
+    if (p.dead) return;
+    if (m.t === 'select' && Number.isInteger(m.slot) && m.slot >= 0 && m.slot < INVENTORY.hotbar) {
+      if (m.slot !== p.sel) p.reloading = 0;
+      p.sel = m.slot;
+    } else if (m.t === 'swap') this.swap(p, m.a, m.b);
+    else if (p.stun > this.t) return;
+    else if (m.t === 'fire') this.fire(p, m);
+    else if (m.t === 'reload') this.reload(p);
+    else if (m.t === 'drop') this.drop(p);
+    else if (m.t === 'use') this.use(p, m.id);
+  }
+
+  move(p, m) {
+    if (m.n !== p.tp || p.dead) return;
+    if (![m.x, m.y, m.z, m.yaw, m.pitch].every(isNum)) return;
+    p.yaw = m.yaw;
+    p.pitch = Math.max(-1.55, Math.min(1.55, m.pitch));
+    p.crouch = !!m.crouch;
+    if (p.stun > this.t) return;
+    const dt = Math.min(1, this.t - p.movedAt);
+    const d = Math.hypot(m.x - p.x, m.z - p.z);
+    const legal = d <= PLAYER.sprint * 1.3 * dt + 1.2 && m.y > -1 && m.y < 20 &&
+      Math.abs(m.x) <= EDGE.x && Math.abs(m.z) <= EDGE.z;
+    if (!legal) return this.teleport(p, p.x, p.z, p.yaw);
+    if (dt > 0) p.speed = d / dt;
+    p.x = m.x; p.y = m.y; p.z = m.z;
+    p.movedAt = this.t;
+  }
+
+  swap(p, a, b) {
+    if (![a, b].every((n) => Number.isInteger(n) && n >= 0 && n < SLOTS) || a === b) return;
+    if (a === p.sel || b === p.sel) p.reloading = 0;
+    [p.inv[a], p.inv[b]] = [p.inv[b], p.inv[a]];
+    this.sendInv(p);
+  }
+
+  drop(p) {
+    const it = this.held(p);
+    if (!it) return;
+    p.inv[p.sel] = null;
+    p.reloading = 0;
+    const dx = -Math.sin(p.yaw), dz = -Math.cos(p.yaw);
+    const room = rayCity(p.x, p.y + 1.2, p.z, dx, 0, dz, 1.6, this.city.solids) - 0.2;
+    const go = Math.max(0, Math.min(1.4, room));
+    this.placeItem(it, p.x + dx * go, p.y + 1.1, p.z + dz * go);
+    this.sendInv(p);
+  }
+
+  placeItem(it, x, y, z) {
+    if (this.items.size >= 80) this.items.delete(this.items.keys().next().value);
+    let floor = groundHeight(x, z);
+    for (const s of this.city.solids) {
+      if (x > s.x0 && x < s.x1 && z > s.z0 && z < s.z1 && s.y1 <= y + 0.1 && s.y1 > floor) floor = s.y1;
+    }
+    const id = this.nextId++;
+    this.items.set(id, { id, item: it, x, y, z, floor, vy: 0, yaw: this.rnd() * 6.28 });
+  }
+
+  use(p, id) {
+    const it = this.items.get(id);
+    if (it) {
+      if (Math.hypot(it.x - p.x, it.y - p.y - 1, it.z - p.z) > PLAYER.reach + 0.8) return;
+      const order = [p.sel, ...p.inv.keys()];
+      const slot = order.find((i) => !p.inv[i]);
+      if (slot === undefined) return this.send(p.id, { t: 'note', text: 'Your pockets are full' });
+      p.inv[slot] = it.item;
+      this.items.delete(id);
+      this.sendInv(p);
+      this.send(p.id, { t: 'note', text: `Picked up: ${ITEMS[it.item.type].name}` });
+      return;
+    }
+    const n = this.npcs.get(id);
+    if (!n || dist(n, p) > PLAYER.reach + 1 || n.dead || n.stun > this.t || p.talkAt > this.t) return;
+    p.talkAt = this.t + 0.8;
+    if (n.state === 'flee' || n.state === 'call') return this.say(n, 'STAY AWAY FROM ME!');
+    if (n.kind === 'cop' && n.target) return this.say(n, 'DON\'T MOVE!');
+    n.chatUntil = this.t + 3;
+    n.chatWith = p.id;
+    this.say(n, this.of(LINES[n.mood]));
+  }
+
+  // ---- Shooting -----------------------------------------------------------------------
+  reload(p) {
+    const it = this.held(p);
+    if (it?.type !== 'gun' || it.ammo >= GUN.mag || p.reloading) return;
+    p.reloading = this.t + GUN.reload;
+    this.tell({ t: 'reload', id: p.id });
+  }
+
+  fire(p, m) {
+    const it = this.held(p);
+    if (!it || (it.type !== 'gun' && it.type !== 'taser')) return;
+    if (!Array.isArray(m.d) || m.d.length !== 3 || !m.d.every(isNum)) return;
+    const len = Math.hypot(...m.d);
+    if (len < 0.5 || len > 1.5) return;
+    const d = m.d.map((v) => v / len);
+    if (it.type === 'gun') {
+      if (p.fireAt > this.t + 0.03 || p.reloading) return;
+      if (it.ammo <= 0) return this.reload(p);
+      it.ammo--;
+      p.fireAt = this.t + GUN.cooldown;
+      this.sendInv(p);
+    } else {
+      if (p.tazeAt > this.t + 0.03) return;
+      p.tazeAt = this.t + TASER.cooldown;
+    }
+    const eye = p.y + (p.crouch ? PLAYER.crouchEye : PLAYER.eye);
+    // Check against where everyone was on the shooter's screen, so lag doesn't eat your shots.
+    const when = isNum(m.at) ? Math.max(this.t - 0.4, Math.min(this.t, m.at)) : this.t;
+    this.shoot(p, it.type, p.x, eye, p.z, d, when);
+  }
+
+  // Fires a gun or taser and works out what it hit.
+  shoot(by, weapon, ox, oy, oz, [dx, dy, dz], when = this.t) {
+    const max = weapon === 'gun' ? GUN.range : TASER.range;
+    let reach = rayCity(ox, oy, oz, dx, dy, dz, max, this.city.solids);
+    let hit = null, head = false;
+    for (const c of [...this.players.values(), ...this.npcs.values()]) {
+      if (c === by || c.dead) continue;
+      if (by.kind === 'cop' && c.kind !== 'player') continue;
+      const was = this.pastPosition(c, when);
+      const r = rayPerson(ox, oy, oz, dx, dy, dz, { ...was, crouch: c.crouch }, c.stun > this.t);
+      if (r && r.t < reach) { reach = r.t; hit = c; head = r.head; }
+    }
+    const to = [ox + dx * reach, oy + dy * reach, oz + dz * reach].map(round);
+    this.tell({ t: 'shot', by: by.id, w: weapon, to, hit: hit?.id || 0, head, wall: !hit && reach < max - 0.01 });
+    if (weapon === 'gun') this.scare(by, ox, oz);
+    if (hit) {
+      if (weapon === 'gun') this.hurt(hit, by.kind === 'cop' ? COP.gunDamage : head ? GUN.head : GUN.body, by);
+      else this.tase(hit, by);
+      if (by.kind === 'player' && hit.kind !== 'player') this.crime(by, weapon === 'gun' ? 2 : 1, hit);
+    }
+    return hit;
+  }
+
+  pastPosition(c, when) {
+    for (let i = c.history.length - 1; i > 0; i--) {
+      const a = c.history[i - 1], b = c.history[i];
+      if (a.t <= when && b.t >= when) {
+        const k = b.t > a.t ? (when - a.t) / (b.t - a.t) : 0;
+        return { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, z: a.z + (b.z - a.z) * k };
+      }
+    }
+    return c;
+  }
+
+  hurt(c, amount, by) {
+    if (c.dead) return;
+    if (c.kind === 'dale') return this.say(c, 'Really? In MY bar?');
+    c.hp -= amount;
+    c.hurtAt = this.t;
+    if (c.hp > 0) {
+      if (c.kind === 'ped') this.flee(c, by);
+      if (c.kind === 'player') this.send(c.id, { t: 'hurt', from: [round(by.x), round(by.z)] });
+      return;
+    }
+    c.hp = 0;
+    c.dead = this.t;
+    c.stun = 0;
+    if (c.kind === 'player') {
+      c.wanted = 0;
+      c.reloading = 0;
+      this.send(c.id, { t: 'died', by: by.name });
+      this.tell({ t: 'note', text: `${by.name} took out ${c.name}` });
+    } else {
+      this.returning.push({ kind: c.kind, id: c.id, at: this.t + (c.kind === 'cop' ? COP.respawn : PED.respawn) });
+    }
+  }
+
+  tase(c, by) {
+    if (c.kind === 'dale') return this.say(c, 'That tickles. Knock it off.');
+    if (c.kind === 'player') {
+      c.stun = this.t + TASER.playerStun;
+      c.reloading = 0;
+      this.send(c.id, { t: 'tased' });
+    } else {
+      c.stun = this.t + TASER.stun;
+      c.path = null;
+      this.say(c, this.of(SHOUTS.tased));
+      if (c.kind === 'ped') { this.flee(c, by); c.callAt += TASER.stun; }
+    }
+    if (this.rnd() < TASER.peeChance) {
+      this.tell({ t: 'pee', id: c.id, x: round(c.x), z: round(c.z) });
+      if (c.kind !== 'player') c.sayLater = { at: this.t + TASER.stun + 0.6, text: this.of(SHOUTS.pee) };
+    }
+  }
+
+  // ---- Crime --------------------------------------------------------------------------
+  // Friends shooting friends is fine. Townsfolk are not.
+  crime(p, level, victim) {
+    const eyes = (n) => n.kind !== 'dale' && !n.dead && n.stun <= this.t && n !== victim &&
+      canSee(n.x, n.y + 1.6, n.z, p.x, p.y + 1.3, p.z, this.city.solids);
+    for (const n of this.npcs.values()) {
+      if (n.kind === 'cop' && dist(n, p) < COP.sight && eyes(n)) this.report(p, level);
+      if (n.kind === 'ped' && dist(n, p) < PED.witnessRange && eyes(n)) this.flee(n, p, level);
+    }
+    // Shooting or tasing a cop always counts: they know exactly who did it.
+    if (victim.kind === 'cop') this.report(p, level);
+    if (victim.kind === 'ped' && !victim.dead) this.flee(victim, p, level);
+  }
+
+  report(p, level) {
+    if (p.dead) return;
+    const fresh = !p.wanted;
+    p.wanted = Math.max(p.wanted, level);
+    this.spotted(p);
+    if (fresh) this.tell({ t: 'wanted', id: p.id, level });
+  }
+
+  spotted(p) {
+    p.seenAt = this.t;
+    p.seenX = p.x;
+    p.seenZ = p.z;
+    p.wantedUntil = this.t + WANTED.duration;
+  }
+
+  scare(by, x, z) {
+    for (const n of this.npcs.values()) {
+      if (n.dead || n === by) continue;
+      const d = Math.hypot(n.x - x, n.z - z);
+      if (n.kind === 'ped' && d < 22) this.flee(n, by);
+      if (n.kind === 'cop' && d < 40 && !n.target && by.kind === 'player') {
+        n.state = 'look';
+        n.lookUntil = this.t + 12;
+        n.goal = { x, z };
+        n.path = null;
+      }
+    }
+  }
+
+  // Run away. If they saw a crime they'll phone it in once they feel safe.
+  flee(n, from, crimeLevel = 0) {
+    if (n.dead) return;
+    if (crimeLevel && from.kind === 'player') {
+      if (!n.report || n.report.id !== from.id) {
+        n.report = { id: from.id, level: crimeLevel };
+        n.callAt = this.t + PED.callDelay[0] + this.rnd() * (PED.callDelay[1] - PED.callDelay[0]);
+      } else n.report.level = Math.max(n.report.level, crimeLevel);
+    }
+    if (n.state !== 'flee' && n.state !== 'call') {
+      n.path = null;
+      if (n.stun <= this.t && this.rnd() < 0.6) this.say(n, this.of(SHOUTS.flee));
+    }
+    if (n.state !== 'call') n.state = 'flee';
+    n.scaredOf = { x: from.x, z: from.z };
+    n.calmAt = this.t + 14;
+  }
+
+  // ---- Townsfolk and cops -------------------------------------------------------------
+  addNpc(kind, at) {
+    const n = {
+      id: this.nextId++, kind, x: at.x, y: groundHeight(at.x, at.z), z: at.z, yaw: this.rnd() * 6.28,
+      hp: kind === 'cop' ? COP.hp : PED.hp, dead: 0, stun: 0, speed: 0, history: [], path: null,
+      state: 'walk', waitUntil: 0, think: this.rnd() * 0.3, chatUntil: 0, calmAt: 0, callAt: 0, report: null,
+      target: null, grab: 0, gunAt: 0, tazeAt: 0, aimSince: 0,
+    };
+    if (kind === 'dale') {
+      Object.assign(n, { name: 'Dale', job: 'owns the bar', mood: 'dale', look: DALE_LOOK, yaw: DALE.yaw, state: 'stand' });
+    } else if (kind === 'cop') {
+      const name = this.copNames.shift() || 'Officer Smith';
+      Object.assign(n, { name, job: 'on duty', mood: 'cop', look: copLook(this.rnd) });
+    } else {
+      const who = this.names.shift() || ['Somebody', 'just visiting', 'cool'];
+      Object.assign(n, { name: who[0], job: who[1], mood: who[2], look: randomLook(this.rnd), who });
+    }
+    this.npcs.set(n.id, n);
+    this.tell({ t: 'person', person: this.card(n) });
+    return n;
+  }
+
+  card(n) { return { id: n.id, kind: n.kind, name: n.name, job: n.job, look: n.look }; }
+
+  comeBack() {
+    this.returning = this.returning.filter((r) => {
+      if (r.at > this.t) return true;
+      const old = this.npcs.get(r.id);
+      this.npcs.delete(r.id);
+      if (r.kind === 'cop') {
+        if (old) this.copNames.push(old.name);
+        this.addNpc('cop', POLICE_DOOR);
+        return false;
+      }
+      if (old?.who) this.names.push(old.who);
+      // Come back somewhere nobody is looking.
+      let at = this.nav.randomSidewalk(this.rnd);
+      for (let i = 0; i < 12; i++) {
+        if (![...this.players.values()].some((p) => dist(p, at) < 35 &&
+          canSee(p.x, p.y + 1.6, p.z, at.x, 1.4, at.z, this.city.solids))) break;
+        at = this.nav.randomSidewalk(this.rnd);
+      }
+      this.addNpc('ped', at);
+      return false;
+    });
+  }
+
+  goTo(n, x, z, rushing) {
+    if (this.pathBudget <= 0) return false;
+    this.pathBudget--;
+    n.path = this.nav.path(n.x, n.z, x, z, { rushing });
+    return !!n.path;
+  }
+
+  // Walks along the current path. Returns true when there's nowhere left to go.
+  follow(n, speed, dt) {
+    let left = speed * dt;
+    while (left > 0 && n.path?.length) {
+      const to = n.path[0], d = dist(n, to);
+      if (d <= left) {
+        n.x = to.x; n.z = to.z;
+        left -= d;
+        n.path.shift();
+      } else {
+        n.x += ((to.x - n.x) / d) * left;
+        n.z += ((to.z - n.z) / d) * left;
+        n.yaw = turn(n.yaw, yawTo(n, to), 9 * dt);
+        left = 0;
+      }
+    }
+    n.y = groundHeight(n.x, n.z);
+    n.speed = n.path?.length ? speed : 0;
+    return !n.path?.length;
+  }
+
+  stepPed(n, dt) {
+    if (n.state === 'call') {
+      n.speed = 0;
+      if (this.t < n.callAt + PED.callTime) return;
+      const p = this.players.get(n.report?.id);
+      if (p) {
+        this.report(p, n.report.level);
+        this.send(p.id, { t: 'note', text: `${n.name} called the cops on you` });
+      }
+      n.report = null;
+      n.state = 'flee';
+      n.calmAt = this.t + 8;
+      return;
+    }
+    if (n.state === 'flee') {
+      if (n.report && this.t >= n.callAt) {
+        n.state = 'call';
+        n.callAt = this.t;
+        n.path = null;
+        this.say(n, this.of(SHOUTS.call));
+        return;
+      }
+      if (this.t > n.calmAt) { n.state = 'walk'; n.path = null; return; }
+      if (!n.path?.length) {
+        // Of a few random spots, run to the one farthest from the scary person.
+        let best = null, bestD = -1;
+        for (let i = 0; i < 6; i++) {
+          const s = this.nav.randomSidewalk(this.rnd);
+          const d = dist(s, n.scaredOf) - 0.5 * dist(s, n);
+          if (d > bestD || !best) { best = s; bestD = d; }
+        }
+        this.goTo(n, best.x, best.z, true);
+      }
+      this.follow(n, PED.run, dt);
+      return;
+    }
+    if (n.chatUntil > this.t) {
+      const p = this.players.get(n.chatWith);
+      if (p) n.yaw = turn(n.yaw, yawTo(n, p), 6 * dt);
+      n.speed = 0;
+      return;
+    }
+    if (n.waitUntil > this.t) { n.speed = 0; return; }
+    if (!n.path?.length) {
+      const s = this.rnd() < 0.15 ? this.nav.randomBarSpot(this.rnd) : this.nav.randomSidewalk(this.rnd);
+      this.goTo(n, s.x, s.z, false);
+      if (!n.path?.length) { n.speed = 0; return; }
+    }
+    if (this.follow(n, PED.walk, dt)) n.waitUntil = this.t + 1 + this.rnd() * 7;
+  }
+
+  copSees(n, p) {
+    const d = dist(n, p);
+    if (d > COP.sight) return false;
+    if (d > COP.closeSense && n.target !== p.id) {
+      const facing = (-Math.sin(n.yaw) * (p.x - n.x) - Math.cos(n.yaw) * (p.z - n.z)) / d;
+      if (facing < COP.fov) return false;
+    }
+    const top = p.crouch ? 0.9 : 1.5;
+    return canSee(n.x, n.y + 1.62, n.z, p.x, p.y + top, p.z, this.city.solids);
+  }
+
+  stepCop(n, dt) {
+    // Look around a few times a second, not every tick.
+    n.think -= dt;
+    if (n.think <= 0) {
+      n.think = 0.2;
+      let best = null, bestD = Infinity;
+      n.sees = 0;
+      for (const p of this.players.values()) {
+        if (!p.wanted || p.dead) continue;
+        const sees = this.copSees(n, p), d = dist(n, p);
+        if (sees) this.spotted(p);
+        // Radio: everyone chases while somebody has eyes on you.
+        const known = this.t - p.seenAt < WANTED.lostAfter;
+        const score = d - (sees ? 100 : 0);
+        if ((sees || known) && score < bestD) { best = p; bestD = score; n.sees = sees ? p.id : 0; }
+      }
+      if (best && n.target !== best.id) {
+        if (n.sees && !n.target) this.say(n, this.of(SHOUTS.spot));
+        n.grab = 0;
+        n.aimSince = this.t;
+        n.path = null;
+      }
+      if (!best && n.target) {
+        const p = this.players.get(n.target);
+        n.state = 'walk';
+        n.path = null;
+        if (p?.wanted && !p.dead) {
+          n.state = 'look';
+          n.lookUntil = this.t + WANTED.searchTime;
+          n.goal = { x: p.seenX, z: p.seenZ };
+          if (this.rnd() < 0.5) this.say(n, this.of(SHOUTS.lost));
+        }
+      }
+      n.target = best ? best.id : null;
+      n.replan = true;
+    }
+
+    const p = n.target && this.players.get(n.target);
+    if (p && p.wanted && !p.dead) return this.chase(n, p, dt);
+
+    n.grab = 0;
+    if (n.state === 'look') {
+      if (this.t > n.lookUntil) { n.state = 'walk'; n.path = null; return; }
+      if (n.goal) {
+        if (this.goTo(n, n.goal.x, n.goal.z, true) || this.pathBudget > 0) n.goal = null;
+      } else if (!n.path?.length) {
+        // Poke around nearby
+        const s = this.nav.point(this.nav.nearest(n.x + (this.rnd() - 0.5) * 26, n.z + (this.rnd() - 0.5) * 26));
+        this.goTo(n, s.x, s.z, true);
+      }
+      this.follow(n, COP.run * 0.75, dt);
+      return;
+    }
+    if (n.chatUntil > this.t) {
+      const who = this.players.get(n.chatWith);
+      if (who) n.yaw = turn(n.yaw, yawTo(n, who), 6 * dt);
+      n.speed = 0;
+      return;
+    }
+    if (n.waitUntil > this.t) { n.speed = 0; n.yaw += Math.sin(this.t * 0.7 + n.id) * dt * 0.6; return; }
+    if (!n.path?.length) {
+      const s = this.nav.randomSidewalk(this.rnd);
+      this.goTo(n, s.x, s.z, false);
+    }
+    if (this.follow(n, COP.walk, dt)) n.waitUntil = this.t + 1 + this.rnd() * 4;
+  }
+
+  chase(n, p, dt) {
+    const d = dist(n, p), sees = n.sees === p.id;
+    n.state = 'chase';
+    if (sees && d < COP.grabRange && Math.abs(p.y - n.y) < 1.6) {
+      n.speed = 0;
+      n.yaw = turn(n.yaw, yawTo(n, p), 10 * dt);
+      n.grab += dt * (p.stun > this.t ? 2 : 1);
+      if (n.grab >= COP.grabTime) this.bust(p, n);
+      return;
+    }
+    n.grab = Math.max(0, n.grab - dt * 2);
+
+    const ready = this.t - n.aimSince > 1.1;
+    if (sees && ready && p.stun <= this.t) {
+      if (p.wanted >= 2 && d < COP.gunRange && this.t > n.gunAt) {
+        n.gunAt = this.t + COP.gunCooldown * (0.8 + this.rnd() * 0.5);
+        this.copShoot(n, p, 'gun', 0.62 - d * 0.018 - (p.speed > 4.5 ? 0.14 : 0));
+        return;
+      }
+      if (p.wanted === 1 && d < COP.taserRange && this.t > n.tazeAt) {
+        n.tazeAt = this.t + COP.taserCooldown;
+        this.copShoot(n, p, 'taser', 0.55);
+        return;
+      }
+    }
+    // Killers get shot at from a distance; everyone else gets run down.
+    if (p.wanted >= 2 && sees && d < 7 && p.stun <= this.t && p.hp > 40) {
+      n.speed = 0;
+      n.path = null;
+      n.yaw = turn(n.yaw, yawTo(n, p), 10 * dt);
+      return;
+    }
+    if (n.replan || !n.path?.length) {
+      const x = sees ? p.x : p.seenX, z = sees ? p.z : p.seenZ;
+      if (this.goTo(n, x, z, true)) n.replan = false;
+    }
+    this.follow(n, COP.run, dt);
+    if (sees) n.yaw = turn(n.yaw, yawTo(n, p), 10 * dt);
+  }
+
+  copShoot(n, p, weapon, chance) {
+    n.yaw = yawTo(n, p);
+    const oy = n.y + 1.45;
+    let dx = p.x - n.x, dy = p.y + (p.crouch ? 0.6 : 1.05) - oy, dz = p.z - n.z;
+    const d = Math.hypot(dx, dy, dz);
+    dx /= d; dy /= d; dz /= d;
+    if (this.rnd() > chance) {
+      // Miss to one side, by enough to actually miss.
+      const side = (this.rnd() < 0.5 ? -1 : 1) * (0.55 + this.rnd() * 0.5) / d;
+      const sx = -dz * side, sz = dx * side;
+      dx += sx; dz += sz; dy += (this.rnd() * 0.5) / d;
+      const l = Math.hypot(dx, dy, dz);
+      dx /= l; dy /= l; dz /= l;
+    }
+    this.shoot(n, weapon, n.x, oy, n.z, [dx, dy, dz]);
+  }
+
+  // Caught. The holding cell isn't built yet, so for now you lose anything extra you picked up
+  // and get walked back to Dale's.
+  bust(p, cop) {
+    this.tell({ t: 'note', text: `${cop.name} busted ${p.name}` });
+    this.send(p.id, { t: 'busted', by: cop.name });
+    this.giveKit(p);
+    this.sendInv(p);
+    this.spawn(p);
+    for (const n of this.npcs.values()) {
+      if (n.target !== p.id) continue;
+      Object.assign(n, { target: null, grab: 0, state: 'walk', path: null, waitUntil: this.t + 1.5 });
+    }
+  }
+
+  // ---- One tick -----------------------------------------------------------------------
+  step(dt) {
+    this.t += dt;
+    this.pathBudget = 6;
+    for (const p of this.players.values()) this.stepPlayer(p, dt);
+    for (const n of this.npcs.values()) {
+      if (n.dead) { n.speed = 0; continue; }
+      if (n.stun > this.t) { n.speed = 0; continue; }
+      if (n.sayLater && this.t > n.sayLater.at) { this.say(n, n.sayLater.text); n.sayLater = null; }
+      if (n.kind === 'ped') this.stepPed(n, dt);
+      else if (n.kind === 'cop') this.stepCop(n, dt);
+      else n.yaw = turn(n.yaw, n.chatUntil > this.t && this.players.has(n.chatWith) ? yawTo(n, this.players.get(n.chatWith)) : DALE.yaw, 4 * dt);
+    }
+    this.comeBack();
+    for (const it of this.items.values()) {
+      if (it.y <= it.floor) continue;
+      it.vy -= PLAYER.gravity * dt;
+      it.y = Math.max(it.floor, it.y + it.vy * dt);
+    }
+    for (const c of [...this.players.values(), ...this.npcs.values()]) {
+      c.history.push({ t: this.t, x: c.x, y: c.y, z: c.z });
+      if (c.history.length > 14) c.history.shift();
+    }
+  }
+
+  stepPlayer(p) {
+    const dt = 1 / 20;
+    if (p.dead) {
+      if (this.t > p.dead + PLAYER.respawn) this.spawn(p);
+      return;
+    }
+    if (this.t - p.movedAt > 0.3) p.speed = 0;
+    if (p.hp < PLAYER.hp && this.t - p.hurtAt > PLAYER.regenDelay) p.hp = Math.min(PLAYER.hp, p.hp + PLAYER.regenRate * dt);
+    if (p.reloading && this.t >= p.reloading) {
+      p.reloading = 0;
+      const it = this.held(p);
+      if (it?.type === 'gun') { it.ammo = GUN.mag; this.sendInv(p); }
+    }
+    if (p.wanted && this.t > p.wantedUntil) {
+      p.wanted = 0;
+      this.send(p.id, { t: 'note', text: 'The cops gave up on you' });
+    }
+  }
+
+  pose(c) {
+    if (c.dead) return 'dead';
+    if (c.stun > this.t) return 'stun';
+    if (c.kind === 'player') return p2(c);
+    if (c.state === 'call') return 'call';
+    if (c.state === 'flee') return 'flee';
+    if (c.state === 'chase') return this.players.get(c.target)?.wanted >= 2 ? 'gun' : 'taser';
+    return '';
+  }
+
+  // What everyone needs to draw this moment.
+  snapshot() {
+    const people = [];
+    for (const c of [...this.players.values(), ...this.npcs.values()]) {
+      people.push([c.id, round(c.x), round(c.y), round(c.z), round(c.yaw), round(c.pitch || 0), round(c.speed), this.pose(c), c.crouch ? 1 : 0]);
+    }
+    const items = [...this.items.values()].map((i) => [i.id, i.item.type, round(i.x), round(i.y), round(i.z), round(i.yaw)]);
+    return { t: 'snap', at: round(this.t * 10) / 10, people, items };
+  }
+
+  // Things only you need to know.
+  status(p) {
+    return {
+      t: 'me', hp: Math.ceil(p.hp), wanted: p.wanted, hot: p.wanted > 0 && this.t - p.seenAt < WANTED.lostAfter,
+      left: p.wanted ? Math.ceil(p.wantedUntil - this.t) : 0,
+      dead: p.dead ? Math.max(0, round(p.dead + PLAYER.respawn - this.t)) : 0,
+      stun: Math.max(0, round(p.stun - this.t)), reload: p.reloading ? Math.max(0, round(p.reloading - this.t)) : 0,
+      grab: round(Math.max(0, ...[...this.npcs.values()].filter((n) => n.target === p.id).map((n) => n.grab / COP.grabTime))),
+    };
+  }
+
+  broadcast() {
+    const snap = this.snapshot();
+    for (const p of this.players.values()) {
+      this.send(p.id, snap);
+      this.send(p.id, this.status(p));
+    }
+  }
+}
+
+// What a player is holding, as other people see it.
+function p2(p) {
+  const it = p.inv[p.sel];
+  return it ? it.type : '';
+}

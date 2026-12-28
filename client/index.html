@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Off Duty</title>
+  <link rel="icon" href="/client/icon.svg">
+  <link rel="stylesheet" href="/client/style.css">
+</head>
+<body>
+  <canvas id="view"></canvas>
+
+  <div id="hud" hidden>
+    <div id="tags"></div>
+    <div id="pain"></div>
+    <div id="zap"></div>
+    <div id="cross"><i></i><i></i><i></i><i></i></div>
+    <div id="mark"></div>
+    <div id="wanted" hidden><b id="stars"></b><span id="heat"></span></div>
+    <div id="prompt" hidden><kbd>E</kbd><span id="promptText"></span></div>
+    <div id="grab" hidden><span>GETTING CUFFED. RUN!</span><div><i id="grabBar"></i></div></div>
+    <div id="feed"></div>
+    <div id="code" hidden></div>
+    <div id="health"><i id="hp"></i></div>
+    <div id="ammo"></div>
+    <div id="hotbar"></div>
+    <div id="keys">WASD move · Shift run · Space jump · C crouch · E interact · Q drop · I inventory · R reload</div>
+  </div>
+
+  <div id="big" hidden><h2 id="bigTitle"></h2><p id="bigText"></p></div>
+
+  <section id="bag" class="panel" hidden>
+    <h2>Your stuff</h2>
+    <p class="hint">Drag an item, or click one and then where it goes. The top row is your hotbar.</p>
+    <div id="bagHot" class="slots"></div>
+    <div id="bagRest" class="slots"></div>
+    <p id="money"></p>
+    <p class="hint"><kbd>I</kbd> to close</p>
+  </section>
+
+  <section id="pause" class="panel" hidden>
+    <h2>Paused</h2>
+    <p id="pauseNote" class="hint">The city keeps going without you.</p>
+    <button id="resume" class="main">Back to it</button>
+    <label>Mouse speed <input id="sens" type="range" min="0.2" max="3" step="0.05"></label>
+    <label>Volume <input id="vol" type="range" min="0" max="1" step="0.05"></label>
+    <label>Graphics
+      <select id="gfx"><option value="high">High</option><option value="low">Low (for slower PCs)</option></select>
+    </label>
+    <button id="leave">Leave game</button>
+  </section>
+
+  <main id="menu">
+    <h1>OFF<br>DUTY</h1>
+    <p class="tag">Tipsy City. After hours.</p>
+    <div id="menuMain">
+      <label>Your name <input id="name" maxlength="16" autocomplete="off" spellcheck="false" placeholder="Officer"></label>
+      <button id="solo" class="main">Play solo</button>
+      <button id="host">Host for friends</button>
+      <div class="join">
+        <input id="joinCode" inputmode="numeric" maxlength="4" placeholder="Code" autocomplete="off" aria-label="4-digit code">
+        <button id="join">Join a friend</button>
+      </div>
+      <p class="hint">Friends need to be on the same Wi-Fi.</p>
+    </div>
+    <p id="menuNote" role="status"></p>
+  </main>
+  <script type="module" src="/client/main.js"></script>
+</body>
+</html>

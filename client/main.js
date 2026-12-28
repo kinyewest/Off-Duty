@@ -1,0 +1,571 @@
+// The game window: reads your keyboard and mouse, talks to the host, and draws what's going on.
+import { PLAYER, GUN, TASER, TICK_RATE } from '../shared/config.js';
+import { buildCity, inBar, groundHeight } from '../shared/city.js';
+import { moveActor, rayCity, rayPerson, canSee } from '../shared/physics.js';
+import { Renderer } from './gl.js';
+import { drawPerson, drawHands, drawItem } from './models.js';
+import { mat, copy, move, rotX, rotY, rotZ, scale, perspective, lerp, lerpAngle, clamp } from './math.js';
+import { startSound, setVolume, play, ambience } from './sound.js';
+import { $, setupBag, drawSlots, resetBag, feed, big, drawStatus, prompt, hitMark, pain, drawTags } from './ui.js';
+import { ITEMS } from '../shared/config.js';
+
+const DELAY = 0.1; // others are drawn a blink in the past so they move smoothly
+const debug = new URLSearchParams(location.search).has('debug');
+const city = buildCity();
+let gfx;
+try {
+  gfx = new Renderer($('view'));
+  gfx.setCity(city);
+} catch (e) {
+  $('menuNote').textContent = e.message;
+  $('menuMain').hidden = true;
+  throw e;
+}
+
+// ---- Settings, remembered on this PC ----------------------------------------------------
+const settings = { name: '', sens: 1, vol: 0.7, gfx: 'high' };
+try { Object.assign(settings, JSON.parse(localStorage.getItem('offduty') || '{}')); } catch { /* start fresh */ }
+const save = () => localStorage.setItem('offduty', JSON.stringify(settings));
+$('name').value = settings.name;
+$('sens').value = settings.sens;
+$('vol').value = settings.vol;
+$('gfx').value = settings.gfx;
+gfx.quality = settings.gfx;
+setVolume(settings.vol);
+$('sens').oninput = (e) => { settings.sens = Number(e.target.value); save(); };
+$('vol').oninput = (e) => { settings.vol = Number(e.target.value); setVolume(settings.vol); save(); };
+$('gfx').onchange = (e) => { settings.gfx = gfx.quality = e.target.value; save(); };
+
+// ---- State ------------------------------------------------------------------------------
+let ws = null, screen = 'menu'; // menu, play, bag, pause
+let me = null; // you
+let people = new Map(); // everyone else: id -> { card, look, now, ... }
+let roster = new Map();
+let snaps = [], clockGap = null, items = [];
+let inv = { slots: [], sel: 0, cash: 0, card: 0 }, status = null;
+let effects = [], bubbles = new Map(), aimed = null, left = false;
+const keys = new Set();
+let shake = 0;
+
+function newMe(id) {
+  return {
+    id, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, grounded: true, tp: -1, crouch: 0, walk: 0,
+    sel: 0, fireAt: 0, tazeAt: 0, reloadAt: 0, kick: 0, ads: 0, lower: 1, item: null, swayX: 0, swayY: 0, recoil: 0,
+    look: { shirt: '#d8553f', skin: '#e0ac7e' },
+  };
+}
+
+// ---- Connecting -------------------------------------------------------------------------
+async function api(path) {
+  const res = await fetch(path, { method: 'POST' });
+  const body = await res.json();
+  if (!res.ok) throw new Error(body.error || 'Something went wrong');
+  return body;
+}
+async function start(how) {
+  startSound();
+  settings.name = $('name').value.trim();
+  save();
+  const note = (t) => { $('menuNote').textContent = t; };
+  const buttons = document.querySelectorAll('#menu button');
+  buttons.forEach((b) => { b.disabled = true; });
+  try {
+    let url = `ws://${location.host}/play`, code;
+    if (how === 'solo') await api('/api/solo');
+    if (how === 'host') { note('Opening your game to the Wi-Fi...'); code = (await api('/api/host')).code; }
+    if (how === 'join') {
+      code = $('joinCode').value.trim();
+      if (!/^\d{4}$/.test(code)) throw new Error('Type the 4-digit code your friend sees.');
+      note('Looking for that game...');
+      const g = await api(`/api/find?code=${code}`);
+      url = `ws://${g.host}:${g.port}/play`;
+    }
+    await connect(url, code);
+    $('code').hidden = !code;
+    if (code) {
+      $('code').textContent = 'Join code';
+      const b = document.createElement('b');
+      b.textContent = code;
+      $('code').append(b);
+    }
+    note('');
+  } catch (e) {
+    note(e.message);
+  } finally {
+    buttons.forEach((b) => { b.disabled = false; });
+  }
+}
+function connect(url, code) {
+  return new Promise((resolve, reject) => {
+    const sock = new WebSocket(url);
+    let joined = false, why = 'Could not connect to that game.';
+    const giveUp = setTimeout(() => sock.close(), 6000);
+    sock.onopen = () => sock.send(JSON.stringify({ t: 'hello', name: settings.name, code }));
+    sock.onmessage = (e) => {
+      const m = JSON.parse(e.data);
+      if (m.t === 'no') { why = m.why; return; }
+      if (m.t === 'welcome') {
+        joined = true;
+        clearTimeout(giveUp);
+        ws = sock;
+        enter(m);
+        resolve();
+        return;
+      }
+      if (ws === sock) on[m.t]?.(m);
+    };
+    sock.onclose = () => {
+      clearTimeout(giveUp);
+      if (!joined) return reject(new Error(why));
+      if (ws === sock) toMenu(left ? '' : 'Lost the connection to the game.');
+    };
+  });
+}
+const send = (m) => { if (ws?.readyState === 1) ws.send(JSON.stringify(m)); };
+
+function enter(m) {
+  me = newMe(m.id);
+  people = new Map(m.people.map((p) => [p.id, person(p)]));
+  roster.clear(); bubbles.clear();
+  snaps = []; clockGap = null; items = []; effects = []; status = null; left = false;
+  $('menu').hidden = true;
+  $('hud').hidden = false;
+  $('feed').replaceChildren();
+  setScreen('play');
+}
+function toMenu(text) {
+  ws = null; me = null; status = null;
+  keys.clear();
+  big(null);
+  setScreen('menu');
+  $('menu').hidden = false;
+  $('hud').hidden = true;
+  $('menuNote').textContent = text;
+  api('/api/leave').catch(() => {});
+}
+const person = (card) => ({ card, look: card.look, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, speed: 0, walk: Math.random() * 6, pose: '', downFor: 0, stepAt: 0 });
+
+// ---- Things the host tells us -----------------------------------------------------------
+const now = () => performance.now() / 1000;
+const hear = (x, z) => {
+  const dx = x - me.x, dz = z - me.z, d = Math.hypot(dx, dz);
+  return { d, pan: d < 0.1 ? 0 : (dx * Math.cos(me.yaw) - dz * Math.sin(me.yaw)) / d };
+};
+const at = (id) => (id === me.id ? me : people.get(id));
+const on = {
+  roster(m) {
+    roster = new Map(m.players.map((p) => [p.id, p]));
+    for (const p of m.players) {
+      if (p.id === me.id) me.look = p.look;
+      else if (!people.has(p.id)) people.set(p.id, person({ ...p, kind: 'player' }));
+    }
+    for (const [id, p] of people) if (p.card.kind === 'player' && !roster.has(id)) people.delete(id);
+  },
+  person(m) { people.set(m.person.id, person(m.person)); },
+  snap(m) {
+    const gap = m.at - now();
+    // Trust the quickest messages; slow ones just had a bad trip.
+    clockGap = clockGap === null || Math.abs(gap - clockGap) > 0.5 ? gap : gap > clockGap ? lerp(clockGap, gap, 0.3) : lerp(clockGap, gap, 0.01);
+    snaps.push({ at: m.at, people: new Map(m.people.map((p) => [p[0], p])) });
+    if (snaps.length > 30) snaps.shift();
+    items = m.items;
+    const alive = snaps.at(-1).people;
+    for (const [id, p] of people) if (p.card.kind !== 'player' && !alive.has(id) && snaps.length > 3) people.delete(id);
+  },
+  me(m) { status = m; },
+  inv(m) {
+    inv = m;
+    drawSlots(inv, me.sel);
+  },
+  tp(m) {
+    Object.assign(me, { x: m.x, y: m.y, z: m.z, vx: 0, vy: 0, vz: 0, tp: m.n, grounded: true });
+    if (m.yaw !== undefined) me.yaw = m.yaw;
+  },
+  note(m) { feed(m.text); if (m.text.startsWith('Picked up')) play('pickup'); },
+  say(m) {
+    const p = people.get(m.id);
+    if (!p) return;
+    bubbles.set(m.id, { text: m.text, until: now() + 2.2 + m.text.length * 0.045 });
+    play(/[A-Z]{4}/.test(m.text) ? 'scream' : 'talk', hear(p.x, p.z), 0.5, 22);
+  },
+  shot(m) {
+    const by = at(m.by);
+    if (!by) return;
+    const from = muzzle(by, m.by === me.id);
+    if (m.by !== me.id) {
+      play(m.w, hear(by.x, by.z), 0.9, 80);
+      muzzleFlash(from, m.w);
+    } else if (m.hit) {
+      hitMark(m.head);
+      play(m.head ? 'head' : 'ding', null, 0.5);
+    }
+    effects.push({ kind: m.w === 'gun' ? 'trace' : 'wire', from, to: m.to, hit: m.hit, by: m.by, t: 0, life: m.w === 'gun' ? 0.07 : 0.7 });
+    if (m.hit) {
+      const v = at(m.hit);
+      play('hit', hear(m.to[0], m.to[2]), 0.7);
+      if (m.w === 'gun') burst(m.to, v?.card?.kind === 'dale' ? '#ffe28a' : '#b3202c', 9);
+    } else if (m.wall) {
+      play('wall', hear(m.to[0], m.to[2]), 0.5);
+      burst(m.to, '#c9bfae', 5);
+    }
+  },
+  reload(m) { const p = at(m.id); if (p && m.id !== me.id) play('reload', hear(p.x, p.z), 0.4, 15); },
+  hurt() { pain(); shake = Math.max(shake, 0.5); play('hit', null, 0.6); },
+  tased() { shake = 2; play('taser'); $('zap').animate([{ opacity: 1 }, { opacity: 0.3 }, { opacity: 1 }, { opacity: 0 }], TASER.playerStun * 1000); },
+  pee(m) { effects.push({ kind: 'puddle', x: m.x, z: m.z, t: 0, life: 40 }); if (m.id === me.id) feed('You peed yourself'); },
+  wanted(m) {
+    if (m.id === me.id) play('wanted');
+    else feed(`${roster.get(m.id)?.name || 'Someone'} is wanted`);
+  },
+  died(m) { status = { ...status, hp: 0, dead: PLAYER.respawn }; big('WASTED', `${m.by} got you. Dale will patch you up.`); closeBag(); },
+  busted(m) {
+    play('cuffs'); play('busted');
+    big('BUSTED', `${m.by} walked you back to Dale's. This time.`);
+    closeBag();
+    setTimeout(() => { if (!status?.dead) big(null); }, 2600);
+  },
+};
+
+function muzzle(p, mine) {
+  const yaw = p.yaw, pitch = p.pitch || 0, eye = p.y + (mine ? eyeHeight() : 1.38);
+  const f = [-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)];
+  const side = mine ? 0.14 * (1 - me.ads) : 0.12, out = mine ? 0.6 : 0.75;
+  return [p.x + f[0] * out + Math.cos(yaw) * side, eye + f[1] * out - (mine ? 0.09 : 0), p.z + f[2] * out - Math.sin(yaw) * side];
+}
+function muzzleFlash(p, weapon) {
+  effects.push({ kind: 'flash', at: p, color: weapon === 'gun' ? '#ffd27a' : '#9fe8ff', t: 0, life: 0.05, big: weapon === 'gun' ? 1 : 0.5 });
+}
+function burst(p, color, n) {
+  for (let i = 0; i < n; i++) {
+    effects.push({
+      kind: 'bit', x: p[0], y: p[1], z: p[2], vx: (Math.random() - 0.5) * 3.5, vy: Math.random() * 3, vz: (Math.random() - 0.5) * 3.5,
+      color, size: 0.025 + Math.random() * 0.04, t: 0, life: 0.5 + Math.random() * 0.4,
+    });
+  }
+}
+
+// ---- Controls ---------------------------------------------------------------------------
+$('solo').onclick = () => start('solo');
+$('host').onclick = () => start('host');
+$('join').onclick = () => start('join');
+$('joinCode').onkeydown = (e) => { if (e.key === 'Enter') start('join'); };
+$('resume').onclick = () => setScreen('play');
+$('leave').onclick = () => { left = true; ws?.close(); };
+setupBag((a, b) => send({ t: 'swap', a, b }));
+
+function setScreen(s) {
+  screen = s;
+  $('pause').hidden = s !== 'pause';
+  $('bag').hidden = s !== 'bag';
+  resetBag();
+  if (s === 'play') {
+    // The browser refuses for about a second after Esc. If so, a click will grab the mouse.
+    if (!debug) Promise.resolve($('view').requestPointerLock()).catch(() => {});
+  } else {
+    keys.clear();
+    mouse.fire = mouse.aim = false;
+    if (document.pointerLockElement) document.exitPointerLock();
+  }
+}
+const mouse = { fire: false, aim: false, fresh: false };
+const locked = () => debug || !!document.pointerLockElement;
+const closeBag = () => { if (screen === 'bag') setScreen('play'); };
+document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && screen === 'play' && me) setScreen('pause'); });
+addEventListener('blur', () => { keys.clear(); mouse.fire = mouse.aim = false; });
+
+addEventListener('keydown', (e) => {
+  if (screen === 'menu' || !me) return;
+  if (e.code === 'KeyI' && !e.repeat) { if (screen === 'play' && !status?.dead) setScreen('bag'); else if (screen === 'bag') setScreen('play'); return; }
+  if (e.code === 'Escape' && !e.repeat) { if (screen !== 'play') setScreen('play'); else if (debug) setScreen('pause'); return; }
+  if (screen !== 'play') return;
+  if (['Space', 'Tab', 'KeyS', 'KeyF', 'KeyR', 'KeyD'].includes(e.code) || e.ctrlKey) e.preventDefault();
+  if (e.repeat) return;
+  keys.add(e.code);
+  if (/^Digit[123]$/.test(e.code)) pick(Number(e.code[5]) - 1);
+  if (e.code === 'KeyR') reload();
+  if (e.code === 'KeyQ' && inv.slots[me.sel]) { send({ t: 'drop' }); play('drop'); }
+  if (e.code === 'KeyE' && aimed) send({ t: 'use', id: aimed.id });
+});
+addEventListener('keyup', (e) => keys.delete(e.code));
+addEventListener('contextmenu', (e) => e.preventDefault());
+$('view').addEventListener('mousedown', (e) => {
+  if (screen !== 'play') return;
+  if (!locked()) { setScreen('play'); return; }
+  if (e.button === 0) mouse.fire = mouse.fresh = true;
+  if (e.button === 2) mouse.aim = true;
+});
+addEventListener('mouseup', (e) => { if (e.button === 0) mouse.fire = false; if (e.button === 2) mouse.aim = false; });
+addEventListener('mousemove', (e) => {
+  if (screen !== 'play' || !locked() || !me || status?.dead) return;
+  const k = 0.0022 * settings.sens * (1 - me.ads * 0.4);
+  me.yaw -= e.movementX * k;
+  me.pitch = clamp(me.pitch - e.movementY * k, -1.5, 1.5);
+  me.swayX = clamp(me.swayX - e.movementX * 0.00012, -0.03, 0.03);
+  me.swayY = clamp(me.swayY + e.movementY * 0.00012, -0.03, 0.03);
+});
+addEventListener('wheel', (e) => { if (screen === 'play' && me) pick((me.sel + (e.deltaY > 0 ? 1 : 2)) % 3); }, { passive: true });
+
+function pick(slot) {
+  if (slot === me.sel) return;
+  me.sel = slot;
+  me.reloadAt = 0;
+  me.lower = 1;
+  send({ t: 'select', slot });
+  drawSlots(inv, slot);
+}
+function reload() {
+  const it = inv.slots[me.sel];
+  if (it?.type !== 'gun' || it.ammo >= GUN.mag || me.reloadAt || stopped()) return;
+  me.reloadAt = now();
+  send({ t: 'reload' });
+  play('reload', null, 0.6);
+}
+const stopped = () => !status || status.dead > 0 || status.stun > 0;
+const eyeHeight = () => lerp(PLAYER.eye, PLAYER.crouchEye, me.crouch);
+const facing = () => [-Math.sin(me.yaw) * Math.cos(me.pitch), Math.sin(me.pitch), -Math.cos(me.yaw) * Math.cos(me.pitch)];
+
+function tryFire(t) {
+  const it = inv.slots[me.sel], fresh = mouse.fresh;
+  mouse.fresh = false;
+  if (!mouse.fire && !fresh) return;
+  if (!it || stopped() || me.reloadAt) return;
+  if (it.type === 'gun') {
+    if (!fresh || t < me.fireAt) return;
+    if (it.ammo <= 0) { play('dry'); reload(); return; }
+    me.fireAt = t + GUN.cooldown;
+  } else if (it.type === 'taser') {
+    if (!fresh || t < me.tazeAt) return;
+    me.tazeAt = t + TASER.cooldown;
+  } else return;
+  const d = facing(), spread = it.type === 'gun' ? (0.012 + Math.hypot(me.vx, me.vz) * 0.004 + (me.grounded ? 0 : 0.03)) * (1 - me.ads * 0.85) : 0;
+  for (let i = 0; i < 3; i++) d[i] += (Math.random() - 0.5) * 2 * spread;
+  const l = Math.hypot(...d);
+  send({ t: 'fire', d: d.map((v) => v / l), at: clockGap === null ? undefined : now() + clockGap - DELAY });
+  play(it.type, null, 0.8);
+  muzzleFlash(muzzle(me, true), it.type);
+  me.kick = 1;
+  if (it.type === 'gun') me.recoil += 0.02;
+}
+
+// ---- Every frame ------------------------------------------------------------------------
+let lastMove = 0;
+function control(dt) {
+  const t = now(), free = screen === 'play' && !stopped();
+  const k = (c) => (free && keys.has(c) ? 1 : 0);
+  let fx = k('KeyD') - k('KeyA'), fz = k('KeyS') - k('KeyW');
+  const l = Math.hypot(fx, fz) || 1;
+  fx /= l; fz /= l;
+  const crouching = k('KeyC') || k('ControlLeft');
+  me.crouch = lerp(me.crouch, crouching, 1 - Math.exp(-14 * dt));
+  const speed = crouching ? PLAYER.crouch : k('ShiftLeft') && fz < 0 && !mouse.aim ? PLAYER.sprint : PLAYER.walk;
+  const s = Math.sin(me.yaw), c = Math.cos(me.yaw), grip = 1 - Math.exp(-(me.grounded ? 14 : 3) * dt);
+  me.vx = lerp(me.vx, (fx * c + fz * s) * speed, grip);
+  me.vz = lerp(me.vz, (fz * c - fx * s) * speed, grip);
+  if (k('Space') && me.grounded) { me.vy = PLAYER.jump; me.grounded = false; }
+  if (!status?.dead) moveActor(me, dt, city.solids);
+  // Don't stand inside people
+  for (const p of people.values()) {
+    if (p.pose === 'dead' || p.pose === 'stun' || !p.shown) continue;
+    const dx = me.x - p.x, dz = me.z - p.z, d = Math.hypot(dx, dz);
+    if (d > 0.02 && d < 0.5 && Math.abs(p.y - me.y) < 1.5) {
+      const push = Math.min(0.5 - d, 2.5 * dt);
+      const next = { ...me, vx: (dx / d) * push / dt, vz: (dz / d) * push / dt, vy: 0 };
+      moveActor(next, dt, city.solids);
+      me.x = next.x; me.z = next.z;
+    }
+  }
+  const pace = Math.hypot(me.vx, me.vz), before = me.walk;
+  if (me.grounded && pace > 0.5) {
+    me.walk += pace * dt * 2.1;
+    if (Math.floor(before / Math.PI) !== Math.floor(me.walk / Math.PI)) play('step', null, crouching ? 0.06 : 0.16 + pace * 0.03);
+  }
+
+  if (free) tryFire(t); else mouse.fresh = false;
+  const it = inv.slots[me.sel];
+  if (me.reloadAt && t > me.reloadAt + GUN.reload) me.reloadAt = 0;
+  if (stopped() || it?.type !== 'gun') me.reloadAt = 0;
+  if (me.item !== (it?.type || null)) { me.item = it?.type || null; me.lower = 1; }
+  me.lower = Math.max(0, me.lower - dt * 4);
+  me.kick = Math.max(0, me.kick - dt * 9);
+  me.pitch = clamp(me.pitch + me.recoil * Math.min(1, dt * 25), -1.5, 1.5);
+  me.recoil *= Math.max(0, 1 - dt * 25);
+  me.ads = lerp(me.ads, mouse.aim && it?.type === 'gun' && !me.reloadAt && free ? 1 : 0, 1 - Math.exp(-16 * dt));
+  me.swayX *= Math.exp(-9 * dt);
+  me.swayY *= Math.exp(-9 * dt);
+
+  if (t - lastMove > 1 / (TICK_RATE * 1.5) && me.tp >= 0) {
+    lastMove = t;
+    const r = (n) => Math.round(n * 1000) / 1000;
+    send({ t: 'move', n: me.tp, x: r(me.x), y: r(me.y), z: r(me.z), yaw: r(me.yaw), pitch: r(me.pitch), crouch: crouching ? 1 : 0 });
+  }
+}
+
+// Works out where everyone is between two messages from the host.
+function interpolate(dt) {
+  if (clockGap === null || !snaps.length) return;
+  const t = now() + clockGap - DELAY;
+  let i = snaps.length - 1;
+  while (i > 0 && snaps[i].at > t) i--;
+  const a = snaps[i], b = snaps[Math.min(i + 1, snaps.length - 1)];
+  const k = b.at > a.at ? clamp((t - a.at) / (b.at - a.at), 0, 1) : 0;
+  for (const [id, p] of people) {
+    const A = a.people.get(id) || b.people.get(id), B = b.people.get(id) || A;
+    p.shown = !!A;
+    if (!A) continue;
+    const jump = Math.hypot(B[1] - A[1], B[3] - A[3]) > 3 ? 1 : k;
+    p.x = lerp(A[1], B[1], jump); p.y = lerp(A[2], B[2], jump); p.z = lerp(A[3], B[3], jump);
+    p.yaw = lerpAngle(A[4], B[4], k); p.pitch = lerp(A[5], B[5], k);
+    p.speed = lerp(p.speed, B[6], 1 - Math.exp(-12 * dt));
+    p.pose = A[7]; p.crouch = A[8];
+    const down = p.pose === 'dead' || p.pose === 'stun';
+    p.downFor = down ? p.downFor + dt : 0;
+    const before = p.walk;
+    p.walk += (p.speed * 2.1 + (p.speed > 0.2 ? 1 : 0)) * dt;
+    if (p.speed > 0.4 && Math.floor(before / Math.PI) !== Math.floor(p.walk / Math.PI)) play('step', hear(p.x, p.z), p.speed > 3 ? 0.4 : 0.16, 16);
+  }
+}
+
+// What are you looking at that E would do something to?
+function look() {
+  if (screen !== 'play' || stopped()) { aimed = null; prompt(null); return; }
+  const o = [me.x, me.y + eyeHeight(), me.z], d = facing();
+  const wall = rayCity(...o, ...d, PLAYER.reach, city.solids);
+  let best = null, bestScore = 0.9;
+  for (const [id, type, x, y, z] of items) {
+    const v = [x - o[0], y + 0.05 - o[1], z - o[2]], l = Math.hypot(...v);
+    if (l > PLAYER.reach) continue;
+    const dot = (v[0] * d[0] + v[1] * d[1] + v[2] * d[2]) / (l || 1);
+    if (dot > bestScore) { bestScore = dot; best = { id, text: `Pick up ${ITEMS[type].name.toLowerCase()}` }; }
+  }
+  if (!best) {
+    let near = wall + 0.4; // reach over the bar to talk to Dale
+    for (const [id, p] of people) {
+      if (!p.shown || p.card.kind === 'player' || p.pose === 'dead' || p.pose === 'stun') continue;
+      const h = rayPerson(...o, ...d, p, false);
+      const counter = p.card.kind === 'dale' ? PLAYER.reach + 0.6 : near;
+      if (h && h.t < Math.min(counter, PLAYER.reach + 0.6)) { near = h.t; best = { id, text: `Talk to ${p.card.name} (${p.card.job})` }; }
+    }
+  }
+  aimed = best;
+  prompt(best?.text);
+}
+
+function drawEffects(dt) {
+  effects = effects.filter((e) => (e.t += dt) < e.life);
+  if (effects.length > 400) effects.splice(0, effects.length - 400);
+  const line = (a, b, w, color, glow) => {
+    const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], l = Math.hypot(dx, dy, dz);
+    if (l < 0.01) return;
+    const m = move(mat(), (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2);
+    rotY(m, Math.atan2(-dx, -dz));
+    rotX(m, Math.asin(clamp(dy / l, -1, 1)));
+    gfx.add('box', scale(m, w, w, l), color, glow);
+  };
+  for (const e of effects) {
+    const k = e.t / e.life;
+    if (e.kind === 'trace') line(e.from.map((v, i) => lerp(v, e.to[i], k * 0.7)), e.to, 0.014, '#ffe6a3', 3);
+    if (e.kind === 'wire') {
+      const to = e.hit && at(e.hit) ? [at(e.hit).x, at(e.hit).y + 0.35 + 0.6 * (1 - k), at(e.hit).z] : e.to;
+      const from = at(e.by) ? muzzle(at(e.by), e.by === me?.id) : e.from;
+      let last = from;
+      for (let i = 1; i <= 8; i++) {
+        const p = from.map((v, a) => lerp(v, to[a], i / 8) + (i < 8 ? (Math.random() - 0.5) * 0.09 : 0));
+        line(last, p, 0.008, '#a8ecff', 3);
+        last = p;
+      }
+      gfx.flash(...to, [0.5 * Math.random(), 0.9 * Math.random(), 1.2 * Math.random()], 4);
+    }
+    if (e.kind === 'flash') {
+      const s = 0.1 * e.big * (0.7 + Math.random() * 0.6);
+      gfx.add('sphere', scale(move(mat(), ...e.at), s, s, s), e.color, 4);
+      gfx.flash(...e.at, e.big === 1 ? [2.6, 1.7, 0.8] : [0.6, 1.4, 1.8], 9);
+    }
+    if (e.kind === 'bit') {
+      e.vy -= 12 * dt;
+      e.x += e.vx * dt; e.z += e.vz * dt;
+      e.y = Math.max(groundHeight(e.x, e.z) + 0.01, e.y + e.vy * dt);
+      const s = e.size * (1 - k);
+      gfx.add('box', scale(rotY(move(mat(), e.x, e.y, e.z), e.t * 9), s, s, s), e.color);
+    }
+    if (e.kind === 'puddle') {
+      const s = 0.95 * Math.min(1, e.t / 1.5);
+      gfx.add('cyl', scale(move(mat(), e.x, groundHeight(e.x, e.z) + 0.022, e.z), s, 0.012, s * 0.8), '#e6cf3f');
+    }
+  }
+}
+
+let before = performance.now(), spinner = 0;
+function frame(ms) {
+  requestAnimationFrame(frame);
+  const dt = clamp((ms - before) / 1000, 0.0005, 0.1), t = now();
+  before = ms;
+  gfx.begin();
+  const aspect = Math.max(0.2, innerWidth / Math.max(1, innerHeight));
+  if (!me || !status) {
+    // Behind the menu: a slow look at Dale's from across the street
+    spinner += dt;
+    const camera = rotX(rotY(move(mat(), 3.5 + Math.sin(spinner * 0.12) * 4, 2.5, 34), 0.28 + Math.sin(spinner * 0.12) * 0.1), 0.05);
+    ambience({ playing: false });
+    gfx.draw({ camera, projection: perspective(0.95, aspect, 0.08, 220) });
+    return;
+  }
+  control(dt);
+  interpolate(dt);
+  look();
+
+  const dead = status.dead > 0;
+  if (!dead && $('bigTitle').textContent === 'WASTED' && !$('big').hidden) big(null);
+  shake = Math.max(0, shake - dt * 1.3);
+  const pace = Math.hypot(me.vx, me.vz), bob = me.grounded ? Math.min(1, pace / 5) : 0;
+  const eye = dead ? 0.35 : status.stun > 0 ? lerp(0.5, eyeHeight(), clamp(1 - status.stun / 0.5, 0, 1)) : eyeHeight();
+  me.eyeNow = lerp(me.eyeNow ?? eye, eye, 1 - Math.exp(-13 * dt));
+  const camera = move(mat(), me.x, me.y + me.eyeNow + Math.abs(Math.sin(me.walk)) * 0.045 * bob, me.z);
+  rotY(camera, me.yaw + Math.sin(t * 41) * 0.012 * shake);
+  rotX(camera, me.pitch + Math.sin(t * 53) * 0.012 * shake);
+  rotZ(camera, (dead ? 1.1 : 0) + Math.sin(t * 37) * 0.02 * shake);
+
+  const tags = [];
+  for (const [id, p] of people) {
+    if (!p.shown) continue;
+    drawPerson(gfx, { ...p, id, t });
+    const top = p.y + (p.pose === 'dead' || p.pose === 'stun' ? 0.8 : 2.05);
+    const d = Math.hypot(p.x - me.x, p.z - me.z), b = bubbles.get(id);
+    if (b && b.until > t && d < 26 && canSee(me.x, me.y + me.eyeNow, me.z, p.x, p.y + 1.7, p.z, city.solids)) tags.push({ key: `b${id}`, kind: 'bubble', who: p.card.kind === 'player' ? '' : p.card.name, text: b.text, x: p.x, y: top, z: p.z });
+    if (p.card.kind === 'player') tags.push({ key: `n${id}`, kind: 'name', text: p.card.name, x: p.x, y: top, z: p.z });
+  }
+  for (const [id, b] of bubbles) if (b.until < t) bubbles.delete(id);
+  for (const [id, type, x, y, z, yaw] of items) {
+    const m = rotY(move(mat(), x, y + 0.06 + Math.sin(t * 2 + id) * 0.015, z), yaw);
+    rotZ(m, Math.PI / 2);
+    drawItem(gfx, scale(m, 1.35, 1.35, 1.35), type);
+    if (aimed?.id === id) gfx.flash(x, y + 0.4, z, [0.9, 0.8, 0.5], 1.6);
+  }
+  drawEffects(dt);
+
+  const hands = !dead && status.stun <= 0;
+  if (hands) {
+    gfx.target = gfx.hands;
+    drawHands(gfx, camera, {
+      item: me.item, look: me.look, ads: me.ads, kick: me.kick, lower: me.lower, ready: t > me.tazeAt,
+      reload: me.reloadAt ? clamp((t - me.reloadAt) / GUN.reload, 0, 1) : 0,
+      swayX: me.swayX * (1 - me.ads * 0.7) + Math.sin(me.walk) * 0.009 * bob * (1 - me.ads),
+      swayY: me.swayY * (1 - me.ads * 0.7) - Math.abs(Math.cos(me.walk)) * 0.011 * bob * (1 - me.ads) + Math.sin(t * 1.6) * 0.0016,
+    });
+    gfx.target = gfx.moving;
+  }
+  const fov = lerp(1.22, 0.85, me.ads);
+  const vp = gfx.draw({
+    camera, projection: perspective(fov, aspect, 0.06, 220),
+    handProjection: hands ? perspective(lerp(0.96, 0.8, me.ads), aspect, 0.01, 5) : null,
+  });
+  drawTags(tags, vp);
+  drawStatus(status, inv.slots[me.sel], me.tazeAt - t, inv);
+  const aimer = me.item === 'gun' || me.item === 'taser';
+  $('cross').className = aimer ? '' : 'dot';
+  $('cross').style.setProperty('--gap', `${4 + pace * 1.6 + me.kick * 8}px`);
+  $('cross').style.opacity = me.ads > 0.6 || dead ? 0 : 0.9;
+  ambience({ playing: true, inside: inBar(me.x, me.z), barDistance: Math.hypot(me.x + 2, me.z - 14) - 8, hot: status.hot });
+}
+requestAnimationFrame(frame);
+
+if (debug) window.offduty = { get me() { return me; }, get status() { return status; }, get inv() { return inv; }, get items() { return items; }, people: () => people, get aimed() { return aimed; }, get code() { return $('code').querySelector('b')?.textContent; }, copy, gfx };

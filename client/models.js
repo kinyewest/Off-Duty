@@ -1,0 +1,208 @@
+// People and items, built out of simple shapes. Everything faces -z.
+import { mat, copy, move, rotX, rotY, rotZ, scale } from './math.js';
+
+// Adds one shape at x,y,z (relative to `m`) with a size, color and optional tilt.
+function part(r, m, shape, x, y, z, sx, sy, sz, color, { glow = 0, rx = 0, ry = 0, rz = 0 } = {}) {
+  const k = move(copy(m), x, y, z);
+  if (ry) rotY(k, ry);
+  if (rx) rotX(k, rx);
+  if (rz) rotZ(k, rz);
+  r.add(shape, scale(k, sx, sy, sz), color, glow);
+}
+
+const DARK = '#1b1b21', STEEL = '#8b8f9a';
+
+// The origin is where your palm goes.
+export function drawItem(r, m, type, { slide = 0, mag = 0, ready = true } = {}) {
+  if (type === 'gun') {
+    part(r, m, 'box', 0, 0.062, -0.075 + slide, 0.034, 0.042, 0.215, '#30323b');
+    part(r, m, 'box', 0, 0.031, -0.068, 0.03, 0.026, 0.19, DARK);
+    part(r, m, 'soft', 0, -0.028, 0.012, 0.034, 0.12, 0.052, '#25252c', { rx: 0.2 });
+    part(r, m, 'box', 0, -0.03 - mag, 0.014, 0.022, 0.105, 0.034, STEEL, { rx: 0.2 });
+    part(r, m, 'box', 0, -0.006, -0.062, 0.009, 0.007, 0.055, DARK);
+    part(r, m, 'box', 0, 0.01, -0.089, 0.009, 0.036, 0.007, DARK);
+    part(r, m, 'box', 0, 0.088, -0.172 + slide, 0.005, 0.011, 0.01, '#ff7a45', { glow: 0.8 });
+    for (const x of [-0.009, 0.009]) part(r, m, 'box', x, 0.088, 0.022 + slide, 0.007, 0.011, 0.01, DARK);
+    part(r, m, 'cyl', 0, 0.062, -0.184, 0.018, 0.01, 0.018, '#08080a', { rx: Math.PI / 2 });
+  } else if (type === 'taser') {
+    part(r, m, 'soft', 0, 0.05, -0.06, 0.046, 0.066, 0.2, '#f2c521');
+    part(r, m, 'box', 0, 0.05, -0.165, 0.042, 0.052, 0.03, DARK);
+    part(r, m, 'soft', 0, -0.028, 0.012, 0.036, 0.12, 0.052, '#22222a', { rx: 0.2 });
+    part(r, m, 'box', 0, 0.086, 0.01, 0.018, 0.012, 0.03, ready ? '#59ff8c' : '#ff4a4a', { glow: 1.4 });
+    for (const x of [-0.011, 0.011]) part(r, m, 'box', x, 0.05, -0.183, 0.005, 0.005, 0.014, '#9fe8ff', { glow: ready ? 1.2 : 0.1 });
+  } else if (type === 'wallet') {
+    part(r, m, 'soft', 0, 0.03, -0.02, 0.12, 0.088, 0.022, '#6b3f22');
+    part(r, m, 'box', 0, 0.072, -0.02, 0.1, 0.03, 0.007, '#7fb069');
+    part(r, m, 'box', 0.018, 0.066, -0.027, 0.066, 0.034, 0.004, '#4f7fd6');
+    part(r, m, 'box', 0, 0.03, 0.0, 0.1, 0.004, 0.006, '#4a2a16');
+  } else if (type === 'walkie') {
+    part(r, m, 'soft', 0, 0.045, -0.01, 0.06, 0.16, 0.042, '#24262d');
+    part(r, m, 'cyl', 0.02, 0.165, -0.01, 0.012, 0.12, 0.012, DARK);
+    part(r, m, 'box', 0, 0.075, 0.012, 0.038, 0.03, 0.006, '#ffb347', { glow: 0.9 });
+    for (let i = 0; i < 3; i++) part(r, m, 'box', 0, 0.035 - i * 0.014, 0.012, 0.036, 0.005, 0.006, '#4a4d58');
+  } else if (type === 'cuffs') {
+    for (const s of [-1, 1]) {
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2;
+        part(r, m, 'soft', s * 0.052 + Math.cos(a) * 0.035, 0.035 + Math.sin(a) * 0.035, -0.03, 0.013, 0.022, 0.014, '#c3c8d4', { rz: a });
+      }
+    }
+    part(r, m, 'soft', 0, 0.035, -0.03, 0.034, 0.012, 0.012, STEEL);
+  }
+}
+
+// p: { x, y, z, yaw, pitch, speed, walk (step cycle), pose, crouch, look, t, id }
+export function drawPerson(r, p) {
+  const L = p.look, W = L.wide, down = p.pose === 'dead' || p.pose === 'stun';
+  const shake = p.pose === 'stun' ? 1 : 0;
+  const wob = (k) => Math.sin(p.t * 47 + k * 2.1) * 0.16 * shake;
+  const root = rotY(move(mat(), p.x, p.y, p.z), p.yaw);
+  scale(root, L.size, L.size, L.size);
+  const fall = down ? Math.min(1, p.downFor / 0.28) : 0;
+  if (fall) {
+    move(root, wob(0) * 0.12, 0.17 * fall, 0);
+    rotX(root, (Math.PI / 2) * fall);
+    move(root, 0, -0.85 * fall, 0);
+  }
+  const run = Math.min(1, p.speed / 5), go = Math.min(1, p.speed / 1.2);
+  const stride = go * (0.42 + run * 0.5);
+  const s = Math.sin(p.walk), low = p.crouch && !down ? 0.42 : 0;
+  const bob = Math.abs(Math.cos(p.walk)) * 0.045 * go - low;
+  const lean = down ? 0 : -run * 0.16 - low * 0.5;
+
+  // Legs
+  for (const side of [-1, 1]) {
+    const swing = side * s * stride + low * 2.1 + wob(side);
+    const bend = Math.max(0, -side * Math.cos(p.walk)) * stride * 1.3 + low * 4.1 + 0.05 + Math.abs(wob(side + 3));
+    const leg = rotX(move(copy(root), side * 0.095 * W, 0.87 + bob, 0), swing);
+    part(r, leg, 'soft', 0, -0.2, 0, 0.165 * W, 0.5, 0.19, L.pants);
+    rotX(move(leg, 0, -0.41, 0), -bend);
+    part(r, leg, 'soft', 0, -0.18, 0, 0.135, 0.44, 0.15, L.pants);
+    rotX(move(leg, 0, -0.4, 0), bend - swing);
+    part(r, leg, 'soft', 0, -0.015, -0.055, 0.125, 0.11, 0.29, '#1f1b1c');
+  }
+
+  const up = rotX(move(copy(root), 0, 0.87 + bob, 0), lean);
+  // Body
+  part(r, up, 'soft', 0, 0.02, 0, 0.36 * W, 0.24, 0.25 * W, L.pants);
+  part(r, up, 'box', 0, 0.115, 0, 0.35 * W, 0.045, 0.235 * W, '#1c1715');
+  part(r, up, 'box', 0, 0.115, -0.12 * W, 0.05, 0.036, 0.02, '#c9a54a');
+  part(r, up, 'soft', 0, 0.35, 0, 0.42 * W, 0.56, 0.265 * W, L.shirt);
+  part(r, up, 'cyl', 0, 0.63, 0, 0.11, 0.12, 0.11, L.skin);
+  if (L.style === 'police') {
+    part(r, up, 'soft', -0.1, 0.47, -0.125 * W, 0.055, 0.07, 0.02, '#ffd34d', { glow: 0.25 });
+    part(r, up, 'box', 0, 0.42, -0.128 * W, 0.045, 0.3, 0.02, '#121829');
+  } else if (L.style === 'dale') {
+    part(r, up, 'soft', 0, 0.22, -0.05, 0.4 * W, 0.62, 0.22 * W, '#e6e0d2');
+  } else {
+    part(r, up, 'box', 0, 0.6, -0.055, 0.1, 0.03, 0.06, '#efe9dd');
+  }
+
+  // Head
+  const scared = p.pose === 'flee' || p.pose === 'stun' || p.pose === 'call';
+  const head = move(copy(up), 0, 0.77, -0.005);
+  rotX(head, down ? 0 : (p.pitch || 0) * 0.6 - lean);
+  rotZ(head, wob(5));
+  part(r, head, 'soft', 0, 0, 0, 0.265, 0.31, 0.275, L.skin);
+  part(r, head, 'soft', 0, -0.022, -0.142, 0.042, 0.062, 0.05, L.skin);
+  for (const side of [-1, 1]) {
+    part(r, head, 'soft', side * 0.136, -0.01, 0.01, 0.035, 0.075, 0.055, L.skin);
+    if (p.pose === 'dead') {
+      for (const a of [-0.8, 0.8]) part(r, head, 'box', side * 0.058, 0.03, -0.138, 0.052, 0.012, 0.012, DARK, { rz: a });
+      continue;
+    }
+    const big = scared ? 1.35 : 1, blink = (p.t * 0.7 + p.id * 0.37) % 3 < 0.09 && !scared;
+    part(r, head, 'sphere', side * 0.058, 0.03, -0.122, 0.062 * big, blink ? 0.01 : 0.066 * big, 0.04, '#f7f5ef');
+    if (!blink) part(r, head, 'sphere', side * 0.056, 0.028, -0.141, 0.025, 0.028, 0.014, '#17130f');
+    part(r, head, 'soft', side * 0.058, 0.085 + (scared ? 0.02 : 0), -0.132, 0.068, 0.017, 0.03,
+      L.style === 'bald' ? '#5a3a22' : L.hair, { rz: side * (scared ? -0.3 : 0.1) });
+  }
+  if (scared) part(r, head, 'sphere', 0, -0.088, -0.128, 0.06, 0.075, 0.03, '#4a1518');
+  else part(r, head, 'soft', 0, -0.088, -0.133, 0.085, 0.016, 0.02, '#7c3b35');
+  hat(r, head, L);
+
+  // Arms. `lift` swings the whole arm forward, `bend` folds the elbow.
+  const pitch = p.pitch || 0, breathe = Math.sin(p.t * 1.7 + p.id) * 0.03;
+  for (const side of [-1, 1]) {
+    let lift = -side * s * stride * 0.9 + breathe, bend = 0.25 + run * 1.1, out = side * 0.1, inward = 0, item = null;
+    if (p.pose === 'gun' || p.pose === 'taser') {
+      lift = Math.PI / 2 - 0.06 + pitch - lean; bend = 0.05; out = 0; inward = side > 0 ? 0.18 : -0.48;
+      if (side > 0) item = p.pose;
+    } else if (side > 0 && ['wallet', 'walkie', 'cuffs'].includes(p.pose)) {
+      lift = 0.45; bend = 1.25; item = p.pose;
+    } else if (p.pose === 'call' && side > 0) {
+      lift = 0.85; bend = 2.15; out = 0.5; item = 'walkie';
+    } else if (p.pose === 'flee') {
+      lift = 2.7 + Math.sin(p.walk * 1.3 + side) * 0.35; bend = 0.3; out = side * 0.3;
+    } else if (down) {
+      lift = wob(side + 7) * 2; bend = 0.3 + wob(side); out = side * 0.75;
+    }
+    const arm = move(copy(up), side * 0.232 * W, 0.53, 0);
+    rotZ(arm, out);
+    rotY(arm, inward);
+    rotX(arm, lift);
+    part(r, arm, 'soft', 0, -0.13, 0, 0.125, 0.33, 0.135, L.shirt);
+    rotX(move(arm, 0, -0.27, 0), bend);
+    part(r, arm, 'soft', 0, -0.12, 0, 0.088, 0.29, 0.095, L.style === 'police' ? L.shirt : L.skin);
+    part(r, arm, 'soft', 0, -0.275, 0, 0.088, 0.1, 0.1, L.skin);
+    if (item) {
+      const hand = rotX(move(copy(arm), 0, -0.3, -0.02), -Math.PI / 2);
+      if (item !== 'gun' && item !== 'taser') rotX(hand, 0.5);
+      drawItem(r, hand, item);
+    }
+  }
+}
+
+function hat(r, m, L) {
+  const h = L.hair;
+  const cap = () => part(r, m, 'soft', 0, 0.098, 0.03, 0.29, 0.17, 0.275, h);
+  if (L.style === 'short') { cap(); part(r, m, 'soft', 0, 0.02, 0.105, 0.27, 0.2, 0.1, h); }
+  if (L.style === 'long') { cap(); part(r, m, 'soft', 0, -0.07, 0.115, 0.29, 0.42, 0.11, h); }
+  if (L.style === 'bun') { cap(); part(r, m, 'sphere', 0, 0.2, 0.08, 0.14, 0.14, 0.14, h); }
+  if (L.style === 'mohawk') part(r, m, 'soft', 0, 0.17, 0.02, 0.055, 0.2, 0.3, h);
+  if (L.style === 'cap') {
+    part(r, m, 'soft', 0, 0.115, 0.01, 0.295, 0.15, 0.3, L.pants);
+    part(r, m, 'soft', 0, 0.075, -0.19, 0.22, 0.025, 0.17, L.pants);
+  }
+  if (L.style === 'police') {
+    part(r, m, 'cyl', 0, 0.115, 0.005, 0.285, 0.07, 0.3, '#141a2c');
+    part(r, m, 'soft', 0, 0.172, 0, 0.36, 0.08, 0.37, '#22315c');
+    part(r, m, 'soft', 0, 0.09, -0.165, 0.23, 0.022, 0.13, '#0d0f16');
+    part(r, m, 'soft', 0, 0.155, -0.17, 0.055, 0.06, 0.03, '#ffd34d', { glow: 0.3 });
+  }
+  if (L.style === 'dale') {
+    part(r, m, 'soft', 0, 0.0, 0.075, 0.292, 0.17, 0.17, h);
+    part(r, m, 'soft', 0, -0.12, -0.085, 0.22, 0.15, 0.16, h);
+    part(r, m, 'soft', 0, -0.058, -0.148, 0.13, 0.03, 0.035, h);
+  }
+}
+
+// What you see of yourself: your right arm (and left, on guns) and whatever you're holding.
+export function drawHands(r, camera, v) {
+  const m = copy(camera);
+  const aiming = v.item === 'gun' || v.item === 'taser';
+  const a = v.ads;
+  move(m, 0.17 * (1 - a) + v.swayX, -0.15 * (1 - a) - 0.0915 * a + v.swayY - v.lower * 0.35, -0.42 + 0.02 * a + v.kick * 0.07);
+  rotX(m, v.kick * 0.22 - v.lower * 0.9 + (v.reload > 0 ? Math.sin(v.reload * Math.PI) * 0.45 : 0));
+  rotZ(m, v.reload > 0 ? Math.sin(v.reload * Math.PI) * 0.5 : 0);
+  if (!v.item) move(m, 0.07, -0.13, 0.08);
+  else if (!aiming) { move(m, -0.03, -0.02, 0); rotX(m, 0.15); rotY(m, 0.15); }
+  const sleeve = v.look.shirt, skin = v.look.skin;
+  const drop = v.reload > 0.12 && v.reload < 0.72 ? (v.reload < 0.42 ? (v.reload - 0.12) / 0.3 : (0.72 - v.reload) / 0.3) : 0;
+  if (v.item) drawItem(r, m, v.item, { slide: v.kick * 0.045, mag: drop * 0.24, ready: v.ready });
+  part(r, m, 'soft', 0.004, -0.035, 0.03, 0.062, 0.09, 0.078, skin);
+  if (aiming) {
+    for (let i = 0; i < 3; i++) part(r, m, 'soft', -0.003, -0.012 - i * 0.021, -0.016 + i * 0.005, 0.055, 0.021, 0.034, skin);
+    part(r, m, 'soft', -0.02, 0.012, -0.012, 0.018, 0.022, 0.066, skin);
+  } else if (v.item) part(r, m, 'soft', -0.022, 0.02, 0.016, 0.022, 0.066, 0.026, skin);
+  const arm = rotX(rotY(move(copy(m), 0.01, -0.06, 0.08), 0.16), 0.5);
+  part(r, arm, 'soft', 0, 0, 0.1, 0.07, 0.075, 0.26, skin);
+  part(r, arm, 'soft', 0, 0, 0.31, 0.11, 0.115, 0.32, sleeve);
+  if (aiming) {
+    const l = move(copy(m), -0.02 - drop * 0.02, -0.055 - drop * 0.24, -0.002);
+    part(r, l, 'soft', -0.012, 0, 0, 0.06, 0.075, 0.075, skin);
+    const la = rotX(rotY(move(l, -0.03, -0.02, 0.04), -0.5), 0.5);
+    part(r, la, 'soft', 0, 0, 0.11, 0.068, 0.072, 0.26, skin);
+    part(r, la, 'soft', 0, 0, 0.32, 0.108, 0.112, 0.32, sleeve);
+  }
+}

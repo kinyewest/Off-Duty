@@ -1,0 +1,421 @@
+// The renderer: takes a pile of simple shapes and turns them into the picture on screen.
+// Everything in the game is one of four shapes (box, cylinder, sphere, soft box), stretched and colored.
+import { mat, move, rotX, rotY, rotZ, scale, mul, ortho, invertRigid, rgb } from './math.js';
+import { BAR } from '../shared/city.js';
+
+const STRIDE = 21; // matrix (16) + color (3) + glow + material
+const MAX_LIGHTS = 32;
+const SHADOW_HALF = 36;
+
+function shapes() {
+  const make = () => ({ v: [], i: [] });
+  const box = make();
+  for (const [n, u, w] of [[[1, 0, 0], [0, 0, -1], [0, 1, 0]], [[-1, 0, 0], [0, 0, 1], [0, 1, 0]], [[0, 1, 0], [1, 0, 0], [0, 0, -1]],
+    [[0, -1, 0], [1, 0, 0], [0, 0, 1]], [[0, 0, 1], [1, 0, 0], [0, 1, 0]], [[0, 0, -1], [-1, 0, 0], [0, 1, 0]]]) {
+    const at = box.v.length / 6;
+    for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+      for (let k = 0; k < 3; k++) box.v.push((n[k] + u[k] * a + w[k] * b) / 2);
+      box.v.push(...n);
+    }
+    box.i.push(at, at + 1, at + 2, at, at + 2, at + 3);
+  }
+  const cyl = make(), N = 18;
+  for (let k = 0; k <= N; k++) {
+    const a = (k / N) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
+    cyl.v.push(c / 2, -0.5, s / 2, c, 0, s, c / 2, 0.5, s / 2, c, 0, s);
+    if (k < N) { const p = k * 2; cyl.i.push(p, p + 1, p + 3, p, p + 3, p + 2); }
+  }
+  for (const y of [-1, 1]) {
+    const at = cyl.v.length / 6;
+    cyl.v.push(0, y / 2, 0, 0, y, 0);
+    for (let k = 0; k <= N; k++) {
+      const a = (k / N) * Math.PI * 2;
+      cyl.v.push(Math.cos(a) / 2, y / 2, Math.sin(a) / 2, 0, y, 0);
+      if (k < N) cyl.i.push(at, at + 1 + k + (y > 0 ? 1 : 0), at + 1 + k + (y > 0 ? 0 : 1));
+    }
+  }
+  // e = 1 is a ball; smaller gets boxier with rounded corners.
+  const ball = (e, U, V) => {
+    const m = make();
+    const p = (v, k) => Math.sign(v) * Math.abs(v) ** k;
+    for (let j = 0; j <= V; j++) for (let i = 0; i <= U; i++) {
+      const a = (i / U) * Math.PI * 2, b = (j / V - 0.5) * Math.PI;
+      const cb = Math.cos(b), sb = Math.sin(b), ca = Math.cos(a), sa = Math.sin(a);
+      const n = [p(cb, 2 - e) * p(ca, 2 - e), p(sb, 2 - e), p(cb, 2 - e) * p(sa, 2 - e)];
+      const l = Math.hypot(...n) || 1;
+      m.v.push((p(cb, e) * p(ca, e)) / 2, p(sb, e) / 2, (p(cb, e) * p(sa, e)) / 2, n[0] / l, n[1] / l, n[2] / l);
+      if (i < U && j < V) { const q = j * (U + 1) + i; m.i.push(q, q + U + 1, q + U + 2, q, q + U + 2, q + 1); }
+    }
+    return m;
+  };
+  return { box, cyl, sphere: ball(1, 16, 10), soft: ball(0.42, 20, 12) };
+}
+
+class Batch {
+  constructor(gl, mesh) {
+    this.gl = gl;
+    this.count = 0;
+    this.size = mesh.i.length;
+    this.data = new Float32Array(STRIDE * 64);
+    this.vao = gl.createVertexArray();
+    gl.bindVertexArray(this.vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(mesh.v), gl.STATIC_DRAW);
+    for (const [loc, off] of [[0, 0], [1, 12]]) { gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 3, gl.FLOAT, false, 24, off); }
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(mesh.i), gl.STATIC_DRAW);
+    this.buf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.buf);
+    for (const [loc, n, off] of [[2, 4, 0], [3, 4, 4], [4, 4, 8], [5, 4, 12], [6, 4, 16], [7, 1, 20]]) {
+      gl.enableVertexAttribArray(loc);
+      gl.vertexAttribPointer(loc, n, gl.FLOAT, false, STRIDE * 4, off * 4);
+      gl.vertexAttribDivisor(loc, 1);
+    }
+    gl.bindVertexArray(null);
+  }
+  add(m, c, glow, material) {
+    let at = this.count * STRIDE;
+    if (at + STRIDE > this.data.length) { const d = new Float32Array(this.data.length * 2); d.set(this.data); this.data = d; }
+    this.data.set(m, at); at += 16;
+    this.data[at] = c[0]; this.data[at + 1] = c[1]; this.data[at + 2] = c[2]; this.data[at + 3] = glow; this.data[at + 4] = material;
+    this.count++;
+  }
+  upload(usage) {
+    if (!this.count) return;
+    this.gl.bindBuffer(this.gl.ARRAY_BUFFER, this.buf);
+    this.gl.bufferData(this.gl.ARRAY_BUFFER, this.data.subarray(0, this.count * STRIDE), usage);
+  }
+  draw() {
+    if (!this.count) return;
+    this.gl.bindVertexArray(this.vao);
+    this.gl.drawElementsInstanced(this.gl.TRIANGLES, this.size, this.gl.UNSIGNED_SHORT, 0, this.count);
+  }
+}
+
+const VERT = `#version 300 es
+layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNor;
+layout(location=2) in vec4 m0; layout(location=3) in vec4 m1; layout(location=4) in vec4 m2; layout(location=5) in vec4 m3;
+layout(location=6) in vec4 aCol; layout(location=7) in float aMat;
+uniform mat4 uVP; uniform mat4 uSunVP;
+out vec3 vPos; out vec3 vNor; out vec4 vCol; flat out float vMat; out vec3 vSh;
+void main() {
+  mat4 M = mat4(m0, m1, m2, m3);
+  vec4 w = M * vec4(aPos, 1.0);
+  vec3 s = vec3(dot(m0.xyz, m0.xyz), dot(m1.xyz, m1.xyz), dot(m2.xyz, m2.xyz));
+  vNor = mat3(M) * (aNor / max(s, vec3(1e-8)));
+  vPos = w.xyz; vCol = aCol; vMat = aMat;
+  vec3 n = normalize(vNor);
+  vSh = (uSunVP * vec4(w.xyz + n * 0.05, 1.0)).xyz * 0.5 + 0.5;
+  gl_Position = uVP * w;
+}`;
+
+const SKY = `
+uniform vec3 uSun;
+vec3 sky(vec3 d) {
+  float h = max(d.y, 0.0);
+  vec3 c = mix(vec3(0.95, 0.42, 0.26), vec3(0.42, 0.20, 0.42), smoothstep(0.0, 0.22, h));
+  c = mix(c, vec3(0.07, 0.07, 0.20), smoothstep(0.15, 0.75, h));
+  float s = max(dot(d, uSun), 0.0);
+  return c * 0.62 + vec3(1.0, 0.5, 0.2) * (pow(s, 6.0) * 0.18 + pow(s, 60.0) * 0.3);
+}
+vec3 finish(vec3 c) {
+  c *= 1.25;
+  c = (c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14);
+  return pow(clamp(c, 0.0, 1.0), vec3(1.0 / 2.2));
+}`;
+
+const FRAG = `#version 300 es
+precision highp float; precision highp sampler2DShadow;
+in vec3 vPos; in vec3 vNor; in vec4 vCol; flat in float vMat; in vec3 vSh;
+uniform vec3 uEye; uniform int uLights; uniform vec4 uLPos[${MAX_LIGHTS}]; uniform vec4 uLCol[${MAX_LIGHTS}];
+uniform sampler2DShadow uShadow; uniform float uShadowOn;
+out vec4 color;
+${SKY}
+float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float noise(vec2 p) {
+  vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+}
+float grid(vec2 p, float w) { // 1 on the lines, fading out when too far away to draw cleanly
+  vec2 f = fwidth(p), d = abs(fract(p - 0.5) - 0.5);
+  vec2 l = 1.0 - smoothstep(vec2(w), vec2(w) + f * 1.2, d);
+  return max(l.x, l.y) * clamp(1.4 - max(f.x, f.y) * 2.2, 0.0, 1.0);
+}
+void main() {
+  vec3 n = normalize(vNor), a = abs(n);
+  vec3 base = pow(vCol.rgb, vec3(2.2));
+  vec2 uv = a.y > 0.6 ? vPos.xz : a.x > a.z ? vPos.zy : vPos.xy;
+  if (vMat > 0.5 && vMat < 1.5) {
+    vec2 b = uv / vec2(0.44, 0.17);
+    b.x += 0.5 * mod(floor(b.y), 2.0);
+    float far = clamp(1.4 - max(fwidth(b.x), fwidth(b.y)) * 2.0, 0.0, 1.0);
+    base *= mix(1.0, 0.82 + 0.34 * hash(floor(b)), far);
+    base = mix(base, base * 0.5 + 0.03, grid(b, 0.04) * 0.75);
+  } else if (vMat > 1.5 && vMat < 2.5) {
+    base *= 0.82 + 0.24 * noise(uv * 1.1) + 0.14 * noise(uv * 9.0);
+  } else if (vMat > 2.5 && vMat < 3.5) {
+    vec2 b = a.y > 0.6 ? uv.yx : uv;
+    float row = floor(b.y / 0.19);
+    base *= 0.8 + 0.25 * hash(vec2(row, 3.0)) + 0.16 * noise(vec2(b.x * 2.0 + row * 7.0, b.y * 26.0));
+    base *= 1.0 - 0.45 * grid(vec2(0.5, b.y / 0.19), 0.03);
+  } else if (vMat > 3.5) {
+    base *= 0.88 + 0.16 * noise(uv * 2.3) + 0.08 * hash(floor(uv / 1.5));
+    base *= 1.0 - 0.32 * grid(uv / 1.5, 0.012);
+  }
+  float in1 = step(${(BAR.x0 + 0.28).toFixed(2)}, vPos.x) * step(vPos.x, ${(BAR.x1 - 0.28).toFixed(2)}) *
+    step(${(BAR.z0 + 0.28).toFixed(2)}, vPos.z) * step(vPos.z, ${(BAR.z1 - 0.28).toFixed(2)}) * step(vPos.y, ${(BAR.h + 0.02).toFixed(2)});
+
+  float sun = max(dot(n, uSun), 0.0);
+  if (uShadowOn > 0.5 && sun > 0.0) {
+    vec2 e = abs(vSh.xy - 0.5);
+    if (max(e.x, e.y) < 0.49 && vSh.z < 1.0) {
+      float s = 0.0, t = 1.0 / float(textureSize(uShadow, 0).x);
+      for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) s += texture(uShadow, vec3(vSh.xy + vec2(x, y) * t * 1.3, vSh.z - 0.0012));
+      sun *= mix(s / 9.0, 1.0, smoothstep(0.42, 0.49, max(e.x, e.y)));
+    }
+  } else if (in1 > 0.5) sun = 0.0;
+  vec3 outAmb = mix(vec3(0.30, 0.20, 0.22), vec3(0.34, 0.33, 0.55), n.y * 0.5 + 0.5);
+  vec3 inAmb = mix(vec3(0.14, 0.09, 0.07), vec3(0.20, 0.14, 0.12), n.y * 0.5 + 0.5);
+  vec3 light = mix(outAmb, inAmb, in1) + vec3(1.5, 0.80, 0.46) * sun;
+  for (int i = 0; i < uLights; i++) {
+    bool inside = uLCol[i].w > 0.5;
+    float share = uLCol[i].w > 1.5 ? 1.0 : inside ? mix(0.12, 1.0, in1) : 1.0 - in1;
+    if (share <= 0.0) continue;
+    vec3 d = uLPos[i].xyz - vPos;
+    float r = length(d) / uLPos[i].w;
+    if (r >= 1.0) continue;
+    float fall = (1.0 - r * r); fall *= fall;
+    light += uLCol[i].rgb * fall * share * (0.2 + 0.8 * max(dot(n, normalize(d)), 0.0));
+  }
+  vec3 view = normalize(uEye - vPos);
+  vec3 c = base * light + base * vCol.a * 1.8;
+  c += vec3(0.10, 0.08, 0.14) * pow(1.0 - max(dot(n, view), 0.0), 3.0) * (1.0 - in1) * 0.6;
+  float dist = length(uEye - vPos);
+  float fog = (1.0 - exp(-pow(dist / 95.0, 1.8))) * 0.85;
+  c = mix(c, sky(normalize(vec3(-view.x, max(-view.y, 0.02), -view.z))), fog * (1.0 - in1));
+  color = vec4(finish(c), 1.0);
+}`;
+
+const SIGN_VERT = `#version 300 es
+layout(location=0) in vec3 aPos; layout(location=1) in vec2 aUv; uniform mat4 uVP; out vec2 vUv;
+void main() { vUv = aUv; gl_Position = uVP * vec4(aPos, 1.0); }`;
+const SIGN_FRAG = `#version 300 es
+precision highp float; in vec2 vUv; uniform sampler2D uTex; uniform float uGlow; out vec4 color;
+void main() { vec4 t = texture(uTex, vUv); if (t.a < 0.02) discard; color = vec4(min(t.rgb * uGlow, 1.0), t.a); }`;
+const SKY_VERT = `#version 300 es
+uniform mat4 uCam; uniform vec2 uTan; out vec3 vDir;
+void main() {
+  vec2 p = vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0);
+  vDir = mat3(uCam) * vec3(p * uTan, -1.0); gl_Position = vec4(p, 0.99999, 1.0);
+}`;
+const SKY_FRAG = `#version 300 es
+precision highp float; in vec3 vDir; out vec4 color; ${SKY}
+void main() {
+  vec3 d = normalize(vDir); vec3 c = sky(d);
+  vec3 g = floor(d * 150.0); float h = fract(sin(dot(g, vec3(12.99, 78.23, 37.72))) * 43758.5453);
+  c += vec3(step(0.9985, h) * smoothstep(0.25, 0.7, d.y) * 0.7);
+  color = vec4(finish(c), 1.0);
+}`;
+
+export class Renderer {
+  constructor(canvas) {
+    this.canvas = canvas;
+    const gl = this.gl = canvas.getContext('webgl2', { antialias: true, alpha: false, powerPreference: 'high-performance' });
+    if (!gl) throw new Error('This PC could not start 3D graphics (WebGL 2).');
+    this.quality = 'high';
+    this.sun = [-0.52, 0.5, 0.69];
+    const l = Math.hypot(...this.sun);
+    this.sun = this.sun.map((v) => v / l);
+    this.main = this.program(VERT, FRAG);
+    this.signs = this.program(SIGN_VERT, SIGN_FRAG);
+    this.skyP = this.program(SKY_VERT, SKY_FRAG);
+    const meshes = shapes();
+    const set = () => Object.fromEntries(Object.entries(meshes).map(([k, m]) => [k, new Batch(gl, m)]));
+    this.still = set(); this.moving = set(); this.hands = set();
+    this.target = this.moving;
+    this.flashes = [];
+    this.signList = [];
+    this.emptyVao = gl.createVertexArray();
+    this.shadowSize = 2048;
+    this.shadowTex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, this.shadowTex);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, this.shadowSize, this.shadowSize);
+    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE],
+      [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+    this.shadowFb = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.shadowFb);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, this.shadowTex, 0);
+    gl.drawBuffers([gl.NONE]);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.enable(gl.DEPTH_TEST);
+  }
+
+  program(vs, fs) {
+    const gl = this.gl, p = gl.createProgram();
+    for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
+      const s = gl.createShader(type);
+      gl.shaderSource(s, src);
+      gl.compileShader(s);
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+      gl.attachShader(p, s);
+    }
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+    const u = {};
+    for (let i = 0; i < gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i++) {
+      const name = gl.getActiveUniform(p, i).name.replace('[0]', '');
+      u[name] = gl.getUniformLocation(p, name);
+    }
+    return { p, u };
+  }
+
+  // Load the parts of the city that never move.
+  setCity(city) {
+    const gl = this.gl;
+    for (const v of city.visuals) {
+      const m = move(mat(), v.x, v.y, v.z);
+      if (v.rot) { rotX(m, v.rot[0]); rotY(m, v.rot[1]); rotZ(m, v.rot[2]); }
+      this.still[v.shape].add(scale(m, v.sx, v.sy, v.sz), v.color, v.glow, v.mat);
+    }
+    for (const b of Object.values(this.still)) b.upload(gl.STATIC_DRAW);
+    this.lights = city.lights;
+    const right = { s: [1, 0], n: [-1, 0], e: [0, -1], w: [0, 1] };
+    for (const s of city.signs) {
+      const c = document.createElement('canvas');
+      c.height = 128; c.width = Math.min(2048, Math.round((128 * s.w) / s.h));
+      const g = c.getContext('2d');
+      let size = 100;
+      do { g.font = `900 ${size}px "Arial Black", Impact, sans-serif`; size -= 4; } while (g.measureText(s.text).width > c.width * 0.96 && size > 12);
+      g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = s.color;
+      g.fillText(s.text, c.width / 2, 68);
+      const tex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c);
+      gl.generateMipmap(gl.TEXTURE_2D);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      const [rx, rz] = right[s.face], v = [];
+      for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]]) {
+        v.push(s.x + (rx * a * s.w) / 2, s.y + (b * s.h) / 2, s.z + (rz * a * s.w) / 2, (a + 1) / 2, (1 - b) / 2);
+      }
+      const vao = gl.createVertexArray();
+      gl.bindVertexArray(vao);
+      gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(v), gl.STATIC_DRAW);
+      gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 20, 0);
+      gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 20, 12);
+      gl.bindVertexArray(null);
+      this.signList.push({ tex, vao, glow: s.glow || 1 });
+    }
+  }
+
+  begin() {
+    for (const s of [this.moving, this.hands]) for (const b of Object.values(s)) b.count = 0;
+    this.target = this.moving;
+    this.flashes.length = 0;
+  }
+
+  add(shape, m, color, glow = 0) { this.target[shape].add(m, rgb(color), glow, 0); }
+  // A quick burst of light, like a gunshot.
+  flash(x, y, z, color, radius) { this.flashes.push({ x, y, z, color, radius, power: 1, any: true }); }
+
+  // camera: where the eye is and which way it's turned, as a matrix.
+  draw({ camera, projection, handProjection }) {
+    const gl = this.gl, c = this.canvas;
+    const ratio = this.quality === 'high' ? Math.min(window.devicePixelRatio || 1, 2) : 0.7;
+    const w = Math.max(1, Math.round(c.clientWidth * ratio)), h = Math.max(1, Math.round(c.clientHeight * ratio));
+    if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+    const eye = [camera[12], camera[13], camera[14]];
+    for (const s of [this.moving, this.hands]) for (const b of Object.values(s)) b.upload(gl.DYNAMIC_DRAW);
+
+    // Where the sun is looking from. Snapped to whole shadow pixels so edges don't crawl.
+    const [sx, sy, sz] = this.sun;
+    const yaw = Math.atan2(sx, sz), pitch = -Math.asin(sy);
+    const sunCam = rotX(rotY(mat(), yaw), pitch);
+    const rot = invertRigid(sunCam), texel = (SHADOW_HALF * 2) / this.shadowSize;
+    const cx = eye[0] - camera[8] * 14, cz = eye[2] - camera[10] * 14;
+    const lx = Math.round((rot[0] * cx + rot[8] * cz) / texel) * texel;
+    const ly = Math.round((rot[1] * cx + rot[9] * cz) / texel) * texel;
+    const lz = rot[2] * cx + rot[10] * cz;
+    rot[12] = -lx; rot[13] = -ly; rot[14] = -lz - 60;
+    const sunVP = mul(ortho(SHADOW_HALF, 1, 130), rot);
+    const shadows = this.quality === 'high';
+
+    const { p, u } = this.main;
+    gl.useProgram(p);
+    gl.uniformMatrix4fv(u.uSunVP, false, sunVP);
+    gl.uniform3fv(u.uSun, this.sun);
+    gl.uniform3fv(u.uEye, eye);
+    gl.uniform1i(u.uShadow, 0);
+    gl.activeTexture(gl.TEXTURE0);
+    if (shadows) {
+      gl.bindTexture(gl.TEXTURE_2D, null);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.shadowFb);
+      gl.viewport(0, 0, this.shadowSize, this.shadowSize);
+      gl.clear(gl.DEPTH_BUFFER_BIT);
+      gl.enable(gl.POLYGON_OFFSET_FILL);
+      gl.polygonOffset(1.5, 2);
+      gl.uniformMatrix4fv(u.uVP, false, sunVP);
+      gl.uniform1i(u.uLights, 0);
+      gl.colorMask(false, false, false, false);
+      for (const s of [this.still, this.moving]) for (const b of Object.values(s)) b.draw();
+      gl.colorMask(true, true, true, true);
+      gl.disable(gl.POLYGON_OFFSET_FILL);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    }
+    gl.bindTexture(gl.TEXTURE_2D, this.shadowTex);
+    gl.viewport(0, 0, w, h);
+    gl.clear(gl.DEPTH_BUFFER_BIT | gl.COLOR_BUFFER_BIT);
+
+    const near = [...this.flashes, ...this.lights
+      .map((l) => ({ ...l, d: Math.hypot(l.x - eye[0], l.z - eye[2]) })).sort((a, b) => a.d - b.d)].slice(0, MAX_LIGHTS);
+    const lp = new Float32Array(MAX_LIGHTS * 4), lc = new Float32Array(MAX_LIGHTS * 4);
+    near.forEach((l, i) => {
+      lp.set([l.x, l.y, l.z, l.radius], i * 4);
+      lc.set([l.color[0] * l.power, l.color[1] * l.power, l.color[2] * l.power, l.any ? 2 : l.inside ? 1 : 0], i * 4);
+    });
+    const viewM = invertRigid(camera), vp = mul(projection, viewM);
+    gl.uniformMatrix4fv(u.uVP, false, vp);
+    gl.uniform1f(u.uShadowOn, shadows ? 1 : 0);
+    gl.uniform1i(u.uLights, near.length);
+    gl.uniform4fv(u.uLPos, lp);
+    gl.uniform4fv(u.uLCol, lc);
+    for (const s of [this.still, this.moving]) for (const b of Object.values(s)) b.draw();
+
+    gl.useProgram(this.skyP.p);
+    gl.uniformMatrix4fv(this.skyP.u.uCam, false, camera);
+    gl.uniform2f(this.skyP.u.uTan, 1 / projection[0], 1 / projection[5]);
+    gl.uniform3fv(this.skyP.u.uSun, this.sun);
+    gl.depthFunc(gl.LEQUAL);
+    gl.bindVertexArray(this.emptyVao);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+    gl.useProgram(this.signs.p);
+    gl.uniformMatrix4fv(this.signs.u.uVP, false, vp);
+    gl.uniform1i(this.signs.u.uTex, 0);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    gl.depthMask(false);
+    for (const s of this.signList) {
+      gl.uniform1f(this.signs.u.uGlow, s.glow);
+      gl.bindTexture(gl.TEXTURE_2D, s.tex);
+      gl.bindVertexArray(s.vao);
+      gl.drawArrays(gl.TRIANGLES, 0, 6);
+    }
+    gl.depthMask(true);
+    gl.disable(gl.BLEND);
+
+    // Your own hands go on top so they never poke through walls.
+    if (handProjection) {
+      gl.clear(gl.DEPTH_BUFFER_BIT);
+      gl.useProgram(p);
+      gl.bindTexture(gl.TEXTURE_2D, this.shadowTex);
+      gl.uniformMatrix4fv(u.uVP, false, mul(handProjection, viewM));
+      for (const b of Object.values(this.hands)) b.draw();
+    }
+    gl.bindVertexArray(null);
+    return vp;
+  }
+}

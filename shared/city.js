@@ -1,0 +1,403 @@
+// Tipsy City. The server and the game window both build the same city from this file,
+// so what you see is always what you bump into.
+//
+// x goes east, z goes south, y is up. Everything is in meters.
+
+const hex = (h) => [((h >> 16) & 255) / 255, ((h >> 8) & 255) / 255, (h & 255) / 255];
+
+// Same "random" numbers every time, so everyone gets the same city.
+export function seededRandom(seed) {
+  let s = seed >>> 0;
+  return () => {
+    s = (s + 0x6d2b79f5) >>> 0;
+    let t = s;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+export const MAT = { plain: 0, brick: 1, rough: 2, wood: 3, tile: 4 };
+
+export const BLOCK = { x: 30, z: 24 }; // half size of the middle block, sidewalk included
+export const ROAD = { x: 40, z: 34 }; // outer edge of the road loop
+export const EDGE = { x: 47, z: 37 }; // the farthest anyone can walk
+export const CURB = 0.12;
+
+export const BAR = { x0: -12, x1: 8, z0: 5, z1: 21, h: 4.4 };
+export const DALE = { x: -9.9, z: 15.5, yaw: -Math.PI / 2 };
+export const POLICE_DOOR = { x: -16, z: -22.6 };
+
+// Where players appear: inside the bar.
+export const SPAWNS = [
+  { x: -2, z: 17.5 }, { x: -0.6, z: 16 }, { x: -3.6, z: 16 },
+  { x: -2, z: 14.4 }, { x: -0.4, z: 13.4 }, { x: -3.8, z: 13.2 },
+];
+
+export function isRoad(x, z) {
+  const ax = Math.abs(x), az = Math.abs(z);
+  if (ax <= ROAD.x && az <= ROAD.z) return !(ax < BLOCK.x && az < BLOCK.z);
+  if (x < -ROAD.x) return z > BLOCK.z && z < ROAD.z;
+  if (x > ROAD.x) return z < -BLOCK.z && z > -ROAD.z;
+  return false;
+}
+
+export function isCrosswalk(x, z) {
+  const ax = Math.abs(x), az = Math.abs(z);
+  if (!isRoad(x, z)) return false;
+  return (ax > BLOCK.x && az > BLOCK.z - 4 && az < BLOCK.z - 1) ||
+    (az > BLOCK.z && ax > BLOCK.x - 4 && ax < BLOCK.x - 1);
+}
+
+export const inBar = (x, z) => x > BAR.x0 && x < BAR.x1 && z > BAR.z0 && z < BAR.z1;
+export const groundHeight = (x, z) => (isRoad(x, z) ? 0 : CURB);
+
+export function buildCity() {
+  const rnd = seededRandom(1987);
+  const solids = []; // things you collide with
+  const visuals = []; // things you see
+  const signs = []; // text on walls
+  const lights = [];
+
+  const show = (shape, x, y, z, sx, sy, sz, color, o = {}) => {
+    visuals.push({
+      shape, x, y, z, sx, sy, sz,
+      color: typeof color === 'number' ? hex(color) : color,
+      glow: o.glow || 0, mat: o.mat || 0, rot: o.rot || null,
+    });
+  };
+  const solid = (x0, y0, z0, x1, y1, z1, o = {}) => {
+    solids.push({ x0, y0, z0, x1, y1, z1, glass: !!o.glass });
+  };
+  // A box from corner to corner that you can both see and bump into.
+  const box = (x0, y0, z0, x1, y1, z1, color, o = {}) => {
+    show('box', (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, x1 - x0, y1 - y0, z1 - z0, color, o);
+    if (o.solid !== false) solid(x0, y0, z0, x1, y1, z1, o);
+  };
+  const deco = (x0, y0, z0, x1, y1, z1, color, o = {}) =>
+    box(x0, y0, z0, x1, y1, z1, color, { ...o, solid: false });
+
+  // ---- Ground -------------------------------------------------------------------------
+  deco(-75, -0.5, -55, 75, 0, 55, 0x3b3d47, { mat: MAT.rough });
+  const sidewalk = (x0, z0, x1, z1) =>
+    deco(x0, -0.4, z0, x1, CURB, z1, 0x8f8c92, { mat: MAT.tile });
+  sidewalk(-BLOCK.x, -BLOCK.z, BLOCK.x, BLOCK.z);
+  sidewalk(-75, -EDGE.z, 75, -ROAD.z);
+  sidewalk(-75, ROAD.z, 75, EDGE.z);
+  sidewalk(-43, -ROAD.z, -ROAD.x, BLOCK.z);
+  sidewalk(ROAD.x, -BLOCK.z, 43, ROAD.z);
+  sidewalk(-75, 21, -43, BLOCK.z);
+  sidewalk(43, -BLOCK.z, 75, -21);
+
+  // Lane lines
+  for (let x = -70; x < 70; x += 4) {
+    if (x > -75 && x < 36) deco(x, 0, 28.9, x + 2, 0.012, 29.1, 0xe3bd4e);
+    if (x > -38) deco(x, 0, -29.1, x + 2, 0.012, -28.9, 0xe3bd4e);
+  }
+  for (let z = -24; z < 24; z += 4) {
+    deco(-35.1, 0, z, -34.9, 0.012, z + 2, 0xe3bd4e);
+    deco(34.9, 0, z, 35.1, 0.012, z + 2, 0xe3bd4e);
+  }
+  // Crosswalks
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    for (let i = 0; i < 7; i++) {
+      const a = BLOCK.x + 0.8 + i * 1.35;
+      const x = sx * a, z = sz * (BLOCK.z - 2.5);
+      deco(Math.min(x, x + sx * 0.7), 0, z - 1.4, Math.max(x, x + sx * 0.7), 0.014, z + 1.4, 0xd8d8dc);
+      const b = sz * (BLOCK.z + 0.8 + i * 1.35), c = sx * (BLOCK.x - 2.5);
+      deco(c - 1.4, 0, Math.min(b, b + sz * 0.7), c + 1.4, 0.014, Math.max(b, b + sz * 0.7), 0xd8d8dc);
+    }
+  }
+
+  // ---- Buildings you can't go in yet --------------------------------------------------
+  // `face` is the side the front door is on: n, s, e or w.
+  const building = (x0, z0, x1, z1, h, color, face, name, o = {}) => {
+    box(x0, 0, z0, x1, h, z1, color, { mat: o.mat ?? MAT.brick });
+    deco(x0 - 0.18, h, z0 - 0.18, x1 + 0.18, h + 0.45, z1 + 0.18, o.trim || 0x2f2b38);
+    const onX = face === 'n' || face === 's';
+    const out = face === 's' || face === 'e' ? 1 : -1;
+    const plane = face === 's' ? z1 : face === 'n' ? z0 : face === 'e' ? x1 : x0;
+    const lo = onX ? x0 : z0, hi = onX ? x1 : z1, mid = (lo + hi) / 2;
+    // Box stuck to the front wall: a0..a1 along it, y0..y1 up it, sticking out by d.
+    const front = (a0, y0, a1, y1, d, c, opt = {}) => {
+      const p0 = Math.min(plane, plane + out * d), p1 = Math.max(plane, plane + out * d);
+      if (onX) deco(a0, y0, p0, a1, y1, p1, c, opt);
+      else deco(p0, y0, a0, p1, y1, a1, c, opt);
+    };
+    // Shop front
+    front(lo + 0.5, 0.75, mid - 1.0, 2.7, 0.06, o.glass || 0xe0a050, { glow: 0.3 });
+    front(mid + 1.0, 0.75, hi - 0.5, 2.7, 0.06, o.glass || 0xe0a050, { glow: 0.3 });
+    front(lo + 0.35, 0.6, mid - 0.85, 0.75, 0.14, 0x24212b);
+    front(mid + 0.85, 0.6, hi - 0.35, 0.75, 0.14, 0x24212b);
+    front(mid - 0.75, CURB, mid + 0.75, 2.6, 0.1, o.door || 0x4b2f2a, { mat: MAT.wood });
+    front(mid + 0.45, 1.15, mid + 0.55, 1.35, 0.18, 0xd8b45c);
+    front(lo + 0.2, 2.85, hi - 0.2, 3.1, 0.9, o.awning || 0x8c2f39);
+    if (name) {
+      const width = Math.min(hi - lo - 1, name.length * 0.52 + 1);
+      front(mid - width / 2, 3.25, mid + width / 2, 4.25, 0.16, 0x18161f);
+      const p = plane + out * 0.18;
+      signs.push({
+        text: name, w: width - 0.2, h: 0.8, face, color: o.sign || '#ffd166',
+        x: onX ? mid : p, y: 3.75, z: onX ? p : mid,
+      });
+    }
+    // Apartment windows above
+    const n = Math.max(1, Math.floor((hi - lo - 1) / 2.4));
+    const gap = (hi - lo) / n;
+    for (let y = 5.2; y + 1.6 < h; y += 2.9) {
+      for (let i = 0; i < n; i++) {
+        const a = lo + gap * (i + 0.5);
+        const lit = rnd() < 0.42;
+        front(a - 0.62, y - 0.08, a + 0.62, y + 1.58, 0.05, 0x211e29);
+        front(a - 0.5, y, a + 0.5, y + 1.5, 0.08,
+          lit ? (rnd() < 0.5 ? 0xffd890 : 0xffb870) : 0x39445e, { glow: lit ? 0.8 : 0.06 });
+        front(a - 0.7, y - 0.2, a + 0.7, y - 0.08, 0.2, 0x6d6472);
+      }
+    }
+    // Roof clutter
+    if (rnd() < 0.7) {
+      const rx = x0 + (x1 - x0) * (0.25 + rnd() * 0.5), rz = z0 + (z1 - z0) * (0.3 + rnd() * 0.4);
+      deco(rx - 0.8, h, rz - 0.8, rx + 0.8, h + 1.3, rz + 0.8, 0x7d8088);
+    }
+  };
+
+  // Middle block
+  building(12, 5, 27, 21, 8.6, 0x9c5a4a, 's', 'TIPSY MART', { awning: 0x2f7d5b, sign: '#8dffbd' });
+  building(-27, 5, -16, 21, 11.4, 0x6d6a86, 's', 'CASH 4 STUFF', { awning: 0xb9812d });
+  building(-27, -21, -5, 1, 9, 0x8b93a8, 'n', 'TIPSY CITY POLICE', {
+    mat: MAT.rough, awning: 0x24407a, sign: '#9fc4ff', glass: 0xbfd8ff, door: 0x24407a,
+  });
+  building(-1, -21, 12, 1, 11.4, 0xc2b08a, 'n', 'FIRST TIPSY BANK', {
+    mat: MAT.rough, awning: 0x3f5b45, sign: '#ffe9a8',
+  });
+  building(16, -21, 27, 1, 14, 0xd4d3d6, 'n', 'HOSPITAL', {
+    mat: MAT.rough, awning: 0xb13a3a, sign: '#ff8f8f', glass: 0xd8f1ff,
+  });
+
+  // Across the street, all the way around. This is also the edge of the map for now.
+  const palette = [0x8a4b45, 0x7a6f8c, 0xa9775a, 0x5d7480, 0x96614f, 0x70805f, 0x8c7f77, 0x5f5a7c];
+  const row = (names, start, end, make) => {
+    const w = (end - start) / names.length;
+    names.forEach((name, i) => {
+      make(start + w * i, start + w * (i + 1), 8 + Math.floor(rnd() * 5) * 2.9,
+        palette[Math.floor(rnd() * palette.length)], name);
+    });
+  };
+  const awnings = [0x8c2f39, 0x2f5d7d, 0xb9812d, 0x3f6b48, 0x6d3f7a];
+  const pick = () => ({ awning: awnings[Math.floor(rnd() * awnings.length)] });
+  row(['', "LUCKY'S LAUNDRY", 'BIG SLICE PIZZA', 'HOTEL NIGHTCAP', 'GOLD TOOTH DENTAL', 'GUNS & BUNS', ''],
+    -75, 75, (a, b, h, c, n) => building(a, EDGE.z, b, EDGE.z + 12, h, c, 'n', n, pick()));
+  row(['', 'MATTRESS KINGDOM', "VINNY'S MEATS", 'TIPSY TATTOO', 'BAIL BONDS', 'DONUT EMERGENCY', ''],
+    -75, 75, (a, b, h, c, n) => building(a, -EDGE.z - 12, b, -EDGE.z, h, c, 's', n, pick()));
+  row(['KARAOKE JAIL', 'WIGS', 'CHOP SHOP AUTO', 'NOODLE HOLE'],
+    -37, 21, (a, b, h, c, n) => building(-55, a, -43, b, h, c, 'e', n, pick()));
+  row(['PET PSYCHIC', "MOE'S PAWN", 'TINY GYM', 'LAST CALL TAXI'],
+    -21, 37, (a, b, h, c, n) => building(43, a, 55, b, h, c, 'w', n, pick()));
+
+  // Road closed at the two ends that lead out of the neighborhood
+  const closed = (x, z0, z1, face) => {
+    solid(x - 0.5, 0, z0 - 1, x + 0.5, 30, z1 + 1, { glass: true });
+    for (let z = z0 + 0.6; z < z1 - 1; z += 2.7) {
+      deco(x - 0.15, 0.55, z, x + 0.15, 0.95, z + 2.2, 0xe8e4dc);
+      for (let k = 0; k < 3; k++) deco(x - 0.17, 0.55, z + 0.15 + k * 0.75, x + 0.17, 0.95, z + 0.5 + k * 0.75, 0xe0632a);
+      deco(x - 0.25, 0, z + 0.2, x + 0.25, 0.55, z + 0.35, 0x55525c);
+      deco(x - 0.25, 0, z + 1.85, x + 0.25, 0.55, z + 2.0, 0x55525c);
+    }
+    const out = face === 'e' ? 0.2 : -0.2;
+    deco(x - 0.12, 1.1, (z0 + z1) / 2 - 1.7, x + 0.12, 2.0, (z0 + z1) / 2 + 1.7, 0xe0832a);
+    signs.push({ text: 'ROAD CLOSED', w: 3.1, h: 0.7, face, color: '#1b1820', x: x + out, y: 1.55, z: (z0 + z1) / 2 });
+  };
+  closed(-46.5, 21, 37, 'e');
+  closed(46.5, -37, -21, 'w');
+
+  // ---- Dale's bar ---------------------------------------------------------------------
+  const { x0: bx0, x1: bx1, z0: bz0, z1: bz1, h: bh } = BAR;
+  const brick = 0x7b3f35, inner = 0x5a3b2e, t = 0.3;
+  const wall = (x0, y0, z0, x1, y1, z1) => box(x0, y0, z0, x1, y1, z1, brick, { mat: MAT.brick });
+  deco(bx0, 0, bz0, bx1, CURB + 0.01, bz1, 0x6e472f, { mat: MAT.wood });
+  // Front wall: window, door, window
+  wall(bx0, 0, bz1 - t, -10.5, bh, bz1);
+  wall(-10.5, 0, bz1 - t, -5, 1, bz1);
+  wall(-10.5, 2.9, bz1 - t, -5, bh, bz1);
+  wall(-5, 0, bz1 - t, -3.1, bh, bz1);
+  wall(-3.1, 2.65, bz1 - t, -0.9, bh, bz1);
+  wall(-0.9, 0, bz1 - t, 1, bh, bz1);
+  wall(1, 0, bz1 - t, 6.5, 1, bz1);
+  wall(1, 2.9, bz1 - t, 6.5, bh, bz1);
+  wall(6.5, 0, bz1 - t, bx1, bh, bz1);
+  for (const [a, b] of [[-10.5, -5], [1, 6.5]]) {
+    solid(a, 1, bz1 - t, b, 2.9, bz1, { glass: true });
+    for (let x = a; x <= b + 0.01; x += (b - a) / 4) deco(x - 0.05, 1, bz1 - 0.2, x + 0.05, 2.9, bz1 - 0.1, 0x231c1c);
+    deco(a, 1.9, bz1 - 0.2, b, 1.98, bz1 - 0.1, 0x231c1c);
+  }
+  // Back wall with the alley door
+  wall(bx0, 0, bz0, 4, bh, bz0 + t);
+  wall(4, 2.55, bz0, 5.8, bh, bz0 + t);
+  wall(5.8, 0, bz0, bx1, bh, bz0 + t);
+  // Sides and roof
+  wall(bx0, 0, bz0 + t, bx0 + t, bh, bz1 - t);
+  wall(bx1 - t, 0, bz0 + t, bx1, bh, bz1 - t);
+  box(bx0, bh, bz0, bx1, bh + 0.35, bz1, 0x2f2b38);
+  deco(bx0 - 0.15, bh + 0.35, bz1 - 0.2, bx1 + 0.15, bh + 0.95, bz1 + 0.15, 0x2a2233);
+  // Dale's back room
+  const partition = (x0, y0, z0, x1, y1, z1) => box(x0, y0, z0, x1, y1, z1, inner, { mat: MAT.wood });
+  partition(-6.1, 0, bz0 + t, -5.9, bh, 11.1);
+  partition(bx0 + t, 0, 10.9, -8.4, bh, 11.1);
+  partition(-8.4, 2.5, 10.9, -7, bh, 11.1);
+  partition(-7, 0, 10.9, -6.1, bh, 11.1);
+  box(-11.5, CURB, 5.6, -9.4, 1.0, 6.6, 0x8a6a42, { mat: MAT.wood });
+  box(-11.3, 1.0, 5.7, -10.3, 1.7, 6.5, 0x7b5c39, { mat: MAT.wood });
+  for (const [x, z] of [[-6.8, 6.2], [-6.8, 7.3], [-7.8, 6.1]]) {
+    show('cyl', x, 0.6, z, 0.8, 0.95, 0.8, 0x7a4a2a, { mat: MAT.wood });
+    show('cyl', x, 0.6, z, 0.84, 0.1, 0.84, 0x4b4a52);
+    solid(x - 0.35, 0, z - 0.35, x + 0.35, 1.07, z + 0.35);
+  }
+  // Counter, shelves, stools
+  box(-8.6, CURB, 12.4, -7.8, 1.12, 18.6, 0x4a2c20, { mat: MAT.wood });
+  deco(-8.75, 1.12, 12.3, -7.6, 1.2, 18.7, 0x8a5a34, { mat: MAT.wood });
+  box(bx0 + t, CURB, 12.4, -11.2, 0.95, 18.6, 0x3e261c, { mat: MAT.wood });
+  const bottle = [0x3f8f5a, 0xb5651d, 0x9bc4d8, 0x7a2533, 0xd9b340, 0x4a5fa8];
+  for (let s = 0; s < 3; s++) {
+    const y = 1.45 + s * 0.55;
+    deco(bx0 + t, y - 0.05, 12.5, -11.35, y, 18.5, 0x6b4329, { mat: MAT.wood });
+    for (let z = 12.75; z < 18.4; z += 0.27) {
+      if (rnd() < 0.14) continue;
+      const c = bottle[Math.floor(rnd() * bottle.length)], h = 0.2 + rnd() * 0.12;
+      show('cyl', -11.53, y + h / 2, z, 0.1, h, 0.1, c, { glow: 0.18 });
+      show('cyl', -11.53, y + h + 0.05, z, 0.04, 0.12, 0.04, c, { glow: 0.18 });
+    }
+  }
+  for (let z = 13.2; z < 18.4; z += 1.2) {
+    show('cyl', -6.9, 0.45, z, 0.09, 0.7, 0.09, 0x8d8d96);
+    show('cyl', -6.9, 0.14, z, 0.42, 0.05, 0.42, 0x8d8d96);
+    show('soft', -6.9, 0.84, z, 0.46, 0.14, 0.46, 0x9c2f35);
+    solid(-7.08, 0, z - 0.18, -6.72, 0.88, z + 0.18);
+  }
+  // Beer taps
+  for (const z of [15, 15.35, 15.7]) {
+    show('cyl', -8.3, 1.36, z, 0.05, 0.34, 0.05, 0xd8d8de);
+    show('soft', -8.3, 1.58, z, 0.08, 0.18, 0.08, 0xd9a53a);
+  }
+  // Pool table
+  box(0.4, 0.62, 9.2, 3.6, 0.92, 11, 0x54301e, { mat: MAT.wood });
+  deco(0.55, 0.9, 9.35, 3.45, 0.935, 10.85, 0x1f8a57);
+  for (const [x, z] of [[0.6, 9.4], [3.4, 9.4], [0.6, 10.8], [3.4, 10.8]]) deco(x - 0.1, CURB, z - 0.1, x + 0.1, 0.62, z + 0.1, 0x3d2215);
+  const balls = [0xf3f0e6, 0xe3b52c, 0x2f55b5, 0xc43a32, 0x6b3a93, 0xe07a2c, 0x2f8c4c, 0x1c1c22];
+  balls.forEach((c, i) => show('sphere', 1 + rnd() * 2, 0.965, 9.6 + rnd() * 1.0, 0.06, 0.06, 0.06, c, { glow: 0.05 * (i === 0) }));
+  // Dartboard
+  show('cyl', bx1 - t - 0.04, 1.85, 13.4, 0.62, 0.07, 0.62, 0x1c1a1f, { rot: [0, 0, Math.PI / 2] });
+  show('cyl', bx1 - t - 0.06, 1.85, 13.4, 0.5, 0.07, 0.5, 0xd9cba3, { rot: [0, 0, Math.PI / 2] });
+  show('cyl', bx1 - t - 0.075, 1.85, 13.4, 0.3, 0.07, 0.3, 0xb23434, { rot: [0, 0, Math.PI / 2] });
+  show('cyl', bx1 - t - 0.09, 1.85, 13.4, 0.08, 0.07, 0.08, 0x2c8a4f, { rot: [0, 0, Math.PI / 2] });
+  // Booths by the window
+  for (const x of [2.4, 5.6]) {
+    show('cyl', x, 0.82, 18, 1.15, 0.07, 1.15, 0x7a4b2d, { mat: MAT.wood });
+    show('cyl', x, 0.46, 18, 0.12, 0.7, 0.12, 0x3b3840);
+    solid(x - 0.45, 0, 17.55, x + 0.45, 0.86, 18.45);
+    for (const dz of [-1, 1]) {
+      show('soft', x, 0.4, 18 + dz, 0.62, 0.6, 0.5, 0x7b2a35);
+      solid(x - 0.28, 0, 18 + dz - 0.22, x + 0.28, 0.7, 18 + dz + 0.22);
+    }
+  }
+  // Jukebox
+  box(-5.7, CURB, 6.2, -5.1, 1.7, 7.4, 0x5a2b66);
+  show('soft', -5.4, 1.7, 6.8, 0.62, 0.7, 1.2, 0x7d3a8c, { glow: 0.25 });
+  deco(-5.12, 0.9, 6.4, -5.06, 1.5, 7.2, 0x6fe3ff, { glow: 1 });
+  deco(-5.12, 0.3, 6.4, -5.06, 0.75, 7.2, 0xff6fb5, { glow: 0.8 });
+  // Hanging lamps
+  for (const [x, z] of [[-7.6, 14], [-7.6, 17], [2, 10.1], [4, 17.6], [-2, 13], [-9, 8]]) {
+    show('cyl', x, 3.75, z, 0.03, 1.3, 0.03, 0x1c1a1f);
+    show('cyl', x, 3.05, z, 0.55, 0.2, 0.55, 0x2f5b46);
+    show('sphere', x, 2.92, z, 0.2, 0.2, 0.2, 0xfff0c0, { glow: 1.6 });
+    lights.push({ x, y: 2.75, z, color: [1.0, 0.72, 0.42], power: 2.0, radius: 8, inside: true });
+  }
+  // Sign outside
+  deco(-6.6, 4.45, bz1, 2.6, 5.95, bz1 + 0.25, 0x17131d);
+  show('box', -2, 5.98, bz1 + 0.16, 9.3, 0.08, 0.1, 0xff3d78, { glow: 0.9 });
+  show('box', -2, 4.42, bz1 + 0.16, 9.3, 0.08, 0.1, 0xff3d78, { glow: 0.9 });
+  signs.push({ text: "DALE'S BAR", w: 8.6, h: 1.3, face: 's', color: '#ff86ad', glow: 1.1, x: -2, y: 5.2, z: bz1 + 0.27 });
+  signs.push({ text: 'NO COPS (KIDDING)', w: 1.9, h: 0.36, face: 's', color: '#ffe2a0', x: 0.05, y: 1.7, z: bz1 + 0.02 });
+  lights.push({ x: -2, y: 4.6, z: bz1 + 2, color: [1.0, 0.36, 0.55], power: 2.4, radius: 11 });
+
+  // ---- Street stuff -------------------------------------------------------------------
+  const lamp = (x, z, dx, dz) => {
+    show('cyl', x, 2.6, z, 0.14, 5.2, 0.14, 0x2c2d36);
+    show('cyl', x, 0.3, z, 0.32, 0.5, 0.32, 0x2c2d36);
+    deco(Math.min(x, x + dx * 1.4) - 0.05, 5.1, Math.min(z, z + dz * 1.4) - 0.05,
+      Math.max(x, x + dx * 1.4) + 0.05, 5.22, Math.max(z, z + dz * 1.4) + 0.05, 0x2c2d36);
+    show('soft', x + dx * 1.4, 5.05, z + dz * 1.4, 0.5, 0.16, 0.5, 0xffe2a8, { glow: 2 });
+    solid(x - 0.1, 0, z - 0.1, x + 0.1, 5, z + 0.1);
+    lights.push({ x: x + dx * 1.4, y: 4.8, z: z + dz * 1.4, color: [1.0, 0.78, 0.48], power: 2.6, radius: 13 });
+  };
+  for (const x of [-18, 13]) { lamp(x, 23.5, 0, 1); lamp(x, -23.5, 0, -1); }
+  for (const z of [-10, 10]) { lamp(-29.5, z, -1, 0); lamp(29.5, z, 1, 0); }
+  lamp(-2, 34.5, 0, -1); lamp(-28, 34.5, 0, -1); lamp(28, 34.5, 0, -1);
+  lamp(-2, -34.5, 0, 1); lamp(28, -34.5, 0, 1); lamp(-28, -34.5, 0, 1);
+  // One sad light in the alley
+  show('soft', 7.9, 3.4, 3.2, 0.3, 0.2, 0.3, 0xcfffe0, { glow: 1.6 });
+  lights.push({ x: 5, y: 3.2, z: 3.2, color: [0.6, 1.0, 0.75], power: 1.4, radius: 9 });
+
+  const car = (x, z, along, color, cop = false) => {
+    const L = 4.4, W = 1.9, ax = along === 'x';
+    const part = (shape, a, y, b, la, h, lb, c, o = {}) =>
+      show(shape, x + (ax ? a : b), y, z + (ax ? b : a), ax ? la : lb, h, ax ? lb : la, c, o);
+    part('soft', 0, 0.62, 0, L, 0.66, W, color);
+    part('soft', -0.15, 1.1, 0, 2.5, 0.82, W * 0.86, 0x232936);
+    part('soft', -0.15, 1.43, 0, 1.9, 0.18, W * 0.82, color);
+    for (const a of [-1.4, 1.4]) for (const b of [-0.86, 0.86]) {
+      show('cyl', x + (ax ? a : b), 0.34, z + (ax ? b : a), 0.68, 0.24, 0.68, 0x17171c,
+        { rot: ax ? [Math.PI / 2, 0, 0] : [0, 0, Math.PI / 2] });
+      show('cyl', x + (ax ? a : b), 0.34, z + (ax ? b : a), 0.36, 0.26, 0.36, 0xa7a9b2,
+        { rot: ax ? [Math.PI / 2, 0, 0] : [0, 0, Math.PI / 2] });
+    }
+    for (const b of [-0.62, 0.62]) {
+      part('soft', 2.12, 0.68, b, 0.16, 0.2, 0.36, 0xfff3cf, { glow: 0.7 });
+      part('soft', -2.12, 0.7, b, 0.16, 0.18, 0.36, 0xd8323a, { glow: 0.6 });
+    }
+    if (cop) {
+      part('soft', 0.05, 0.64, 0, 1.7, 0.6, W + 0.04, 0xf0f0f4);
+      part('box', -0.15, 1.56, -0.35, 0.26, 0.12, 0.6, 0xff3b45, { glow: 1.5 });
+      part('box', -0.15, 1.56, 0.35, 0.26, 0.12, 0.6, 0x3b6bff, { glow: 1.5 });
+    }
+    const hx = (ax ? L : W) / 2 - 0.05, hz = (ax ? W : L) / 2 - 0.05;
+    solid(x - hx, 0, z - hz, x + hx, 1.45, z + hz);
+  };
+  car(-20, 25.2, 'x', 0xb5443c); car(6, 25.2, 'x', 0x3f6f9e); car(18, 32.8, 'x', 0xd8a83c);
+  car(-9, 32.8, 'x', 0x7f8a70); car(-10, -25.2, 'x', 0x22252f, true); car(-21, -25.2, 'x', 0x22252f, true);
+  car(8, -32.8, 'x', 0xc9c4bc); car(-31.2, -3, 'z', 0x6b4a8a); car(31.2, 3, 'z', 0x3c8a72);
+  car(38.8, -8, 'z', 0xa8503a); car(-38.8, 9, 'z', 0x4b5568);
+
+  const dumpster = (x, z) => {
+    box(x - 0.9, 0.12, z - 0.55, x + 0.9, 1.25, z + 0.55, 0x2f6b4a);
+    deco(x - 0.95, 1.25, z - 0.6, x + 0.95, 1.35, z + 0.6, 0x234d37);
+  };
+  dumpster(0.5, 3.9); dumpster(-14.9, 8.2); dumpster(14.7, -6);
+  const trash = (x, z) => {
+    show('cyl', x, 0.55, z, 0.55, 0.86, 0.55, 0x4a4f5c);
+    show('cyl', x, 1.0, z, 0.6, 0.08, 0.6, 0x32353f);
+    solid(x - 0.24, 0, z - 0.24, x + 0.24, 1.02, z + 0.24);
+  };
+  trash(9.3, 22.2); trash(-24, -22.4); trash(28.4, 16); trash(-28.4, -16);
+  const hydrant = (x, z) => {
+    show('cyl', x, 0.42, z, 0.24, 0.6, 0.24, 0xc93a33);
+    show('sphere', x, 0.74, z, 0.27, 0.24, 0.27, 0xc93a33);
+    show('cyl', x, 0.5, z, 0.12, 0.42, 0.12, 0xd9b340, { rot: [0, 0, Math.PI / 2] });
+    solid(x - 0.14, 0, z - 0.14, x + 0.14, 0.86, z + 0.14);
+  };
+  hydrant(-13.8, 23.4); hydrant(24, -23.4);
+  const bench = (x, z) => {
+    box(x - 0.9, 0.5, z - 0.22, x + 0.9, 0.58, z + 0.22, 0x8a5a34, { mat: MAT.wood });
+    for (const s of [-0.7, 0.7]) deco(x + s - 0.05, CURB, z - 0.18, x + s + 0.05, 0.5, z + 0.18, 0x2c2d36);
+  };
+  bench(20, 22); bench(-20, 22); bench(6, -22);
+  const tree = (x, z) => {
+    show('cyl', x, 1.2, z, 0.26, 2.3, 0.26, 0x5b4030);
+    show('soft', x, 3.1, z, 2.2, 1.9, 2.2, 0x4d7a4b);
+    show('soft', x + 0.35, 3.95, z - 0.2, 1.5, 1.3, 1.5, 0x5c8b55);
+    solid(x - 0.14, 0, z - 0.14, x + 0.14, 2.3, z + 0.14);
+  };
+  tree(23.5, 23.2); tree(-9.5, 23.3); tree(-24.5, 23.2); tree(0.5, -23.3); tree(19, -23.3);
+  tree(-29.2, 2); tree(29.2, -3); tree(-12, 35.2); tree(12, 35.2); tree(-15, -35.2); tree(15, -35.2);
+
+  return { solids, visuals, signs, lights };
+}
