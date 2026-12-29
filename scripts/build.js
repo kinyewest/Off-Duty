@@ -1,25 +1,37 @@
-// Makes the PC download: dist/Off Duty/ (open "Off Duty.bat") and a zip of it to send to friends.
-// Uses only what's already on a Windows PC, plus the Node.js running this script.
+// Makes the PC download: dist/Off Duty/ (open "Off Duty.exe") and a zip of it to send to friends.
+// The zip takes a while, so "node scripts/build.js --no-zip" only makes the folder.
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { getElectron, tar } from './electron.js';
+import { brand } from './brand.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const { version } = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
 const DIST = path.join(ROOT, 'dist'), OUT = path.join(DIST, 'Off Duty');
-const windir = process.env.WINDIR || 'C:\\Windows';
 
+const electron = await getElectron();
 fs.rmSync(OUT, { recursive: true, force: true });
-fs.mkdirSync(path.join(OUT, 'runtime'), { recursive: true });
-for (const d of ['client', 'server', 'shared', 'package.json']) fs.cpSync(path.join(ROOT, d), path.join(OUT, 'game', d), { recursive: true });
-fs.copyFileSync(process.execPath, path.join(OUT, 'runtime', 'node.exe'));
+fs.cpSync(electron, OUT, {
+  recursive: true,
+  // Leave out the demo page and the window text for 50 languages the game doesn't use
+  filter: (from) => !/default_app\.asar$/.test(from) && !(/[\\/]locales[\\/]/.test(from) && !from.endsWith('en-US.pak')),
+});
+fs.mkdirSync(path.join(OUT, 'licenses'));
+fs.renameSync(path.join(OUT, 'LICENSE'), path.join(OUT, 'licenses', 'Electron.txt'));
+fs.renameSync(path.join(OUT, 'LICENSES.chromium.html'), path.join(OUT, 'licenses', 'Chromium.html'));
+fs.rmSync(path.join(OUT, 'version'));
 
-// A plain text start file, because antivirus programs often mistake small homemade .exe files for viruses
-fs.copyFileSync(path.join(ROOT, 'launcher', 'Off Duty.bat'), path.join(OUT, 'Off Duty.bat'));
+const exe = path.join(OUT, 'Off Duty.exe');
+fs.renameSync(path.join(OUT, 'electron.exe'), exe);
+brand(exe, { ico: fs.readFileSync(path.join(ROOT, 'desktop', 'icon.ico')), name: 'Off Duty', version });
+for (const d of ['client', 'desktop', 'server', 'shared', 'package.json']) fs.cpSync(path.join(ROOT, d), path.join(OUT, 'resources', 'app', d), { recursive: true });
 
-const zip = path.join(DIST, `OffDuty-${version}.zip`);
-fs.rmSync(zip, { force: true });
-execFileSync(path.join(windir, 'System32', 'tar.exe'), ['-a', '-cf', zip, '-C', DIST, 'Off Duty'], { stdio: 'inherit' });
 console.log(`Game folder: ${OUT}`);
-console.log(`Zip to share: ${zip} (${Math.round(fs.statSync(zip).size / 1e6)} MB)`);
+
+if (!process.argv.includes('--no-zip')) {
+  const zip = path.join(DIST, `OffDuty-${version}.zip`);
+  fs.rmSync(zip, { force: true });
+  tar('-a', '-cf', zip, '-C', DIST, 'Off Duty');
+  console.log(`Zip to share: ${zip} (${Math.round(fs.statSync(zip).size / 1e6)} MB)`);
+}

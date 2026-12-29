@@ -54,7 +54,7 @@
   </section>
 
   <section id="pause" class="panel" hidden>
-    <h2>Paused</h2>
+    <h2 id="pauseTitle">Paused</h2>
     <p id="pauseNote" class="hint">The city keeps going without you.</p>
     <button id="resume" class="main">Back to it</button>
     <label>Mouse speed <input id="sens" type="range" min="0.2" max="3" step="0.05"></label>
@@ -62,6 +62,7 @@
     <label>Graphics
       <select id="gfx"><option value="high">High</option><option value="low">Low (for slower PCs)</option></select>
     </label>
+    <label id="fullRow" class="check" hidden><input id="full" type="checkbox"> Full screen <kbd>F11</kbd></label>
     <button id="leave">Leave game</button>
   </section>
 
@@ -77,8 +78,13 @@
         <button id="join">Join a friend</button>
       </div>
       <p class="hint">Friends need to be on the same Wi-Fi.</p>
+      <div class="pair"><button id="settings">Settings</button><button id="quit" hidden>Quit</button></div>
     </div>
     <p id="menuNote" role="status"></p>
+    <div id="icons" hidden>
+      <p>Want Off Duty on your desktop and in the Start menu?</p>
+      <div class="pair"><button id="iconsYes">Add the icons</button><button id="iconsNo">No thanks</button></div>
+    </div>
   </main>
   <script type="module" src="/client/main.js"></script>
 </body>

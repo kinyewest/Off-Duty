@@ -1,12 +1,11 @@
-// Starts Off Duty: serves the game to its own window on this PC and runs the game behind it.
-//   node server/main.js              play
-//   node server/main.js --no-window  just run it (for testing), then open the address it prints
+// The game behind the window: hands the window its files and runs the city, for this PC only.
+// The app (desktop/main.js) starts this. To test in a browser instead, run it by hand and open the address it prints:
+//   node server/main.js --port 47420
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Game, listen, findGame } from './host.js';
-import { openWindow } from './window.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml' };
@@ -15,7 +14,6 @@ const option = (name) => { const i = args.indexOf(name); return i >= 0 ? args[i 
 
 const game = new Game();
 let port = 0;
-let loaded = false; // has the window loaded the game yet?
 
 // Only the game's own window may talk to this server, not some random website you have open.
 const ours = (req) => {
@@ -44,7 +42,6 @@ const server = http.createServer(async (req, res) => {
       }
       return reply(404, { error: 'not found' });
     }
-    if (url.pathname === '/') loaded = true;
     const name = url.pathname === '/' ? '/client/index.html' : decodeURIComponent(url.pathname);
     const file = path.resolve(ROOT, `.${name}`);
     const allowed = ['client', 'shared'].some((d) => file.startsWith(path.join(ROOT, d) + path.sep));
@@ -63,20 +60,7 @@ server.on('upgrade', (req, socket) => {
   game.connect(req, socket, { needCode: false });
 });
 
-port = await listen(server, Number(option('--port')) || 47420, '127.0.0.1');
-const address = `http://localhost:${port}/`;
+port = await listen(server, Number(option('--port') ?? 47420), '127.0.0.1');
+const address = `http://127.0.0.1:${port}/`;
 console.log(`Off Duty is running at ${address}`);
-
-let browser;
-if (!args.includes('--no-window')) {
-  // One profile per port, so you can open the game twice and test with two players on one PC.
-  const profile = path.join(process.env.LOCALAPPDATA || ROOT, 'OffDuty', `game-${port}`);
-  browser = openWindow(address, profile, () => loaded, (why) => {
-    game.stop();
-    if (!why) process.exit(0); // you closed the window
-    process.stderr.write(why, () => process.exit(1)); // Off Duty.bat keeps this on screen
-  });
-}
-
-// Closing the black window behind the game (SIGHUP) closes the game too.
-for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => { game.stop(); browser?.kill(); process.exit(0); });
+process.parentPort?.postMessage({ address }); // tells the app it can open the window

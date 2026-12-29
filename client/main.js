@@ -38,6 +38,22 @@ $('sens').oninput = (e) => { settings.sens = Number(e.target.value); save(); };
 $('vol').oninput = (e) => { settings.vol = Number(e.target.value); setVolume(settings.vol); save(); };
 $('gfx').onchange = (e) => { settings.gfx = gfx.quality = e.target.value; save(); };
 
+// The desktop app adds a few things a web page can't do. See desktop/bridge.cjs.
+const desktop = window.desktop;
+if (desktop) {
+  $('quit').hidden = $('fullRow').hidden = false;
+  $('quit').onclick = () => desktop.quit();
+  $('full').onchange = (e) => desktop.setFull(e.target.checked);
+  desktop.onFull((on) => { $('full').checked = on; });
+  desktop.about().then(({ full, askIcons }) => { $('full').checked = full; $('icons').hidden = !askIcons; });
+  $('iconsYes').onclick = async () => {
+    const done = await desktop.icons(true);
+    $('icons').hidden = done;
+    $('menuNote').textContent = done ? 'Done! Look for Off Duty on your desktop.' : "Windows didn't let me add those icons.";
+  };
+  $('iconsNo').onclick = () => { desktop.icons(false); $('icons').hidden = true; };
+}
+
 // ---- State ------------------------------------------------------------------------------
 let ws = null, screen = 'menu'; // menu, play, bag, pause
 let me = null; // you
@@ -274,13 +290,22 @@ $('solo').onclick = () => start('solo');
 $('host').onclick = () => start('host');
 $('join').onclick = () => start('join');
 $('joinCode').onkeydown = (e) => { if (e.key === 'Enter') start('join'); };
-$('resume').onclick = () => setScreen('play');
+$('resume').onclick = () => { if (me) setScreen('play'); else showSettings(false); };
+$('settings').onclick = () => showSettings(true);
 $('leave').onclick = () => { left = true; ws?.close(); };
 setupBag((a, b) => send({ t: 'swap', a, b }));
 
+// The same panel works as the pause menu and as the settings on the main menu.
+function showSettings(on) {
+  $('pause').hidden = !on;
+  $('pause').classList.toggle('settings', !me);
+  $('pauseTitle').textContent = me ? 'Paused' : 'Settings';
+  $('pauseNote').hidden = $('leave').hidden = !me;
+  $('resume').textContent = me ? 'Back to it' : 'Done';
+}
 function setScreen(s) {
   screen = s;
-  $('pause').hidden = s !== 'pause';
+  showSettings(s === 'pause');
   $('bag').hidden = s !== 'bag';
   resetBag();
   if (s === 'play') {
@@ -299,6 +324,7 @@ document.addEventListener('pointerlockchange', () => { if (!document.pointerLock
 addEventListener('blur', () => { keys.clear(); mouse.fire = mouse.aim = false; });
 
 addEventListener('keydown', (e) => {
+  if (screen === 'menu' && e.code === 'Escape') showSettings(false);
   if (screen === 'menu' || !me) return;
   if (e.code === 'KeyI' && !e.repeat) { if (screen === 'play' && !status?.dead) setScreen('bag'); else if (screen === 'bag') setScreen('play'); return; }
   if (e.code === 'Escape' && !e.repeat) { if (screen !== 'play') setScreen('play'); else if (debug) setScreen('pause'); return; }
