@@ -43,6 +43,7 @@ export const cuffMethods = {
     if (this.cuffOf(p)) return this.note(p, 'You\'re a little tied up yourself');
     if (c.dead || c.heldBy || c.jail || c.talk || p.car || c.car || dist(p, c) > CUFFS.reach) return;
     if (c.kind === 'dale') return this.say(c, 'Put those away. This is a classy place.');
+    if (c.shop) return this.say(c, 'Hands off! I\'m WORKING!');
     const mine = this.cuffOf(c);
     if (mine && (mine.a !== c.id || mine.hands === 2 || mine.b)) return this.note(p, `${c.name} is already cuffed`);
     if (c.kind === 'cop' && c.stun <= this.t) {
@@ -106,7 +107,7 @@ export const cuffMethods = {
     if (!c) return;
     if (to.id) {
       if (to.dead || to.jail || to.talk || to.car || this.cuffOf(to) || dist(c, to) > 3.5) return this.note(p, 'That won\'t work');
-      if (to.kind === 'dale') return this.say(to, 'Leave me out of it.');
+      if (to.kind === 'dale' || to.shop) return this.say(to, 'Leave me out of it.');
       if (to.kind === 'cop' && to.stun <= this.t) { this.say(to, 'Hands OFF!'); return this.crime(p, 1, to); }
       k.b = { id: to.id };
       Object.assign(to, { path: null, reloading: 0 });
@@ -125,11 +126,11 @@ export const cuffMethods = {
     this.tell({ t: 'click', x: c.x, z: c.z });
   },
 
-  // Take a pair off. The key stops existing, and the cuffs go to `to` or land on the floor.
+  // Take a pair off. The key stops existing, and the cuffs go to `to` or land on the floor. If `to` is false, they got cut.
   removeCuffs(k, to = null) {
     this.cuffs.delete(k.id);
     const isKey = (i) => i?.type === 'key' && i.cuff === k.id;
-    let given = false;
+    let given = to === false;
     for (const p of this.players.values()) {
       let changed = false;
       if (p.cuffing?.cuff === k.id) this.endCuffing(p);

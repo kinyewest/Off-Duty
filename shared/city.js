@@ -5,6 +5,7 @@
 
 import { CAR } from './config.js';
 import { HOME, inHome, buildHome } from './home.js';
+import { SHOPS, COUNTER, DECOR, OUT, MART, BANK, buildStores } from './shops.js';
 
 const hex = (h) => [((h >> 16) & 255) / 255, ((h >> 8) & 255) / 255, (h & 255) / 255];
 
@@ -189,16 +190,17 @@ export function buildCity() {
     }
   }
 
-  // ---- Buildings you can't go in yet --------------------------------------------------
-  // `face` is the side the front door is on: n, s, e or w.
+  // ---- Buildings ----------------------------------------------------------------------
+  // `face` is the side the front door is on: n, s, e or w. Stores have a counter instead of a door.
   const building = (x0, z0, x1, z1, h, color, face, name, o = {}) => {
+    const shop = o.open ? null : Object.values(SHOPS).find((s) => s.name === name), skin = { mat: o.mat ?? MAT.brick };
     // `open` buildings have a real ground floor, built separately. Only the upstairs goes here.
-    box(x0, o.open || 0, z0, x1, h, z1, color, { mat: o.mat ?? MAT.brick });
+    box(x0, shop ? COUNTER.top : o.open || 0, z0, x1, h, z1, color, skin);
     deco(x0 - 0.18, h, z0 - 0.18, x1 + 0.18, h + 0.45, z1 + 0.18, o.trim || 0x2f2b38);
     const onX = face === 'n' || face === 's';
     const out = face === 's' || face === 'e' ? 1 : -1;
     const plane = face === 's' ? z1 : face === 'n' ? z0 : face === 'e' ? x1 : x0;
-    const lo = onX ? x0 : z0, hi = onX ? x1 : z1, mid = (lo + hi) / 2;
+    const lo = onX ? x0 : z0, hi = onX ? x1 : z1, mid = o.at ?? (lo + hi) / 2, door = shop ? (onX ? shop.x : shop.z) : mid;
     // Box stuck to the front wall: a0..a1 along it, y0..y1 up it, sticking out by d.
     const front = (a0, y0, a1, y1, d, c, opt = {}) => {
       const p0 = Math.min(plane, plane + out * d), p1 = Math.max(plane, plane + out * d);
@@ -206,14 +208,20 @@ export function buildCity() {
       else deco(p0, y0, a0, p1, y1, a1, c, opt);
     };
     if (!o.open) {
-      // Shop front
-      front(lo + 0.5, 0.75, mid - 1.0, 2.7, 0.06, o.glass || 0xe0a050, { glow: 0.35, mat: MAT.lamp });
-      front(mid + 1.0, 0.75, hi - 0.5, 2.7, 0.06, o.glass || 0xe0a050, { glow: 0.35, mat: MAT.lamp });
-      front(lo + 0.35, 0.6, mid - 0.85, 0.75, 0.14, 0x24212b);
-      front(mid + 0.85, 0.6, hi - 0.35, 0.75, 0.14, 0x24212b);
+      // Windows, with a door or a counter in between
+      const gap = shop ? COUNTER.half + 0.35 : 1;
+      for (const [a, b] of [[lo + 0.5, door - gap], [door + gap, hi - 0.5]]) {
+        if (b - a < 0.8) continue;
+        if (o.garage && a > door) { garage(front, a, b, onX, plane, out, face); continue; }
+        front(a, 0.75, b, 2.7, 0.06, o.glass || 0xe0a050, { glow: 0.35, mat: MAT.lamp });
+        front(a - 0.15, 0.6, b + 0.15, 0.75, 0.14, 0x24212b);
+      }
+    }
+    if (!o.open && !shop) {
       front(mid - 0.75, CURB, mid + 0.75, 2.6, 0.1, o.door || 0x4b2f2a, { mat: MAT.wood });
       front(mid + 0.45, 1.15, mid + 0.55, 1.35, 0.18, 0xd8b45c);
     }
+    if (shop) counter(shop, { lo, hi, door, plane, out, onX, deep: onX ? z1 - z0 : x1 - x0, color, skin });
     front(lo + 0.2, 2.85, hi - 0.2, 3.1, 0.9, o.awning || 0x8c2f39);
     if (name) {
       const width = Math.min(hi - lo - 1, name.length * 0.52 + 1);
@@ -244,14 +252,49 @@ export function buildCity() {
     }
   };
 
+  // A hole in the front wall with a counter in it. The shopkeeper stands in there.
+  function counter(shop, { lo, hi, door, plane, out, onX, deep, color, skin }) {
+    const { half, top } = COUNTER, back = COUNTER.deep, a = door - half, b = door + half, wood = { mat: MAT.wood };
+    // Like `box`, but measured along the front and in from it
+    const put = (make, a0, y0, d0, a1, y1, d1, c, o) => {
+      const p0 = Math.min(plane - out * d0, plane - out * d1), p1 = Math.max(plane - out * d0, plane - out * d1);
+      if (onX) make(a0, y0, p0, a1, y1, p1, c, o); else make(p0, y0, a0, p1, y1, a1, c, o);
+    };
+    put(box, lo, 0, 0, a, top, deep, color, skin); put(box, b, 0, 0, hi, top, deep, color, skin); put(box, a, 0, back, b, top, deep, color, skin);
+    const wall = { mat: MAT.rough, glow: 0.1 };
+    put(deco, a, 0, 0, b, CURB + 0.01, back, 0x7a5a41, wood);
+    put(deco, a, 0, back - 0.02, b, top, back, shop.paint, wall); put(deco, a, 0, 0.04, a + 0.02, top, back, shop.paint, wall); put(deco, b - 0.02, 0, 0.04, b, top, back, shop.paint, wall);
+    put(deco, a, top - 0.03, 0.02, b, top, back, 0xd8d0bd, { glow: 0.12 });
+    put(box, a, 0, 0.06, b, 1.06, 0.6, 0x5b4030, wood); put(deco, a - 0.08, 1.06, -0.14, b + 0.08, 1.13, 0.66, 0x8a5a34, wood);
+    for (const s of [a, b]) put(deco, s - 0.09, CURB, -0.05, s + 0.09, top, 0.06, 0x2f2b38);
+    put(deco, a, top - 0.12, -0.05, b, top + 0.06, 0.06, 0x2f2b38);
+    DECOR[shop.id]((shape, x, y, d, wide, tall, thick, c, o = {}) => {
+      const rot = !o.lie ? null : (o.lie === 'd') === onX ? [Math.PI / 2, 0, 0] : [0, 0, Math.PI / 2];
+      const along = door + x, p = plane - out * d, sizes = o.lie || onX ? [wide, tall, thick] : [thick, tall, wide];
+      show(shape, onX ? along : p, y, onX ? p : along, ...sizes, c, { ...o, rot });
+    });
+    const at = (d) => ({ x: onX ? door : plane - out * d, z: onX ? plane - out * d : door });
+    signs.push({ text: shop.sketchy ? 'CASH ONLY' : 'CARDS OK', w: 1.7, h: 0.36, face: shop.face, color: shop.sketchy ? '#ffb0a0' : '#c9ffd8', ...at(0.045), y: 0.62 });
+    lights.push({ ...at(0.75), y: 2.35, color: shop.sketchy ? [0.95, 0.9, 0.55] : [1.0, 0.86, 0.62], power: 2, radius: 5.5 });
+  }
+  // The chop shop's big door
+  function garage(front, a, b, onX, plane, out, face) {
+    front(a - 0.12, 0, b + 0.12, 2.84, 0.05, 0x2f2b38);
+    for (let y = 0.12; y < 2.6; y += 0.3) front(a, y, b, y + 0.27, 0.1, 0x6d737f);
+    front((a + b) / 2 - 0.25, 0.32, (a + b) / 2 + 0.25, 0.4, 0.15, 0x24212b);
+    const p = plane + out * 0.12, mid = (a + b) / 2;
+    signs.push({ text: 'WE BUY CARS', w: 4.2, h: 0.6, face, color: '#ffd166', x: onX ? mid : p, y: 1.95, z: onX ? p : mid });
+    signs.push({ text: 'ANYBODY\'S CARS', w: 3.6, h: 0.36, face, color: '#ffd166', x: onX ? mid : p, y: 1.4, z: onX ? p : mid });
+  }
+
   // Middle block
-  building(12, 5, 27, 21, 8.6, 0x9c5a4a, 's', 'TIPSY MART', { awning: 0x2f7d5b, sign: '#8dffbd' });
+  building(12, 5, 27, 21, 8.6, 0x9c5a4a, 's', 'TIPSY MART', { awning: 0x2f7d5b, sign: '#8dffbd', open: MART.h });
   building(-27, 5, -16, 21, 11.4, 0x6d6a86, 's', 'CASH 4 STUFF', { awning: 0xb9812d });
   building(-27, -21, -5, 1, 9, 0x8b93a8, 'n', 'TIPSY CITY POLICE', {
     mat: MAT.rough, awning: 0x24407a, sign: '#9fc4ff', open: POLICE.h,
   });
   building(-1, -21, 12, 1, 11.4, 0xc2b08a, 'n', 'FIRST TIPSY BANK', {
-    mat: MAT.rough, awning: 0x3f5b45, sign: '#ffe9a8',
+    mat: MAT.rough, awning: 0x3f5b45, sign: '#ffe9a8', open: BANK.h,
   });
   building(16, -21, 27, 1, 14, 0xd4d3d6, 'n', 'HOSPITAL', {
     mat: MAT.rough, awning: 0xb13a3a, sign: '#ff8f8f', glass: 0xd8f1ff,
@@ -267,21 +310,24 @@ export function buildCity() {
     });
   };
   const awnings = [0x8c2f39, 0x2f5d7d, 0xb9812d, 0x3f6b48, 0x6d3f7a];
-  const pick = () => ({ awning: awnings[Math.floor(rnd() * awnings.length)] });
+  // These two are half hidden by the building on the corner, so their front is off to one side.
+  const AT = { 'GUNS & BUNS': SHOPS.guns.x, 'MATTRESS KINGDOM': -SHOPS.guns.x };
+  const pick = (name) => ({ awning: awnings[Math.floor(rnd() * awnings.length)], at: AT[name], garage: name === SHOPS.chop.name });
   let homeColor = 0;
   row(['', "LUCKY'S LAUNDRY", 'BIG SLICE PIZZA', 'HOTEL NIGHTCAP', 'CRUMBLE ARMS', 'GUNS & BUNS', ''], -75, 75, (a, b, h, c, n) => {
     const home = n === 'CRUMBLE ARMS';
     if (home) homeColor = c;
-    building(a, EDGE.z, b, EDGE.z + 12, h, c, 'n', n, { ...pick(), open: home ? POLICE.h : 0 });
+    building(a, EDGE.z, b, EDGE.z + 12, h, c, 'n', n, { ...pick(n), open: home ? POLICE.h : 0 });
   });
   row(['', 'MATTRESS KINGDOM', "VINNY'S MEATS", 'TIPSY TATTOO', 'BAIL BONDS', 'DONUT EMERGENCY', ''],
-    -75, 75, (a, b, h, c, n) => building(a, -EDGE.z - 12, b, -EDGE.z, h, c, 's', n, pick()));
+    -75, 75, (a, b, h, c, n) => building(a, -EDGE.z - 12, b, -EDGE.z, h, c, 's', n, pick(n)));
   row(['KARAOKE JAIL', 'WIGS', 'CHOP SHOP AUTO', 'NOODLE HOLE'],
-    -37, 21, (a, b, h, c, n) => building(-55, a, -43, b, h, c, 'e', n, pick()));
+    -37, 21, (a, b, h, c, n) => building(-55, a, -43, b, h, c, 'e', n, pick(n)));
   row(['PET PSYCHIC', "MOE'S PAWN", 'GOLD TOOTH DENTAL', 'TINY GYM', 'LAST CALL TAXI'],
-    -21, 37, (a, b, h, c, n) => building(43, a, 55, b, h, c, 'w', n, pick()));
+    -21, 37, (a, b, h, c, n) => building(43, a, 55, b, h, c, 'w', n, pick(n)));
 
   buildHome({ box, deco, solid, show, signs, lights, spots, MAT, CURB }, { front: POLICE.h, brick: homeColor });
+  buildStores({ box, deco, solid, show, signs, lights, spots, MAT, CURB, rnd: seededRandom(4711) });
 
   // Road closed at the two ends that lead out of the neighborhood
   const closed = (x, z0, z1, face) => {
@@ -572,7 +618,7 @@ export function buildCity() {
     box(x - 0.9, 0.5, z - 0.22, x + 0.9, 0.58, z + 0.22, 0x8a5a34, { mat: MAT.wood });
     for (const s of [-0.7, 0.7]) deco(x + s - 0.05, CURB, z - 0.18, x + s + 0.05, 0.5, z + 0.18, 0x2c2d36);
   });
-  bench(20, 22); bench(-20, 22); bench(6, -22);
+  bench(15.4, 22); bench(-17.6, 22); bench(9.4, -22);
   const carton = loose('carton', 0.99, (x, z) => {
     const h = 0.5 + rnd() * 0.25, w = 0.3 + rnd() * 0.08;
     deco(x - w, CURB, z - w, x + w, CURB + h, z + w, 0xb98d5a);

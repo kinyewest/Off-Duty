@@ -1,30 +1,25 @@
 // The game itself. One Sim runs on the host's PC and decides everything that matters:
 // who got hit, who's wanted, who has which item. Players only send what they're trying to do.
 import {
-  MAX_PLAYERS, PLAYER, GUN, TASER, COP, PED, CAR, WANTED, INVENTORY, ITEMS, STARTING_ITEMS, STARTING_CASH, CARD_LIMIT, PLAYER_COLORS,
+  MAX_PLAYERS, PLAYER, GUNS, SHOTGUN, TASER, COP, PED, CAR, WANTED, INVENTORY, ITEMS, STARTING_ITEMS, STARTING_CASH, PLAYER_COLORS, MONEY, FOOD,
 } from '../shared/config.js';
+import { SHOPS } from '../shared/shops.js';
 import { buildCity, seededRandom, SPAWNS, DALE, POLICE_DOOR, inTown, groundHeight, JAILER_POSTS, inCell } from '../shared/city.js';
 import { rayCity, rayPerson } from '../shared/physics.js';
 import { Nav } from './nav.js';
-import { TOWNSFOLK, COPS, LINES, SHOUTS, randomLook, copLook, DALE_LOOK, COP_TYPE_OF } from './people.js';
+import { dist, yawTo, turn, isNum, round } from './util.js';
+import { TOWNSFOLK, MORE_TOWNSFOLK, COPS, LINES, SHOUTS, randomLook, copLook, DALE_LOOK, COP_TYPE_OF } from './people.js';
 import { cuffMethods } from './cuffs.js';
 import { jailMethods } from './jail.js';
 import { carMethods } from './cars.js';
 import { nightMethods } from './nights.js';
+import { moneyMethods } from './money.js';
 
 const SLOTS = INVENTORY.hotbar + INVENTORY.bag;
-const round = (n) => Math.round(n * 100) / 100;
-const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
-const yawTo = (a, b) => Math.atan2(-(b.x - a.x), -(b.z - a.z)); // yaw 0 faces north (-z)
-const turn = (from, to, most) => {
-  const d = Math.atan2(Math.sin(to - from), Math.cos(to - from));
-  return from + Math.max(-most, Math.min(most, d));
-};
-const isNum = (n) => typeof n === 'number' && Number.isFinite(n);
 
 export class Sim {
   // send(playerId, message) delivers a message to one player.
-  constructor({ send = () => {}, seed = Date.now(), peds = PED.count, cops = COP.count, jailer = true, traffic = CAR.traffic, parked = true, start = 'night' } = {}) {
+  constructor({ send = () => {}, seed = Date.now(), peds = PED.count, cops = COP.count, jailer = true, traffic = CAR.traffic, parked = true, keepers = peds > 0, start = 'night' } = {}) {
     this.send = send;
     this.rnd = seededRandom(seed);
     this.t = 1; // never 0, because dead: 0 means alive
@@ -37,11 +32,13 @@ export class Sim {
     this.cellShutsAt = 0;
     this.city = buildCity();
     this.nav = new Nav(this.city.solids);
-    this.names = [...TOWNSFOLK].sort(() => this.rnd() - 0.5);
+    const busy = keepers ? Object.values(SHOPS).map((s) => s.who[0]) : []; // they've got a store to run
+    this.names = [...TOWNSFOLK].sort(() => this.rnd() - 0.5).filter(([name]) => !busy.includes(name)).concat(MORE_TOWNSFOLK);
     this.copNames = [...COPS];
     this.returning = []; // people waiting to come back
     this.pathBudget = 0;
     this.setupNights(start, cops);
+    this.setupMoney(keepers, seed);
     this.dale = this.addNpc('dale', { x: DALE.x, z: DALE.z });
     for (let i = 0; i < peds; i++) this.addNpc('ped', this.nav.randomSidewalk(this.rnd));
     for (let i = 0; i < cops; i++) this.addNpc('cop', this.nav.randomSidewalk(this.rnd));
@@ -60,25 +57,35 @@ export class Sim {
     const used = new Set([...this.players.values()].map((p) => p.look.shirt));
     const shirt = PLAYER_COLORS.find((c) => !used.has(c)) || PLAYER_COLORS[0];
     const p = {
-      id: this.nextId++, kind: 'player', name: clean || 'Officer',
+      id: this.nextId++, kind: 'player', name: this.freeName(clean || 'Officer'),
       look: { ...randomLook(this.rnd), shirt, size: 1, wide: 1 }, uniform: false, flat: PLAYER_COLORS.indexOf(shirt),
       x: 0, y: 0, z: 0, yaw: 0, pitch: 0, crouch: false, speed: 0, history: [],
       hp: PLAYER.hp, hurtAt: -99, dead: 0, stun: 0, tp: 0, movedAt: 0,
-      inv: [], sel: 0, cash: STARTING_CASH, card: CARD_LIMIT, fireAt: 0, tazeAt: 0, reloading: 0,
+      inv: [], sel: 0, fireAt: 0, tazeAt: 0, reloading: 0,
+      cash: STARTING_CASH, debt: 0, frozen: false, advanced: 0, vest: 0, rushUntil: 0, usedAt: 0, buyAt: 0, aim: false, rob: null,
       wanted: 0, wantedUntil: 0, seenAt: -99, seenX: 0, seenZ: 0, grab: 0, talkAt: 0,
       cuffing: null, heldBy: 0, struggle: 0, lost: false, picking: null,
       talk: null, noTalkUntil: 0, ran: false, jail: null, evidence: [], cleared: false,
       car: 0, seat: 0, fling: null, flungUntil: 0, rest: null, restAt: 0, upAt: null, downBy: '',
     };
+    p.hair = { style: p.look.style, hair: p.look.hair };
     this.players.set(p.id, p);
-    this.giveKit(p);
+    if (!this.recall(p)) this.giveKit(p);
     this.send(p.id, { t: 'welcome', id: p.id, flat: p.flat, cell: this.cellOpen, back: this.backOpen, people: [...this.npcs.values()].map((n) => this.card(n)),
-      cars: [...this.cars.values()].map((c) => this.carCard(c)), wall: !!this.wallDown, props: [...this.downProps.keys()] });
+      cars: [...this.cars.values(), ...this.scrapped.map((s) => s.car)].map((c) => this.carCard(c)), wall: !!this.wallDown, props: [...this.downProps.keys()] });
     if (this.isMorning()) { this.wakeAtHome(p); this.dayCard(p, 'Put on your uniform and get to work by 9:00.'); } else this.spawn(p);
     this.sendInv(p);
     this.roster();
     this.tell({ t: 'note', text: `${p.name} showed up` });
     return p.id;
+  }
+
+  // Wallets, cars and debts go by name, so no two people can have the same one.
+  freeName(name) {
+    const taken = (s) => [...this.players.values()].some((p) => p.name.toLowerCase() === s.toLowerCase());
+    let free = name;
+    for (let n = 2; taken(free); n++) free = `${name} ${n}`;
+    return free;
   }
 
   removePlayer(id) {
@@ -89,6 +96,7 @@ export class Sim {
     if (p.car) this.unseat(p);
     const k = this.cuffOf(p);
     if (k) this.removeCuffs(k);
+    this.remember(p);
     this.players.delete(id);
     this.roster();
     this.tell({ t: 'note', text: `${p.name} went home` });
@@ -100,14 +108,15 @@ export class Sim {
 
   giveKit(p) {
     p.inv = new Array(SLOTS).fill(null);
-    STARTING_ITEMS.forEach((type, i) => { p.inv[i] = this.makeItem(type); });
+    STARTING_ITEMS.forEach((type, i) => { p.inv[i] = this.makeItem(type, p); });
     p.sel = 0;
   }
 
-  makeItem(type) { return type === 'gun' ? { type, ammo: GUN.mag } : { type }; }
+  makeItem(type, p) { return GUNS[type] ? { type, ammo: GUNS[type].mag } : type === 'wallet' ? { type, owner: p.id, name: p.name } : { type }; }
 
   sendInv(p) {
-    this.send(p.id, { t: 'inv', slots: p.inv, sel: p.sel, cash: p.cash, card: p.card });
+    const card = this.cardOf(p); // -1 without a card
+    this.send(p.id, { t: 'inv', slots: p.inv, sel: p.sel, cash: p.cash, card: card ? this.cardLeft(card) : -1, whose: card && card !== p ? card.name : '', debt: p.debt, frozen: p.frozen });
   }
 
   // Back at the bar after dying
@@ -146,6 +155,7 @@ export class Sim {
     const p = this.players.get(id);
     if (!p || !m || typeof m !== 'object') return;
     if (m.t === 'move') return this.move(p, m);
+    if (m.t === 'aim') { p.aim = !!m.on; return; }
     if (p.dead) return;
     if (m.t === 'drive') return this.drive(p, m);
     if (m.t === 'bump') return this.bump(p, m);
@@ -169,6 +179,7 @@ export class Sim {
     else if (m.t === 'rip') this.rip(p);
     else if (this.handsCuffed(p) === 2) return;
     else if (m.t === 'fire') this.fire(p, m);
+    else if (m.t === 'buy') this.buy(p, m);
     else if (m.t === 'reload') this.reload(p);
     else if (m.t === 'drop') this.drop(p);
   }
@@ -183,7 +194,7 @@ export class Sim {
     if (p.car || (p.stun > this.t && !flung) || p.talk || p.heldBy) return;
     const dt = Math.min(1, this.t - p.movedAt);
     const d = Math.hypot(m.x - p.x, m.z - p.z);
-    const legal = d <= (flung ? 30 : PLAYER.sprint * 1.3) * dt + 1.2 && m.y > -1 && m.y < 20 && inTown(m.x, m.z);
+    const legal = d <= (flung ? 30 : PLAYER.sprint * 1.3 * (this.t < p.rushUntil + 0.5 ? FOOD.rush : 1)) * dt + 1.2 && m.y > -1 && m.y < 20 && inTown(m.x, m.z);
     const a = this.anchor(p);
     const stuck = a && Math.hypot(m.x - a.x, m.z - a.z) > Math.max(a.max + 1.5, Math.hypot(p.x - a.x, p.z - a.z) + 0.1);
     const barred = p.jail && !this.cellOpen && !this.wallDown && !inCell(m.x, m.z);
@@ -205,6 +216,7 @@ export class Sim {
     if (!it) return;
     p.inv[p.sel] = null;
     p.reloading = 0;
+    if (it.type === 'wallet' && it.owner === p.id) { it.cash = p.cash; p.cash = 0; } // that's where you keep it
     const dx = -Math.sin(p.yaw), dz = -Math.cos(p.yaw);
     const room = rayCity(p.x, p.y + 1.2, p.z, dx, 0, dz, 1.6, this.city.solids) - 0.2;
     const go = Math.max(0, Math.min(1.4, room));
@@ -231,13 +243,16 @@ export class Sim {
     if (it) {
       if (cuffed) return this.note(p, 'Not with your hands behind your back');
       if (Math.hypot(it.x - p.x, it.y - p.y - 1, it.z - p.z) > PLAYER.reach + 0.8) return;
+      if (it.item.type === 'cash') { this.items.delete(id); return this.earn(p, it.item.amount); }
       const order = [p.sel, ...p.inv.keys()];
       const slot = order.find((i) => !p.inv[i]);
       if (slot === undefined) return this.send(p.id, { t: 'note', text: 'Your pockets are full' });
       p.inv[slot] = it.item;
+      const { cash = 0, owner, name } = it.item, whose = owner && owner !== p.id ? `${name}'s ${ITEMS[it.item.type].name.toLowerCase()}` : ITEMS[it.item.type].name;
+      if (cash) { p.cash += cash; it.item.cash = 0; }
       this.items.delete(id);
       this.sendInv(p);
-      this.send(p.id, { t: 'note', text: `Picked up: ${ITEMS[it.item.type].name}` });
+      this.note(p, `Picked up: ${whose}${cash ? `, with $${cash} in it` : ''}`);
       return;
     }
     const c = this.char(id);
@@ -251,9 +266,11 @@ export class Sim {
         return;
       }
       if (k && p.inv.some((i) => i?.type === 'key' && i.cuff === k.id)) return this.removeCuffs(k, p);
+      if (k && p.inv.some((i) => i?.type === 'cutters')) return this.removeCuffs(k, false);
       if (this.held(p)?.type === 'cuffs') return this.startCuffing(p, c);
     }
     const n = this.npcs.get(id);
+    if (n?.shop) { if (!cuffed) this.openShop(p, SHOPS[n.shop]); return; }
     if (!n || n.stun > this.t || p.talkAt > this.t) return;
     p.talkAt = this.t + 0.8;
     if (n.state === 'flee' || n.state === 'call') return this.say(n, 'STAY AWAY FROM ME!');
@@ -271,24 +288,26 @@ export class Sim {
 
   // ---- Shooting -----------------------------------------------------------------------
   reload(p) {
-    const it = this.held(p);
-    if (it?.type !== 'gun' || it.ammo >= GUN.mag || p.reloading) return;
-    p.reloading = this.t + GUN.reload * (p.lost ? 2 : 1);
+    const it = this.held(p), gun = GUNS[it?.type];
+    if (!gun || it.ammo >= gun.mag || p.reloading) return;
+    p.reloading = this.t + gun.reload * (p.lost ? 2 : 1);
     this.tell({ t: 'reload', id: p.id });
   }
 
   fire(p, m) {
-    const it = this.held(p);
-    if (!it || (it.type !== 'gun' && it.type !== 'taser') || (p.car && p.seat === 0)) return;
+    const it = this.held(p), gun = GUNS[it?.type];
+    if (!it || (p.car && p.seat === 0)) return;
+    if (ITEMS[it.type].click) return this.useUp(p, it);
+    if (!gun && it.type !== 'taser') return;
     if (!Array.isArray(m.d) || m.d.length !== 3 || !m.d.every(isNum)) return;
     const len = Math.hypot(...m.d);
     if (len < 0.5 || len > 1.5) return;
     const d = m.d.map((v) => v / len);
-    if (it.type === 'gun') {
+    if (gun) {
       if (p.fireAt > this.t + 0.03 || p.reloading) return;
       if (it.ammo <= 0) return this.reload(p);
       it.ammo--;
-      p.fireAt = this.t + GUN.cooldown;
+      p.fireAt = this.t + gun.cooldown;
       this.sendInv(p);
     } else {
       if (p.tazeAt > this.t + 0.03) return;
@@ -298,29 +317,45 @@ export class Sim {
     // Check against where everyone was on the shooter's screen, so lag doesn't eat your shots.
     const when = isNum(m.at) ? Math.max(this.t - 0.4, Math.min(this.t, m.at)) : this.t;
     const me = p.car ? this.pastPosition(p, when) : p; // out of a moving car, that includes you
-    this.shoot(p, it.type, me.x, eye - p.y + me.y, me.z, d, when);
+    if (it.type === 'shotgun') this.blast(p, me.x, eye - p.y + me.y, me.z, d, when);
+    else this.shoot(p, it.type, me.x, eye - p.y + me.y, me.z, d, when);
   }
 
-  // Fires a gun or taser and works out what it hit.
-  shoot(by, weapon, ox, oy, oz, [dx, dy, dz], when = this.t) {
-    const max = weapon === 'gun' ? GUN.range : TASER.range;
+  // A shotgun fires a handful of pellets, and whoever that kills goes flying.
+  blast(by, x, y, z, d, when) {
+    const flat = Math.hypot(d[0], d[2]) || 1, side = [d[2] / flat, 0, -d[0] / flat], up = [-side[2] * d[1], side[2] * d[0] - side[0] * d[2], side[0] * d[1]];
+    const hit = new Set(), down = new Set();
+    for (let i = 0; i < SHOTGUN.pellets; i++) {
+      const a = this.rnd() * Math.PI * 2, r = i ? Math.sqrt(this.rnd()) * SHOTGUN.spread : 0;
+      const to = d.map((v, k) => v + (side[k] * Math.cos(a) + up[k] * Math.sin(a)) * r), l = Math.hypot(...to);
+      const c = this.shoot(by, i ? 'pellet' : 'shotgun', x, y, z, to.map((v) => v / l), when, hit);
+      if (!c?.dead || down.has(c)) continue;
+      down.add(c);
+      if (!c.car) this.fling(c, d[0] * 8, 3, d[2] * 8, 0);
+    }
+  }
+
+  // Fires a gun or taser and works out what it hit. `before` is who the rest of the same shotgun blast hit.
+  shoot(by, weapon, ox, oy, oz, [dx, dy, dz], when = this.t, before = null) {
+    const gun = before ? SHOTGUN : GUNS[weapon], max = (gun || TASER).range;
     let { reach, car } = this.rayCars([ox, oy, oz], [dx, dy, dz], rayCity(ox, oy, oz, dx, dy, dz, max, this.city.solids), by.car, when);
     let hit = null, head = false;
     for (const c of [...this.players.values(), ...this.npcs.values()]) {
       if (c === by || c.dead) continue;
-      if (by.kind === 'cop' && c.kind !== 'player') continue;
+      if (by.kind !== 'player' && c.kind !== 'player') continue;
       const was = this.pastPosition(c, when);
       const r = rayPerson(ox, oy, oz, dx, dy, dz, { ...was, crouch: c.crouch }, c.stun > this.t || this.pose(c) === 'sleep');
       if (r && r.t < reach) { reach = r.t; hit = c; head = r.head; car = null; }
     }
     const to = [ox + dx * reach, oy + dy * reach, oz + dz * reach].map(round);
     this.tell({ t: 'shot', by: by.id, w: weapon, to, hit: hit?.id || 0, head, wall: !hit && reach < max - 0.01 });
-    if (weapon === 'gun') this.scare(by, ox, oz);
-    if (car && weapon === 'gun') this.shootCar(car, by);
+    if (gun && weapon !== 'pellet') this.scare(by, ox, oz);
+    if (car && gun) this.shootCar(car, by);
     if (hit) {
-      if (weapon === 'gun') this.hurt(hit, by.kind === 'cop' ? COP.gunDamage : head ? GUN.head : GUN.body, by);
+      if (gun) this.hurt(hit, by.kind !== 'player' ? COP.gunDamage : head ? gun.head : gun.body, by, true);
       else this.tase(hit, by);
-      if (by.kind === 'player' && hit.kind !== 'player') this.crime(by, weapon === 'gun' ? 2 : 1, hit);
+      if (by.kind === 'player' && hit.kind !== 'player' && !before?.has(hit)) this.crime(by, gun ? 2 : 1, hit);
+      before?.add(hit);
     }
     return hit;
   }
@@ -337,10 +372,16 @@ export class Sim {
     return c;
   }
 
-  hurt(c, amount, by) {
+  hurt(c, amount, by, shot = false) {
     if (c.dead) return;
     if (c.kind === 'dale') return this.say(c, 'Really? In MY bar?');
     if (c.rest) this.getUp(c); // rise and shine
+    if (shot && c.vest) {
+      const soaked = Math.min(c.vest, amount);
+      c.vest -= soaked;
+      amount -= soaked;
+      if (!c.vest) { this.note(c, 'Your vest is finished'); this.roster(); }
+    }
     c.hp -= amount;
     c.hurtAt = this.t;
     if (c.hp > 0) {
@@ -359,7 +400,9 @@ export class Sim {
       c.downBy = by.kind;
       this.send(c.id, { t: 'died', by: by.name, jail: c.wanted >= 3 && by.kind === 'cop' });
       this.tell({ t: 'note', text: `${by.name} took out ${c.name}` });
+      this.dropCash(c, Math.floor(c.cash / 2));
     } else {
+      if (by.kind === 'player') this.dropCash(c);
       this.returning.push({ kind: c.kind, id: c.id, at: this.t + (c.kind === 'cop' ? COP.respawn : PED.respawn) });
     }
   }
@@ -374,6 +417,7 @@ export class Sim {
     } else {
       c.stun = this.t + TASER.stun;
       c.path = null;
+      if (by.kind === 'player') this.dropCash(c);
       this.say(c, this.of(SHOUTS.tased));
       if (c.kind === 'ped') { this.flee(c, by); c.callAt += TASER.stun; }
     }
@@ -429,7 +473,7 @@ export class Sim {
   // Run away. If they saw a crime they'll phone it in once they feel safe.
   flee(n, from, crimeLevel = 0) {
     if (n.dead) return;
-    if (crimeLevel && from.kind === 'player') {
+    if (crimeLevel && from.kind === 'player' && !this.sketchy(n)) {
       if (!n.report || n.report.id !== from.id) {
         n.report = { id: from.id, level: crimeLevel };
         n.callAt = this.t + PED.callDelay[0] + this.rnd() * (PED.callDelay[1] - PED.callDelay[0]);
@@ -445,34 +489,39 @@ export class Sim {
   }
 
   // ---- Townsfolk and cops -------------------------------------------------------------
-  addNpc(kind, at) {
+  // Shopkeepers bring their own name and looks.
+  addNpc(kind, at, { who: known, look, shop = '' } = {}) {
     const n = {
       id: this.nextId++, kind, x: at.x, y: groundHeight(at.x, at.z), z: at.z, yaw: this.rnd() * 6.28,
       hp: kind === 'cop' ? COP.hp : PED.hp, dead: 0, stun: 0, speed: 0, history: [], path: null,
       state: 'walk', waitUntil: 0, think: this.rnd() * 0.3, chatUntil: 0, calmAt: 0, callAt: 0, report: null,
       target: null, grab: 0, gunAt: 0, tazeAt: 0, aimSince: 0, heldBy: 0, talkWith: 0, dazed: 0, posts: null,
       car: 0, seat: 0, fling: null, dodge: null,
+      shop, crouch: false, upUntil: 0, robber: 0, angryAt: 0, angryUntil: 0, cash: 0,
     };
+    if (kind !== 'dale' && !shop) n.cash = this.between(kind === 'cop' ? MONEY.copPockets : MONEY.pockets);
     if (kind === 'dale') {
       Object.assign(n, { name: 'Dale', job: 'owns the bar', mood: 'dale', look: DALE_LOOK, yaw: DALE.yaw, state: 'stand' });
     } else if (kind === 'cop') {
       const name = this.copNames.shift() || 'Officer Smith';
       Object.assign(n, { name, job: 'on duty', mood: 'cop', look: copLook(this.rnd), type: COP_TYPE_OF[name] || 'softie' });
     } else {
-      const who = this.names.shift() || ['Somebody', 'just visiting', 'cool'];
-      Object.assign(n, { name: who[0], job: who[1], mood: who[2], look: randomLook(this.rnd), who });
+      const who = known || this.names.shift() || ['Somebody', 'just visiting', 'cool'];
+      Object.assign(n, { name: who[0], job: who[1], mood: who[2], look: look || randomLook(this.rnd), who });
     }
     this.npcs.set(n.id, n);
     this.tell({ t: 'person', person: this.card(n) });
     return n;
   }
 
-  card(n) { return { id: n.id, kind: n.kind, name: n.name, job: n.job, look: n.look }; }
+  card(n) { return { id: n.id, kind: n.kind, name: n.name, job: n.job, look: n.look, shop: n.shop }; }
 
   comeBack() {
     this.returning = this.returning.filter((r) => {
       if (r.at > this.t) return true;
       const old = this.npcs.get(r.id);
+      // Whoever takes over the store waits a bit if you're standing right there
+      if (old?.shop && !this.unseen(old.post.x, old.post.z, 6) && (r.tries = (r.tries || 0) + 1) < 8) { r.at = this.t + 4; return true; }
       if (old?.car) this.unseat(old);
       this.npcs.delete(r.id);
       if (r.kind === 'cop') {
@@ -480,6 +529,7 @@ export class Sim {
         Object.assign(this.addNpc('cop', POLICE_DOOR), { posts: old?.posts || null, nights: !!old?.nights });
         return false;
       }
+      if (old?.shop) { this.addKeeper(SHOPS[old.shop]); return false; }
       if (old?.who) this.names.push(old.who);
       // Come back somewhere nobody is looking.
       let at = this.nav.randomSidewalk(this.rnd);
@@ -541,6 +591,13 @@ export class Sim {
   }
 
   stepPed(n, dt) {
+    if (n.shop) return this.stepKeeper(n, dt);
+    if (n.upUntil > this.t) {
+      const p = this.players.get(n.robber); // that's a gun
+      if (p) n.yaw = turn(n.yaw, yawTo(n, p), 10 * dt);
+      n.speed = 0;
+      return;
+    }
     if (n.dodge) {
       const x = n.x + n.dodge.x * PED.run * dt, z = n.z + n.dodge.z * PED.run * dt;
       if (this.t < n.dodge.until && this.nav.cost[this.nav.cell(x, z)]) {
@@ -761,12 +818,13 @@ export class Sim {
       if (this.t > p.dead + PLAYER.respawn) this.spawn(p);
       return;
     }
+    this.stepRob(p, dt);
     if (this.t - p.movedAt > 0.3) p.speed = 0;
     if (p.hp < PLAYER.hp && this.t - p.hurtAt > PLAYER.regenDelay) p.hp = Math.min(PLAYER.hp, p.hp + PLAYER.regenRate * dt);
     if (p.reloading && this.t >= p.reloading) {
       p.reloading = 0;
       const it = this.held(p);
-      if (it?.type === 'gun') { it.ammo = GUN.mag; this.sendInv(p); }
+      if (GUNS[it?.type]) { it.ammo = GUNS[it.type].mag; this.sendInv(p); }
     }
     // Escaped prisoners stay wanted until somebody catches them
     if (p.wanted && p.wanted < 3 && this.t > p.wantedUntil) {
@@ -781,6 +839,8 @@ export class Sim {
     if (c.rest && c.rest !== 'work') return 'sleep';
     if (this.cuffs.size && this.handsCuffed(c) === 2) return 'cuffed';
     if (c.kind === 'player') return p2(c);
+    if (c.upUntil > this.t) return 'up';
+    if (c.angryUntil > this.t) return 'gun';
     if (c.state === 'call') return 'call';
     if (c.state === 'flee') return 'flee';
     if (c.state === 'chase') return this.players.get(c.target)?.wanted >= 2 ? 'gun' : 'taser';
@@ -799,7 +859,8 @@ export class Sim {
     for (const k of this.cuffs.values()) {
       if (k.hands === 1 && (k.held || k.b)) links.push([k.a, k.held || k.b.id || 0, k.b?.x || 0, k.b?.z || 0]);
     }
-    const items = [...this.items.values()].map((i) => [i.id, i.item.type, round(i.x), round(i.y), round(i.z), round(i.yaw)]);
+    // The last one is how much cash it is, or whose hand or wallet
+    const items = [...this.items.values()].map((i) => [i.id, i.item.type, round(i.x), round(i.y), round(i.z), round(i.yaw), i.item.amount || i.item.name || 0]);
     return { t: 'snap', at: round(this.t * 10) / 10, people, items, links, cars: this.carSnapshot() };
   }
 
@@ -814,6 +875,7 @@ export class Sim {
       t: 'me', hp: Math.ceil(p.hp), wanted: p.wanted, hot: p.wanted > 0 && this.t - p.seenAt < WANTED.lostAfter,
       left: p.wanted && p.wanted < 3 ? Math.ceil(p.wantedUntil - this.t) : 0,
       dead: p.dead ? Math.max(0, round(p.dead + PLAYER.respawn - this.t)) : 0,
+      vest: Math.ceil(p.vest), rush: Math.max(0, Math.ceil(p.rushUntil - this.t)), rob: p.rob && !p.rob.done && p.rob.need > 1 ? round(p.rob.held / p.rob.need) : 0,
       stun: Math.max(0, round(p.stun - this.t)), reload: p.reloading ? Math.max(0, round(p.reloading - this.t)) : 0,
       grab: round(Math.max(0, ...[...this.npcs.values()].filter((n) => n.target === p.id).map((n) => n.grab / COP.grabTime))),
     };
@@ -828,7 +890,7 @@ export class Sim {
   }
 }
 
-Object.assign(Sim.prototype, cuffMethods, jailMethods, carMethods, nightMethods);
+Object.assign(Sim.prototype, cuffMethods, jailMethods, carMethods, nightMethods, moneyMethods);
 
 // What a player is holding, as other people see it.
 function p2(p) {

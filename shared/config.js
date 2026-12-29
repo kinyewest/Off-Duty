@@ -42,6 +42,18 @@ export const GUN = {
   head: 100,
 };
 
+export const SHOTGUN = {
+  mag: 4,
+  cooldown: 0.9,
+  reload: 2.1,
+  range: 45,
+  body: 15, // each pellet
+  head: 24,
+  pellets: 8,
+  spread: 0.055,
+};
+export const GUNS = { gun: GUN, shotgun: SHOTGUN };
+
 export const TASER = {
   range: 9,
   cooldown: 3,
@@ -111,6 +123,7 @@ export const JAIL = {
 export const TALK = {
   seconds: 10, // to pick an answer
   bribe: 20,
+  bigBribe: 100, // if you shot somebody
   retry: 20, // how long a cop ignores you after a bad attempt from the cell
   shoveTime: 1.8,
 };
@@ -161,17 +174,55 @@ export const UNIFORM = { shirt: '#2b3f73', pants: '#1d2540', style: 'police' };
 
 export const INVENTORY = { hotbar: 3, bag: 9 };
 
+// `click` is what clicking does while you're holding it, for things that aren't weapons.
 export const ITEMS = {
   gun: { name: 'Gun' },
+  shotgun: { name: 'Shotgun' },
   taser: { name: 'Taser' },
-  wallet: { name: 'Wallet' },
+  wallet: { name: 'Wallet', click: 'Click to drop some cash' },
   walkie: { name: 'Walkie-talkie' },
   cuffs: { name: 'Handcuffs' },
   key: { name: 'Handcuff key' },
   paperclip: { name: 'Paperclip' },
   hand: { name: 'Severed hand' },
+  cash: { name: 'Cash' },
+  coffee: { name: 'Coffee', click: 'Click to drink it' },
+  hotdog: { name: 'Hot dog', click: 'Click to eat it' },
+  donuts: { name: 'Box of donuts', click: 'Click to eat, or bribe a cop' },
+  scanner: { name: 'Police scanner' },
+  cutters: { name: 'Bolt cutters' },
 };
 
 export const STARTING_ITEMS = ['gun', 'taser', 'wallet', 'walkie', 'cuffs', 'cuffs'];
 export const STARTING_CASH = 27;
-export const CARD_LIMIT = 5000;
+export const CARD_LIMIT = 5000; // owe this much and the card stops working until you've paid it ALL back
+
+export const MONEY = {
+  pay: 120, // for a day at the station
+  interest: 0.1, // how much your debt grows every morning
+  advance: 100, // cash you can get from your card at the bank, once a day...
+  fee: 20, // ...and what that costs
+  bail: 300,
+  hospital: 200, // for putting your hand back on. Goes on your card, even if it's blocked
+  newHand: 350, // ...or somebody else's, if you didn't bring yours
+  pockets: [4, 38], // how much cash people carry
+  copPockets: [12, 50],
+  till: [70, 160], // what's in a store's register every night...
+  bankTill: [400, 700], // ...and at the bank
+  tip: 20, // how much a click with your wallet drops
+  most: 9999, // the bank stops counting here
+  chop: 0.8, // every car you sell in one night is worth this much of the one before
+  scrap: 240, // seconds until a sold car is back on the street
+  robReach: 5, // how close you have to be to rob somebody...
+  mugTime: 0.8, // ...and how many seconds you have to aim at them,
+  tillTime: 3, // for what's in a register,
+  bankTime: 6, // or at the bank
+};
+
+export const FOOD = {
+  hotdog: 60, // health, right away
+  donuts: 40,
+  coffee: 60, // seconds
+  rush: 1.25, // how much faster coffee makes you
+  vest: 100, // damage a vest takes for you
+};

@@ -175,6 +175,17 @@ const SOUNDS = {
   clank(o) { for (const f of [620, 1130, 1710]) beep(o, { type: 'square', from: f * (0.9 + Math.random() * 0.2), end: f * 0.8, len: 0.14, vol: 0.2 }); noise(o, { from: 3200, end: 300, len: 0.14 }); },
   door(o) { noise(o, { from: 3000, end: 160, len: 0.11 }); beep(o, { type: 'triangle', from: 170, end: 62, len: 0.12, vol: 0.8 }); },
   splash(o) { noise(o, { type: 'highpass', from: 2200, end: 3400, len: 0.35, vol: 0.5 }); },
+  shotgun(o) {
+    noise(o, { from: 5200, end: 110, len: 0.5 }); beep(o, { type: 'triangle', from: 150, end: 28, len: 0.34 }); noise(o, { from: 700, end: 60, len: 1.1, vol: 0.4 });
+    for (const [at, f] of [[0.42, 2600], [0.56, 1900]]) noise(o, { type: 'bandpass', from: f, end: f / 2.4, len: 0.06, vol: 0.5, at }); // pumping it
+  },
+  kaching(o) { noise(o, { type: 'highpass', from: 2500, end: 4200, len: 0.05, vol: 0.4 }); for (const [at, f] of [[0.05, 2093], [0.13, 2794]]) beep(o, { type: 'triangle', from: f, len: 0.5, vol: 0.4, at }); },
+  card(o) { for (const [at, f] of [[0, 1318], [0.1, 1760]]) beep(o, { type: 'square', from: f, len: 0.09, vol: 0.2, at }); },
+  nope(o) { for (const at of [0, 0.15]) beep(o, { type: 'square', from: 196, end: 170, len: 0.12, vol: 0.35, at }); },
+  win(o) { for (const [i, f] of [523, 659, 784, 1047, 784, 1047].entries()) beep(o, { type: 'square', from: f, len: i === 5 ? 0.5 : 0.12, vol: 0.22, at: i * 0.1 }); },
+  eat(o) { for (let i = 0; i < 3; i++) noise(o, { type: 'bandpass', from: 900 + Math.random() * 600, end: 300, len: 0.09, at: i * 0.17 }); },
+  drink(o) { for (let i = 0; i < 3; i++) beep(o, { from: 230, end: 430, len: 0.09, vol: 0.7, at: i * 0.19 }); beep(o, { type: 'triangle', from: 300, end: 190, len: 0.4, vol: 0.3, at: 0.66 }); },
+  chop(o) { for (let i = 0; i < 3; i++) { beep(o, { type: 'sawtooth', from: 190, end: 430, len: 0.2, vol: 0.2, at: i * 0.28 }); SOUNDS.clank(o); } noise(o, { from: 3000, end: 100, len: 0.9, vol: 0.6 }); },
   cuffs(o) { for (let i = 0; i < 6; i++) beep(o, { type: 'square', from: 2300, end: 1500, len: 0.02, vol: 0.25, at: i * 0.045 }); },
 };
 export function play(name, where = null, vol = 1, reach) {

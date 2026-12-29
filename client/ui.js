@@ -1,8 +1,9 @@
 // Everything drawn flat on top of the 3D view: hotbar, inventory, name tags, warnings.
-import { INVENTORY, ITEMS, GUN } from '../shared/config.js';
+import { INVENTORY, ITEMS, GUNS, MONEY } from '../shared/config.js';
 import { apply } from './math.js';
 
 export const $ = (id) => document.getElementById(id);
+export const dollars = (n) => `$${n.toLocaleString('en-US')}`;
 const show = (id, on) => { $(id).hidden = !on; };
 
 const ICONS = {
@@ -16,6 +17,18 @@ Object.assign(ICONS, {
   key: '<g fill="none" stroke="#ffd34d" stroke-width="6"><circle cx="20" cy="32" r="11"/><path d="M31 32h26M48 32v10M57 32v8"/></g>',
   paperclip: '<path d="M44 18L22 40a7 7 0 0010 10l22-22a12 12 0 00-17-17L14 34a17 17 0 0024 24l14-14" fill="none" stroke="#d9dbe4" stroke-width="4" stroke-linecap="round"/>',
   hand: '<path d="M18 34V18a4 4 0 018 0V10a4 4 0 018 0v2a4 4 0 018 0v6a4 4 0 018 0v20q0 14-14 14H30q-6 0-10-7L10 34a4 4 0 017-4z" fill="#e0ac7e"/><path d="M26 50h20v7q-10 5-20 0z" fill="#c4303b"/>',
+  shotgun: '<path d="M4 24h38v5H4z" fill="#8f94a5"/><path d="M8 30h28v4H8z" fill="#59607a"/><path d="M14 29h16v8H14z" fill="#9a5c33"/><path d="M38 22h12v13H38z" fill="#d9dbe4"/><path d="M48 24l13 11v11h-6l-9-12-3 8h-6l3-9z" fill="#9a5c33"/>',
+  cash: '<g transform="rotate(-8 32 32)"><rect x="8" y="24" width="48" height="26" rx="3" fill="#4f7f3f"/><rect x="8" y="17" width="48" height="26" rx="3" fill="#7fc06a"/><circle cx="32" cy="30" r="8" fill="#cfeec0"/><path d="M35 26q-6-3-6 1t5 3 0 5q-3 1-6-1m4-11v14" fill="none" stroke="#4f7f3f" stroke-width="2"/></g>',
+  coffee: '<path d="M16 20h32l-4 38H20z" fill="#f7f3e8"/><path d="M18 31h28l-2 15H20z" fill="#9a6b42"/><rect x="13" y="12" width="38" height="9" rx="3" fill="#4a332a"/>',
+  hotdog: '<g transform="rotate(-24 32 32)"><rect x="6" y="18" width="52" height="28" rx="14" fill="#e0aa62"/><rect x="2" y="25" width="60" height="14" rx="7" fill="#c4513f"/><path d="M9 32q5-7 9 0t9 0 9 0 9 0 9 0" fill="none" stroke="#ffd02e" stroke-width="3.500" stroke-linecap="round"/></g>',
+  donuts: '<path d="M4 27l8-11h40l8 11v25H4z" fill="#ff9fc4"/><path d="M4 27h56v4H4z" fill="#e0709c"/><circle cx="32" cy="41" r="9" fill="#e0aa62"/><circle cx="32" cy="40" r="8" fill="#fff0f6"/><circle cx="32" cy="41" r="3" fill="#e0709c"/>',
+  scanner: '<path d="M18 4h3v16h-3z" fill="#8f94a5"/><rect x="13" y="16" width="38" height="44" rx="6" fill="#59607a"/><rect x="18" y="22" width="28" height="19" rx="2" fill="#0f3a26"/><path d="M23 34h3v3h-3zm8-7h3v3h-3zm8 6h3v3h-3z" fill="#5cff9a"/><circle cx="22" cy="50" r="3" fill="#ff5a4f"/><circle cx="32" cy="50" r="3" fill="#ffc94d"/><circle cx="42" cy="50" r="3" fill="#63d471"/>',
+  cutters: '<g fill="none" stroke-linecap="round"><path d="M30 30L16 58M34 30l14 28" stroke="#e0533f" stroke-width="7"/><path d="M34 30l-6-14 4-10M30 30l6-14-4-10" stroke="#c3c8d4" stroke-width="6"/></g><circle cx="32" cy="28" r="4" fill="#59607a"/>',
+  // Things that don't go in your pockets, only in store windows
+  vest: '<path d="M16 8h9q7 8 14 0h9l5 14-4 5v29H15V27l-4-5z" fill="#4a4f66"/><path d="M18 27h28v7H18z" fill="#d9dbe4"/><path d="M19 39h11v12H19zm15 0h11v12H34z" fill="#343745"/>',
+  ticket: '<g transform="rotate(-10 32 32)"><rect x="8" y="12" width="48" height="40" rx="4" fill="#ffc94d"/><rect x="13" y="29" width="38" height="17" rx="2" fill="#a8adbb"/><path d="M16 18h32v5H16z" fill="#c4303b"/><path d="M19 38l6-5 5 6 6-6 9 6" fill="none" stroke="#fff4e2" stroke-width="4"/></g>',
+  wig: '<path d="M32 6c17 0 23 12 22 28-1 9 2 14 4 18-6 4-13 3-16-3 2-10 1-19-4-25-5 5-14 7-19 6 0 7 1 13 3 19-3 6-10 7-16 3 3-5 5-10 4-18C9 18 15 6 32 6z" fill="currentColor"/>',
+  car: '<path d="M4 34q1-6 8-7l7-11q2-3 6-3h15q4 0 6 3l7 11q7 1 8 7v11H4z" fill="currentColor"/><path d="M19 26l5-8h7v8zm15 0v-8h6l5 8z" fill="#cfeaff"/><circle cx="17" cy="46" r="7" fill="#17122a"/><circle cx="47" cy="46" r="7" fill="#17122a"/><circle cx="17" cy="46" r="3" fill="#d9dbe4"/><circle cx="47" cy="46" r="3" fill="#d9dbe4"/>',
 });
 export const icon = (type) => (type ? `<svg viewBox="0 0 64 64" aria-hidden="true">${ICONS[type]}</svg>` : '');
 
@@ -67,8 +80,26 @@ export function drawSlots(inv, sel) {
   slots = inv.slots;
   lastSel = sel;
   $('hotbar').innerHTML = [0, 1, 2].map((i) => slotHtml(i, sel).replace('<button type="button"', '<div').replace('</button>', '</div>')).join('');
-  $('money').textContent = `$${inv.cash} cash · $${inv.card.toLocaleString('en-US')} left on your card`;
+  $('money').textContent = `${dollars(inv.cash)} cash · ${plastic(inv)}`;
+  drawPurse(inv);
   drawBag();
+}
+// People can call themselves <3 if they want to
+const safe = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+// The card in your wallet, in words
+const plastic = (inv) => (inv.card < 0 ? 'no wallet, so no card' : inv.whose ? `${inv.whose}'s card, with ${dollars(inv.card)} left` : inv.frozen ? 'your card is blocked' : `${dollars(inv.card)} left on your card`);
+function drawPurse(inv) {
+  write('cash', dollars(inv.cash));
+  show('debt', inv.debt > 0);
+  write('debt', `You owe ${dollars(inv.debt)}${inv.frozen ? ' · Card blocked' : ''}`);
+}
+// A little +$20 or -$20 next to your cash
+export function pop(amount) {
+  const el = document.createElement('span');
+  el.className = amount < 0 ? 'pop less' : 'pop';
+  el.textContent = `${amount < 0 ? '-' : '+'}${dollars(Math.abs(amount))}`;
+  $('purse').append(el);
+  el.animate([{ opacity: 1, transform: 'none' }, { opacity: 1, offset: 0.6 }, { opacity: 0, transform: 'translateY(-34px)' }], 1500).onfinish = () => el.remove();
 }
 function drawBag() {
   const n = INVENTORY.hotbar;
@@ -122,9 +153,11 @@ export function dayCard(m) {
   $('dayTitle').textContent = m.morning ? `Day ${m.day}` : 'After work';
   $('dayTime').textContent = m.morning ? '7:00 AM' : '6:00 PM';
   $('dayText').textContent = m.text;
+  $('dayMoney').replaceChildren(...m.money.map((line) => { const p = document.createElement('p'); p.textContent = line; p.classList.toggle('plus', line[0] === '+'); return p; }));
+  const long = 4200 + m.money.length * 900; // time to read it
   $('day').getAnimations().forEach((a) => a.cancel());
-  $('day').animate([{ opacity: 1 }, { opacity: 1, offset: 0.68 }, { opacity: 0 }], { duration: 4200, fill: 'forwards' });
-  cardOff = setTimeout(() => show('day', false), 4200);
+  $('day').animate([{ opacity: 1 }, { opacity: 1, offset: 1 - 1350 / long }, { opacity: 0 }], { duration: long, fill: 'forwards' });
+  cardOff = setTimeout(() => show('day', false), long);
 }
 // A marker that floats over where you need to go, and slides along the edge of the screen when that's behind you
 export function drawGoal(g, vp) {
@@ -143,8 +176,12 @@ export function drawGoal(g, vp) {
 }
 
 const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-export function drawStatus(me, item, tazeLeft, inv, strain) {
+export function drawStatus(me, item, tazeLeft, inv, strain, cops) {
   $('hp').style.width = `${me.hp}%`;
+  show('vest', me.vest > 0);
+  $('vestBar').style.width = `${me.vest}%`;
+  show('rush', me.rush > 0);
+  if (me.rush && $('rush').dataset.is !== String(me.rush)) { $('rush').innerHTML = `${icon('coffee')}${me.rush}s`; $('rush').dataset.is = me.rush; }
   $('health').classList.toggle('low', me.hp <= 35);
   show('wanted', me.wanted > 0);
   if (me.wanted) {
@@ -152,44 +189,52 @@ export function drawStatus(me, item, tazeLeft, inv, strain) {
     $('stars').textContent = ['', 'WANTED', 'WANTED: ARMED & DANGEROUS', 'ESCAPED PRISONER'][me.wanted];
     $('heat').textContent = me.hot ? 'Cops know where you are' : me.wanted >= 3 ? 'They lost you. Stay out of sight' : `They lost you. Lay low for ${clock(me.left)}`;
   }
-  const bar = strain > 0.05 ? strain : me.grab;
+  const bar = strain > 0.05 ? strain : me.grab || me.rob, robbing = strain <= 0.05 && !me.grab;
   show('grab', bar > 0.02);
-  $('grabText').textContent = strain > 0.05 ? 'YOUR HAND IS COMING OFF!' : 'GETTING CAUGHT. RUN!';
+  $('grab').classList.toggle('good', robbing);
+  $('grabText').textContent = strain > 0.05 ? 'YOUR HAND IS COMING OFF!' : robbing ? 'FILLING THE BAG. KEEP AIMING!' : 'GETTING CAUGHT. RUN!';
   $('grabBar').style.width = `${Math.min(1, bar) * 100}%`;
   let stuck = '';
   if (me.hold === 'cuff') stuck = 'Someone is cuffing you! Mash <kbd>Space</kbd>';
-  else if (me.cuff) stuck = `${me.cuff.hands === 2 ? 'Both hands cuffed' : me.cuff.at ? 'You\'re cuffed to something. Sprinting away is a bad idea' : 'Cuff on one wrist'} · <kbd>F</kbd> to pick the lock`;
+  else if (me.cuff) stuck = `${me.cuff.hands === 2 ? 'Both hands cuffed' : me.cuff.at ? 'You\'re cuffed to something. Sprinting away is a bad idea' : 'Cuff on one wrist'} · <kbd>F</kbd> to ${me.cuff.hands === 1 && inv.slots.some((i) => i?.type === 'cutters') ? 'cut it off' : 'pick the lock'}`;
   else if (me.jail) stuck = `In the holding cell · Out in ${clock(me.jail)}, or find another way`;
   else if (me.leash) stuck = 'You\'ve got the other cuff. Press <kbd>E</kbd> on a pipe, a lamp post or someone else';
   else if (me.lost) stuck = 'You\'re missing a hand. Take it to the hospital';
   show('stuck', !!stuck);
   if ($('stuck').dataset.is !== stuck) { $('stuck').innerHTML = stuck; $('stuck').dataset.is = stuck; }
   let ammo = '';
-  if (item?.type === 'gun') ammo = `${me.reload ? '··' : item.ammo} / ${GUN.mag}<small>${me.reload ? 'Reloading' : item.ammo ? 'Gun' : 'Press R'}</small>`;
+  const what = item && ITEMS[item.type], gun = GUNS[item?.type];
+  if (gun) ammo = `${me.reload ? '··' : item.ammo} / ${gun.mag}<small>${me.reload ? 'Reloading' : item.ammo ? what.name : 'Press R'}</small>`;
   if (item?.type === 'taser') ammo = `${tazeLeft > 0 ? `${tazeLeft.toFixed(1)}s` : 'READY'}<small>Taser</small>`;
-  if (item?.type === 'wallet') ammo = `$${inv.cash}<small>$${inv.card.toLocaleString('en-US')} left on card</small>`;
+  if (what?.click) ammo = `<small>${what.name}: ${what.click[0].toLowerCase()}${what.click.slice(1)}</small>`;
+  if (item?.type === 'wallet') ammo = `${dollars(Math.min(inv.cash, MONEY.tip))}<small>Click to drop it · ${safe(plastic(inv))}</small>`;
+  if (item?.type === 'scanner') ammo = `${cops}<small>Police scanner: ${cops === 1 ? 'cop' : 'cops'} out there</small>`;
+  if (item?.type === 'cutters') ammo = '<small>Bolt cutters: press E on someone in cuffs</small>';
   if (item?.type === 'walkie') ammo = '<small>Walkie-talkie: coming soon</small>';
   if (item?.type === 'cuffs') ammo = '<small>Handcuffs: press E on someone</small>';
-  if (['key', 'paperclip', 'hand'].includes(item?.type)) ammo = `<small>${ITEMS[item.type].name}</small>`;
+  if (['key', 'paperclip', 'hand'].includes(item?.type)) ammo = `<small>${what.name}</small>`;
   if ($('ammo').innerHTML !== ammo) $('ammo').innerHTML = ammo;
 }
 const KEYS = {
   walk: 'WASD move · Shift run · Space jump · C crouch · E interact · Q drop · I inventory · R reload',
+  gun: 'Click shoot · Right click aim, and rob people up close · R reload · E interact · Q drop · I inventory · Shift run',
   drive: 'W gas · S brake and reverse · A/D steer · Space handbrake · H horn · E get out',
   ride: 'Mouse to look and shoot out the window · 1-3 pick an item · R reload · E get out',
 };
-export function drawRide(car) {
+export function drawRide(car, armed, away) {
+  $('keys').classList.toggle('off', away);
   show('ride', !!car);
   show('hotbar', !car?.driving); // you need both hands, and it's in front of the wheel
-  const keys = KEYS[!car ? 'walk' : car.driving ? 'drive' : 'ride'];
+  const keys = KEYS[!car ? (armed ? 'gun' : 'walk') : car.driving ? 'drive' : 'ride'];
   if ($('keys').textContent !== keys) $('keys').textContent = keys;
   if (!car) return;
   $('mph').textContent = car.mph;
   $('carHp').style.width = `${car.hp}%`;
   $('ride').classList.toggle('low', car.hp <= 35);
 }
-export function prompt(text) {
+export function prompt(text, rob = false) {
   show('prompt', !!text);
+  show('rob', rob);
   if (text && $('promptText').textContent !== text) $('promptText').textContent = text;
 }
 export function hitMark(head) {

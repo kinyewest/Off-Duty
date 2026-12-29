@@ -17,7 +17,7 @@ The first time you host, Windows may ask about network access for Off Duty. Allo
 | Key | Does |
 |---|---|
 | WASD, Shift, Space, C | Move, run, jump, crouch |
-| Left / right click | Shoot / aim |
+| Left / right click | Shoot (or eat, or drink) / aim |
 | E, Q, R | Interact, drop, reload |
 | F | Pick the lock when you're cuffed |
 | 1 2 3 or mouse wheel | Pick from the hotbar |
@@ -41,6 +41,32 @@ The first time you host, Windows may ask about network access for Off Duty. Allo
 - If you're in jail at 4:00 AM, that's where you wake up.
 - Break out of jail and you're wanted until somebody catches you, so home isn't safe. Ask Dale to hide you:
   he'll let you sleep in his back room. Still out on the street at 4:00 AM? The cops find you.
+
+## Money
+
+- You start with $27 in cash and a credit card with a $5,000 limit. A day at work pays $120, minus whatever
+  gear you lost.
+- Press E at a counter to buy something. Most stores take cash or card, but the sketchy ones only want cash.
+- Whatever you put on your card is debt, and it grows 10% every morning. Pay it back at the bank any time.
+  Reach the limit and the card stops working until you've paid back ALL of it.
+- Your cash and card are in your wallet. Drop it, and whoever picks it up can use them.
+- Aim a gun at somebody up close and they'll hand over their cash. It works on stores and the bank too.
+  Most people will call the cops. The sketchy stores shoot back.
+- The game doesn't save yet. When the host quits, everybody starts over.
+
+| Store | What it's for |
+|---|---|
+| TIPSY MART | Coffee makes you faster, hot dogs heal you. Also paperclips and scratch tickets |
+| DONUT EMERGENCY | Donuts. No cop can say no to them |
+| GUNS & BUNS | A shotgun, a bulletproof vest, and buns |
+| MOE'S PAWN (cash) | A police scanner that shows you every cop, and bolt cutters |
+| WIGS | New hair, so the cops don't recognize you |
+| LAST CALL TAXI | A car of your own |
+| BAIL BONDS | Gets a friend out of jail |
+| FIRST TIPSY BANK | Pay back your card, or get cash from it |
+| CHOP SHOP AUTO (cash) | Buys any car you leave out front |
+| CASH 4 STUFF (cash) | Buys your gear |
+| VINNY'S MEATS (cash) | Buys hands |
 
 ## Cars
 
@@ -77,11 +103,13 @@ The first time, this downloads [Electron](https://www.electronjs.org) (159 MB), 
 
 - `shared/config.js`: every number worth tweaking (damage, cop speed, how long you stay wanted)
 - `shared/city.js`, `shared/home.js`: the map, and the building everybody lives in
+- `shared/shops.js`: every store, who runs it and what things cost
 - `shared/car.js`: how cars drive and crash
 - `server/sim.js`: the rules, pedestrians and cops
 - `server/cars.js`: seats, traffic, stealing cars and running people over
 - `server/cuffs.js`, `server/jail.js`: handcuffs, arrests and the holding cell
 - `server/nights.js`: the clock, going to work, sleeping, and hiding in Dale's back room
+- `server/money.js`: cash, debt, buying, selling and robbing
 - `server/people.js`: names, jobs and dialogue
 - `client/`: graphics, sound, controls and menus (`client/sky.js` is what the sky looks like at every hour)
 - `desktop/`: the app's window and icon

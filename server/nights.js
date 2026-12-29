@@ -2,7 +2,7 @@
 //
 // Everybody shares one clock (this.clock, in minutes after midnight). It runs through the morning and the
 // night. Work and sleep get skipped, but only once the whole group is ready, or when time's up.
-import { COP, DAY, JAIL, PLAYER, UNIFORM, WANTED } from '../shared/config.js';
+import { COP, DAY, JAIL, MONEY, PLAYER, UNIFORM, WANTED } from '../shared/config.js';
 import { BACK_BEDS, BACK_DOOR, BACK_SPOTS, BUNK, POLICE_DOOR, SPAWNS, CELL_SPOTS, groundHeight, inBack, inBar, setBackDoor } from '../shared/city.js';
 import { FLATS, inHome } from '../shared/home.js';
 import { LINES } from './people.js';
@@ -61,7 +61,7 @@ export const nightMethods = {
 
   isMorning() { return this.clock < DAY.work; },
   chased(p) { return p.wanted > 0 && this.t - p.seenAt < WANTED.lostAfter; },
-  lookOf(p) { return p.uniform ? { ...p.look, ...UNIFORM } : p.look; },
+  lookOf(p) { return { ...p.look, ...(p.uniform ? UNIFORM : null), vest: p.vest > 0 }; },
   // How likely the townsfolk are to end up at Dale's
   thirst() { return this.isMorning() ? 0.04 : this.clock < DAY.nightShift ? 0.18 : 0.32; },
   // Everybody gets their own spot out of a list
@@ -124,15 +124,15 @@ export const nightMethods = {
     if (p.cuffing) this.endCuffing(p);
     Object.assign(p, {
       hp: PLAYER.hp, dead: 0, stun: 0, grab: 0, reloading: 0, crouch: false, fling: null, flungUntil: 0,
-      picking: null, heldBy: 0, rest: null, ran: false, noTalkUntil: 0,
+      picking: null, heldBy: 0, rest: null, ran: false, noTalkUntil: 0, aim: false, rob: null, rushUntil: 0,
     });
   },
   wakeAtHome(p) {
     const f = FLATS[p.flat];
     this.teleport(p, f.wake.x, f.wake.z, f.wake.yaw);
   },
-  // The black screen with a few words on it that everybody gets when time skips
-  dayCard(p, text) { this.send(p.id, { t: 'day', day: this.day, morning: this.isMorning(), text }); },
+  // The black screen with a few words on it that everybody gets when time skips, and what it did to your money
+  dayCard(p, text, money = []) { this.send(p.id, { t: 'day', day: this.day, morning: this.isMorning(), text, money }); },
 
   // 9:00. The day goes by, and everyone ends up at Dale's.
   toEvening() {
@@ -148,16 +148,13 @@ export const nightMethods = {
         continue;
       }
       this.settle(p);
-      // Your own clothes, and just what you always have on you. Nobody throws away a hand, though.
-      const hands = [...p.inv, ...p.evidence].filter((i) => i?.type === 'hand');
-      Object.assign(p, { jail: null, cleared: false, evidence: [], uniform: false });
-      this.giveKit(p);
-      hands.forEach((h) => { p.inv[p.inv.indexOf(null)] = h; });
+      Object.assign(p, { jail: null, cleared: false, uniform: false });
+      const money = this.payday(p, worked);
       this.sendInv(p);
       const at = this.spotFor(p, SPAWNS);
       this.teleport(p, at.x, at.z, 0);
       this.dayCard(p, jailed ? 'They let you out at noon. The night is yours until 4:00 AM.' : worked ? 'You survived your shift. The night is yours until 4:00 AM.'
-        : 'You never showed up for work. The captain noticed.');
+        : 'You never showed up for work. The captain noticed.', money);
     }
     this.freshCity();
     this.roster();
@@ -167,27 +164,28 @@ export const nightMethods = {
   toMorning() {
     this.day++;
     this.clock = DAY.wake;
+    this.openStores();
     this.uncuffEveryone();
     for (const p of this.players.values()) {
-      const slept = p.rest, inBackRoom = inBack(p.x, p.z) && !p.dead;
+      const slept = p.rest, inBackRoom = inBack(p.x, p.z) && !p.dead, money = this.interest(p);
       this.freshen(p);
       if (p.jail) {
         p.jail.until = this.t + JAIL.morning;
         const at = this.spotFor(p, CELL_SPOTS);
         this.teleport(p, at.x, at.z, 0);
-        this.dayCard(p, 'You wake up in jail. They\'ll let you out in a minute.');
+        this.dayCard(p, 'You wake up in jail. They\'ll let you out in a minute.', money);
       } else if (p.wanted >= 3 && !inBackRoom) {
         this.bust(p, { name: 'The morning shift' }, true);
-        this.dayCard(p, 'The cops found you before you found a place to hide. You wake up in jail.');
+        this.dayCard(p, 'The cops found you before you found a place to hide. You wake up in jail.', money);
       } else if (p.wanted >= 3 || slept === 'cot') {
         if (p.wanted < 3) this.settle(p);
         const at = this.spotFor(p, BACK_SPOTS);
         this.teleport(p, at.x, at.z, 0);
-        this.dayCard(p, p.wanted >= 3 ? 'You wake up in Dale\'s back room. No work for you: every cop in town knows your face.' : 'You wake up in Dale\'s back room. Your uniform is at home.');
+        this.dayCard(p, p.wanted >= 3 ? 'You wake up in Dale\'s back room. No work for you: every cop in town knows your face.' : 'You wake up in Dale\'s back room. Your uniform is at home.', money);
       } else {
         this.settle(p);
         this.wakeAtHome(p);
-        this.dayCard(p, slept ? 'Put on your uniform and get to work by 9:00.' : 'Somebody dragged you home last night. Work starts at 9:00.');
+        this.dayCard(p, slept ? 'Put on your uniform and get to work by 9:00.' : 'Somebody dragged you home last night. Work starts at 9:00.', money);
       }
     }
     this.freshCity();
@@ -202,19 +200,22 @@ export const nightMethods = {
   },
 
   // Hours went by: things got cleaned up, and the townsfolk are somewhere else by now.
-  // What you leave at home or in Dale's back room stays there.
+  // What you leave at home or in Dale's back room stays there, and nobody touches a lost hand or wallet.
   freshCity() {
-    for (const [id, i] of this.items) if (i.item.type !== 'hand' && !inHome(i.x, i.z) && !inBack(i.x, i.z)) this.items.delete(id);
+    for (const [id, i] of this.items) if (!['hand', 'wallet'].includes(i.item.type) && !inHome(i.x, i.z) && !inBack(i.x, i.z)) this.items.delete(id);
     for (const n of [...this.npcs.values()]) {
       if (n.nights && this.isMorning()) { this.npcs.delete(n.id); this.copNames.push(n.name); continue; }
       if (n.kind === 'dale' || n.dead) continue;
-      Object.assign(n, { state: 'walk', report: null, target: null, grab: 0, stun: 0, dazed: 0, fling: null, dodge: null, sayLater: null, path: null, waitUntil: 0, chatUntil: 0, history: [] });
-      if (n.car || n.posts) continue; // still driving, or still guarding the cell
+      Object.assign(n, { state: 'walk', report: null, target: null, grab: 0, stun: 0, dazed: 0, fling: null, dodge: null, sayLater: null, path: null, waitUntil: 0, chatUntil: 0, upUntil: 0, angryUntil: 0, history: [] });
+      if (!n.shop) n.cash = this.between(n.kind === 'cop' ? MONEY.copPockets : MONEY.pockets);
+      if (n.car || n.posts || n.shop) continue; // still driving, guarding the cell, or running a store
       const at = n.kind === 'ped' && this.rnd() < this.thirst() ? this.nav.randomBarSpot(this.rnd) : this.nav.randomSidewalk(this.rnd);
       Object.assign(n, { x: at.x, z: at.z, y: groundHeight(at.x, at.z) });
     }
     this.returning = this.returning.filter((r) => this.npcs.has(r.id));
-    for (const r of this.returning) r.at = 0;
+    for (const r of this.returning) Object.assign(r, { at: 0, tries: 99 }); // no waiting until you look away
+    for (const { car } of this.scrapped) this.cars.set(car.id, car);
+    this.scrapped = [];
     for (const car of this.cars.values()) {
       if (car.seats.some(Boolean)) continue;
       const h = car.home;

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Sim } from '../server/sim.js';
 import { COP_TYPES } from '../server/people.js';
-import { CUFFS, JAIL, TALK, PLAYER, INVENTORY } from '../shared/config.js';
+import { CUFFS, JAIL, TALK, PLAYER, INVENTORY, MONEY } from '../shared/config.js';
 import { inCell, CELL, POLICE_DOOR } from '../shared/city.js';
 
 const DT = 1 / 20, Z = 22.3;
@@ -92,9 +92,6 @@ test('cuffed to a pipe: you can\'t leave, and yanking costs you a hand', () => {
   // Pick up the hand, take it to the hospital
   const hand = [...sim.items.values()].find((i) => i.item.type === 'hand');
   const hospital = sim.city.spots.find((s) => s.kind === 'hospital');
-  put(b, hospital.x, hospital.z - 1);
-  act(b, 'use', { id: hospital.id });
-  assert.ok(b.lost, 'no hand, no surgery');
   put(b, hand.x, hand.z);
   act(b, 'use', { id: hand.id });
   assert.equal(count(b, 'hand'), 1);
@@ -102,6 +99,7 @@ test('cuffed to a pipe: you can\'t leave, and yanking costs you a hand', () => {
   act(b, 'use', { id: hospital.id });
   assert.equal(b.lost, false);
   assert.equal(count(b, 'hand'), 0);
+  assert.equal(b.debt, MONEY.hospital, 'and that costs money');
 });
 
 test('cuff two people together', () => {

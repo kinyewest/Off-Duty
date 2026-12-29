@@ -70,6 +70,7 @@ function tidy(wallDown, down) {
 export const riding = () => (ride && cars.get(ride.car)?.shown ? ride : null);
 export const driving = () => !!riding() && ride.seat === 0;
 export const carOf = (id) => cars.get(id);
+export const ownedCars = () => [...cars.values()].filter((c) => c.own && c.shown);
 export const stopDriving = () => { if (ride) ride.mine = false; };
 
 export function setRide(m, me) {
@@ -234,6 +235,14 @@ export const carMessages = {
     if (ride?.car === m.car) world.jolt(3);
   },
   door(m) { play('door', world.hear(m.x, m.z), 0.6, 20); },
+  // Somebody bought one
+  car(m) { if (!cars.has(m.card.id)) cars.set(m.card.id, newCar(m.card)); },
+  // ...and somebody sold one, in pieces
+  chop(m) {
+    const color = cars.get(m.id)?.color || '#9a9aa4', y = groundHeight(m.x, m.z) + 0.6;
+    play('chop', world.hear(m.x, m.z), 0.9, 60);
+    for (const [c, n] of [[color, 26], ['#dfe9f5', 10], ['#24212b', 14]]) world.burst([m.x, y, m.z], c, n, [0, 2.5, 0], 0.14);
+  },
   knock(m) { knock(m.id, m.vx, m.vz); },
   stand(m) { setProp(world.city, m.id, false); props[m.id].fly = null; },
   wall(m) {

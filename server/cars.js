@@ -38,9 +38,10 @@ export const carMethods = {
     }
   },
 
-  addCar({ x, z, yaw, style, color, name, home = null }) {
+  // `own` is the name of whoever bought it, if it's not just somebody's car
+  addCar({ x, z, yaw, style, color, name, home = null, own = '' }) {
     const c = {
-      id: this.nextId++, style, color, name, home, x, y: 0, z, yaw, vx: 0, vz: 0, w: 0, steer: 0, skid: 0, input: null,
+      id: this.nextId++, style, color, name, home, own, x, y: 0, z, yaw, vx: 0, vz: 0, w: 0, steer: 0, skid: 0, input: null,
       hp: CAR.hp, seats: [0, 0, 0, 0], ai: null, history: [],
       n: 0, heardAt: -99, fast: 0, brakes: false, horn: 0, // from whoever is driving
       by: 0, leftAt: 0, crashAt: -99,
@@ -48,7 +49,7 @@ export const carMethods = {
     this.cars.set(c.id, c);
     return c;
   },
-  carCard(c) { return { id: c.id, style: c.style, color: c.color, name: c.name }; },
+  carCard(c) { return { id: c.id, style: c.style, color: c.color, name: c.name, own: c.own }; },
 
   carReset(car, x, z, yaw) {
     Object.assign(car, { x, z, yaw, vx: 0, vz: 0, w: 0, steer: 0, hp: CAR.hp, input: null, ai: null, history: [], fast: 0, brakes: false, by: 0, leftAt: this.t });
@@ -279,7 +280,7 @@ export const carMethods = {
     for (const car of this.cars.values()) {
       for (const c of [...this.players.values(), ...this.npcs.values()]) {
         const dx = c.x - car.x, dz = c.z - car.z;
-        if (Math.abs(dx) > 3 || Math.abs(dz) > 3 || c.car || c.dead || c.kind === 'dale' || c.y > car.y + 1.2) continue;
+        if (Math.abs(dx) > 3 || Math.abs(dz) > 3 || c.car || c.dead || c.kind === 'dale' || c.shop || c.y > car.y + 1.2) continue;
         const p = toCar(car, c.x, c.z), side = HX + BODY - Math.abs(p.x), end = HZ + BODY - Math.abs(p.z);
         if (side <= 0 || end <= 0) continue;
         // How fast is this bit of the car coming at them?
@@ -333,7 +334,7 @@ export const carMethods = {
     const speed = speedOf(car), honk = car.horn > this.t;
     if (speed < 5 && !honk) return;
     for (const n of this.npcs.values()) {
-      if (n.kind !== 'ped' || n.car || n.dead || n.dodge || n.stun > this.t || this.t < (n.dodgeAt || 0)) continue;
+      if (n.kind !== 'ped' || n.shop || n.car || n.dead || n.dodge || n.stun > this.t || this.t < (n.dodgeAt || 0)) continue;
       const p = toCar(car, n.x, n.z), front = -p.z - HZ;
       if (front < 0 || front > Math.max(speed * 1.1, honk ? 9 : 0) || Math.abs(p.x) > 1.7) continue;
       n.dodgeAt = this.t + 3;
@@ -487,6 +488,14 @@ export const carMethods = {
       const p = this.city.props[id];
       if (this.t - at > 60 && this.unseen(p.x, p.z, 20)) this.standUp(id);
     }
+    // What the chop shop took apart gets put back together and sold to somebody
+    this.scrapped = this.scrapped.filter(({ car, at }) => {
+      const h = car.home;
+      if (this.t < at || !h || !this.unseen(h.x, h.z) || !this.roomFor(h.x, h.z, h.yaw, car)) return true;
+      this.cars.set(car.id, car);
+      this.carReset(car, h.x, h.z, h.yaw);
+      return false;
+    });
     let driving = 0;
     for (const car of this.cars.values()) {
       if (car.ai) { driving++; continue; }
@@ -496,11 +505,14 @@ export const carMethods = {
     }
     if (driving >= this.traffic) return;
     // Somebody who isn't doing much takes an abandoned car back out on the road.
-    const car = [...this.cars.values()].find((c) => !c.home && !c.ai && !c.seats.some(Boolean) && this.t - c.leftAt > 25 && this.unseen(c.x, c.z));
-    const who = car && [...this.npcs.values()].find((n) => n.kind === 'ped' && !n.car && !n.dead && n.state === 'walk' && n.stun <= this.t && !n.fling && !n.report && !this.cuffOf(n) && !n.heldBy && this.unseen(n.x, n.z));
+    const sold = this.scrapped.find((s) => !s.car.home && this.t > s.at);
+    const car = sold?.car || [...this.cars.values()].find((c) => !c.home && !c.ai && !c.seats.some(Boolean) && this.t - c.leftAt > 25 && this.unseen(c.x, c.z));
+    const who = car && [...this.npcs.values()].find((n) => n.kind === 'ped' && !n.shop && !n.car && !n.dead && n.state === 'walk' && n.stun <= this.t && !n.fling && !n.report && !this.cuffOf(n) && !n.heldBy && this.unseen(n.x, n.z));
     if (!who) return;
     const lane = this.rnd() < 0.5 ? 0 : 1, i = Math.floor(this.rnd() * LANES[lane].length), at = LANES[lane][i];
-    if (this.unseen(at.x, at.z, 25) && this.roomFor(at.x, at.z, 0, car) && this.roomFor(at.x, at.z, Math.PI / 2, car)) this.toLane(car, who, lane, i);
+    if (!this.unseen(at.x, at.z, 25) || !this.roomFor(at.x, at.z, 0, car) || !this.roomFor(at.x, at.z, Math.PI / 2, car)) return;
+    if (sold) { this.cars.set(car.id, car); this.scrapped.splice(this.scrapped.indexOf(sold), 1); }
+    this.toLane(car, who, lane, i);
   },
   // Puts back something a car knocked over, unless something's in the way.
   standUp(id) {

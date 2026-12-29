@@ -47,6 +47,26 @@ label input, label select { color: var(--ink); }
 #bag { width: min(500px, 94vw); }
 #bagRest { border-top: 2px solid rgb(255 255 255 / 0.12); padding-top: 14px; }
 #money { font-size: 1.05rem; text-align: center; color: var(--gold); }
+#shop { left: auto; right: 28px; transform: translateY(-50%); width: min(460px, 94vw); padding: 22px 24px; gap: 12px; }
+#shopName { color: var(--gold); line-height: 1.1; }
+#shopWho { display: block; font-size: 0.85rem; color: var(--dim); }
+#shopSays { font-size: 1.15rem; }
+#shopSays.no { color: #ff8a7a; }
+#shopInfo { padding: 9px 14px; border-radius: 10px; background: rgb(255 201 77 / 0.14); font-size: 0.95rem; }
+#goods { display: grid; gap: 7px; }
+#goods button { display: grid; grid-template-columns: auto 38px 1fr auto; align-items: center; gap: 12px; padding: 7px 14px 7px 10px; line-height: 1.25; }
+#goods i, #goods svg { display: block; width: 38px; height: 38px; }
+#goods small { display: block; font-size: 0.82rem; font-weight: 600; color: var(--dim); }
+#goods b { font-size: 1.2rem; font-weight: 900; text-align: right; }
+#goods .get { color: #8fdc7c; }
+#goods .short { color: #ff8a7a; }
+#goods .sold { opacity: 0.55; cursor: default; }
+#goods .chosen { background: rgb(255 201 77 / 0.35); }
+#pay button { padding: 0.6em 0.9em; border: 3px solid transparent; font-size: 0.95rem; }
+#pay .on { border-color: var(--gold); }
+#shop .pair { align-items: center; }
+#shopOut { justify-self: end; padding: 0.5em 0.9em; }
+@media (max-width: 900px) { #shop { right: 50%; transform: translate(50%, -50%); } }
 #ghost { position: fixed; width: 56px; height: 56px; pointer-events: none; transform: translate(-50%, -50%); z-index: 9; }
 
 #hud { position: fixed; inset: 0; pointer-events: none; text-shadow: 0 2px 4px rgb(0 0 0 / 0.7); }
@@ -54,6 +74,7 @@ label input, label select { color: var(--ink); }
 .name, .bubble { position: absolute; left: 0; top: 0; white-space: nowrap; will-change: transform; }
 .name { font-size: 0.9rem; font-weight: 800; }
 .bubble { background: var(--ink); color: var(--night); text-shadow: none; border-radius: 12px; padding: 5px 12px; font-size: 0.95rem; font-weight: 800; }
+.radar { position: absolute; left: 0; top: 0; padding: 2px 9px; border-radius: 9px; font-size: 0.85rem; font-weight: 800; white-space: nowrap; background: rgb(15 58 38 / 0.85); color: #5cff9a; will-change: transform; }
 .bubble small { display: block; font-size: 0.72rem; font-weight: 700; color: #7a5266; }
 #cross { position: absolute; left: 50%; top: 50%; --gap: 6px; }
 #cross i { position: absolute; background: #fff; box-shadow: 0 0 2px #000; }
@@ -72,9 +93,12 @@ label input, label select { color: var(--ink); }
 #wanted b { display: block; font-size: 1.5rem; color: #ff5a4f; }
 #wanted.cool b { color: var(--gold); }
 #prompt { position: absolute; left: 50%; top: 57%; transform: translateX(-50%); display: flex; gap: 10px; align-items: center; padding: 5px 14px 6px 10px; border-radius: 10px; background: rgb(23 18 42 / 0.72); font-size: 1.1rem; white-space: nowrap; }
+#rob { position: absolute; left: 50%; top: calc(57% + 46px); transform: translateX(-50%); display: flex; gap: 10px; align-items: center; padding: 3px 12px 4px 8px; border-radius: 9px; background: rgb(23 18 42 / 0.6); font-size: 0.92rem; white-space: nowrap; }
 #grab { position: absolute; left: 50%; top: 65%; transform: translateX(-50%); width: 280px; text-align: center; font-weight: 900; color: #ff8a7a; }
 #grab div { height: 12px; margin-top: 6px; border-radius: 6px; background: rgb(0 0 0 / 0.55); overflow: hidden; }
 #grab i { display: block; height: 100%; background: #ff5a4f; }
+#grab.good { color: var(--gold); }
+#grab.good i { background: var(--gold); }
 #corner { position: absolute; left: 24px; top: 18px; display: grid; gap: 10px; justify-items: start; }
 #clock { padding: 9px 16px 10px; border-radius: 14px; background: rgb(23 18 42 / 0.75); }
 #clock b { font: 900 1.7rem/1 "Arial Black", sans-serif; letter-spacing: -0.02em; }
@@ -97,12 +121,25 @@ label input, label select { color: var(--ink); }
 #day small { font-size: 1.2rem; font-weight: 800; color: var(--neon); }
 #day h2 { font-size: clamp(56px, 11vw, 130px); line-height: 1; color: var(--gold); }
 #day p { font-size: 1.2rem; max-width: 34em; }
+#dayMoney { min-height: 3.4em; margin-top: 6px; }
+#dayMoney p { font-weight: 800; color: #ff8a7a; }
+#dayMoney .plus { color: #8fdc7c; }
 #code { position: absolute; right: 24px; top: 18px; text-align: right; font-size: 0.85rem; color: var(--dim); }
 #code b { display: block; font: 900 2rem/1.1 "Arial Black", sans-serif; letter-spacing: 0.08em; color: var(--gold); }
 #health { position: absolute; left: 24px; bottom: 26px; width: 220px; height: 18px; border-radius: 9px; overflow: hidden; background: rgb(0 0 0 / 0.5); border: 2px solid rgb(255 255 255 / 0.35); }
 #health i { display: block; height: 100%; background: #63d471; transition: width 0.15s; }
 #health.low i { background: #ff5a4f; }
-#ammo { position: absolute; right: 28px; bottom: 22px; font: 900 1.7rem "Arial Black", sans-serif; text-align: right; }
+#vest { position: absolute; left: 24px; bottom: 48px; width: 220px; height: 9px; border-radius: 5px; overflow: hidden; background: rgb(0 0 0 / 0.5); }
+#vest i { display: block; height: 100%; background: #6db7ff; transition: width 0.15s; }
+#purse { position: absolute; left: 24px; bottom: 64px; padding: 6px 15px 7px; border-radius: 14px; background: rgb(23 18 42 / 0.75); white-space: nowrap; }
+#purse b { font: 900 1.9rem/1.1 "Arial Black", sans-serif; letter-spacing: -0.02em; color: #8fdc7c; }
+#debt { font-size: 0.92rem; color: #ff8a7a; }
+#keys.off { display: none; }
+#rush { display: flex; align-items: center; gap: 6px; font-size: 0.95rem; }
+#rush svg { width: 26px; height: 26px; }
+#purse .pop { position: absolute; left: 100%; bottom: 5px; margin-left: 12px; font: 900 1.4rem/1.3 "Arial Black", sans-serif; color: #8fdc7c; }
+#purse .pop.less { color: #ff8a7a; }
+#ammo { position: absolute; right: 28px; bottom: 32px; font: 900 1.7rem "Arial Black", sans-serif; text-align: right; }
 #ammo small { font: 700 0.9rem "Segoe UI", sans-serif; color: var(--dim); display: block; }
 #ride { position: absolute; right: 28px; bottom: 104px; width: 150px; text-align: right; }
 #ride b { font: 900 2.6rem/1 "Arial Black", sans-serif; }
@@ -111,7 +148,8 @@ label input, label select { color: var(--ink); }
 #ride i { display: block; height: 100%; margin-left: auto; background: var(--gold); transition: width 0.15s; }
 #ride.low i { background: #ff5a4f; }
 #hotbar { position: absolute; left: 50%; bottom: 40px; transform: translateX(-50%); display: flex; gap: 10px; }
-#keys { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); font-size: 0.78rem; color: var(--dim); white-space: nowrap; }
+#keys { position: absolute; left: 50%; bottom: 7px; transform: translateX(-50%); padding: 2px 12px 3px; border-radius: 9px; background: rgb(23 18 42 / 0.6); font-size: 0.78rem; color: var(--dim); white-space: nowrap; }
+#keys:empty { display: none; }
 #stuck { position: absolute; left: 50%; bottom: 150px; transform: translateX(-50%); text-align: center; padding: 8px 18px; border-radius: 12px; background: rgb(23 18 42 / 0.75); }
 #mini { position: fixed; left: 50%; bottom: 46px; transform: translateX(-50%); width: min(560px, 94vw); padding: 18px 24px; border-radius: 18px; background: rgb(23 18 42 / 0.92); text-align: center; pointer-events: none; }
 #mini.top { bottom: auto; top: 24px; }
@@ -133,5 +171,5 @@ label input, label select { color: var(--ink); }
 #big { position: fixed; inset: 0; display: grid; place-content: center; text-align: center; background: rgb(23 18 42 / 0.6); pointer-events: none; }
 #big h2 { font-size: clamp(60px, 14vw, 170px); line-height: 1; color: #ff5a4f; text-shadow: 5px 5px 0 #3a0a1a; }
 #big p { font-size: 1.3rem; }
-@media (max-width: 900px) { #keys { display: none; } #health { width: 130px; } #hotbar { bottom: 22px; } }
+@media (max-width: 900px) { #keys { display: none; } #health, #vest { width: 130px; } #hotbar { bottom: 22px; } }
 @media (max-height: 700px) { #menu { justify-content: flex-start; } #menu h1 { font-size: 64px; } .tag { margin: 0.6rem 0 1rem; } }

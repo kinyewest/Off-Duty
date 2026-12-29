@@ -1,16 +1,17 @@
 // The game window: reads your keyboard and mouse, talks to the host, and draws what's going on.
-import { PLAYER, GUN, TASER, TICK_RATE, CUFFS, DAY, UNIFORM } from '../shared/config.js';
+import { PLAYER, GUN, GUNS, TASER, TICK_RATE, CUFFS, DAY, UNIFORM, ITEMS, FOOD, MONEY } from '../shared/config.js';
 import { buildCity, inBar, inBack, inStation, groundHeight, setCellDoor, setBackDoor, CELL, BACK_DOOR, DALE } from '../shared/city.js';
 import { FLATS, inHome } from '../shared/home.js';
+import { SHOPS, inStore } from '../shared/shops.js';
 import { moveActor, rayCity, rayPerson, canSee } from '../shared/physics.js';
 import { Renderer } from './gl.js';
 import { skyAt } from './sky.js';
 import { drawPerson, drawHands, drawItem, drawUniform } from './models.js';
 import { mat, copy, move, rotX, rotY, rotZ, scale, perspective, lerp, lerpAngle, clamp } from './math.js';
 import { startSound, setVolume, play, ambience } from './sound.js';
-import { setupCars, showroom, startCars, setRide, riding, driving, stopDriving, sitDown, tilt, seated, carOf, placeCars, driveCar, bumped, pushOut, aimAtCar, carMessages, poseCars, drawCars, hearCars, carHud, peekCars } from './cars.js';
-import { $, setupBag, drawSlots, resetBag, feed, big, drawStatus, drawRide, drawClock, drawRest, drawGoal, dayCard, prompt, hitMark, pain, drawTags } from './ui.js';
-import { ITEMS } from '../shared/config.js';
+import { setupCars, showroom, startCars, setRide, riding, driving, stopDriving, sitDown, tilt, seated, carOf, placeCars, driveCar, bumped, pushOut, aimAtCar, ownedCars, carMessages, poseCars, drawCars, hearCars, carHud, peekCars } from './cars.js';
+import { $, setupBag, drawSlots, resetBag, feed, big, drawStatus, drawRide, drawClock, drawRest, drawGoal, dayCard, prompt, hitMark, pain, pop, dollars, drawTags } from './ui.js';
+import { setupShop, openShop, closeShop, shopping, shopKey } from './shop.js';
 import { busy, cuffing, cuffTarget, talkingTo, stopGames, startCuff, endCuff, drawCuffing, aimCuff, startPick, pressPick, startTalk, gameKey, stepGames, peek } from './games.js';
 
 const DELAY = 0.1; // others are drawn a blink in the past so they move smoothly
@@ -56,15 +57,16 @@ if (desktop) {
 }
 
 // ---- State ------------------------------------------------------------------------------
-let ws = null, screen = 'menu'; // menu, play, bag, pause
+let ws = null, screen = 'menu'; // menu, play, bag, shop, pause
 let me = null; // you
 let people = new Map(); // everyone else: id -> { card, look, now, ... }
 let roster = new Map();
 let snaps = [], clockGap = null, items = [];
-let inv = { slots: [], sel: 0, cash: 0, card: 0 }, status = null;
+const EMPTY = { slots: [], sel: 0, cash: 0, card: 0, whose: '', debt: 0, frozen: false };
+let inv = EMPTY, status = null;
 let effects = [], bubbles = new Map(), aimed = null, left = false;
 const keys = new Set();
-let shake = 0, links = [], strain = 0, cellOpen = false, doorSlide = 0, backOpen = false, backSwing = 0, lookedAt = 0, upAt = 0;
+let shake = 0, links = [], strain = 0, cellOpen = false, doorSlide = 0, backOpen = false, backSwing = 0, lookedAt = 0, upAt = 0, dingAt = 0;
 const MENU_SKY = skyAt(18.3 * 60);
 setupCars({ city, send: (m) => send(m), burst: (...a) => burst(...a), hear: (x, z) => (me ? hear(x, z) : { d: 999, pan: 0 }), jolt: (hard) => { shake = Math.max(shake, Math.min(2, hard * 0.11)); } });
 
@@ -72,7 +74,7 @@ function newMe({ id, flat }) {
   return {
     id, flat, bedYaw: 0, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, grounded: true, tp: -1, crouch: 0, walk: 0,
     sel: 0, fireAt: 0, tazeAt: 0, reloadAt: 0, kick: 0, ads: 0, lower: 1, item: null, swayX: 0, swayY: 0, recoil: 0,
-    look: { shirt: '#d8553f', skin: '#e0ac7e' },
+    look: { shirt: '#d8553f', skin: '#e0ac7e' }, aiming: false, useAt: 0, use: 0, side: 0,
   };
 }
 
@@ -149,7 +151,7 @@ function enter(m) {
   people = new Map(m.people.map((p) => [p.id, person(p)]));
   roster.clear(); bubbles.clear();
   snaps = []; clockGap = null; items = []; effects = []; status = null; left = false;
-  links = []; strain = 0; upAt = 0;
+  links = []; strain = 0; upAt = 0; inv = EMPTY;
   stopGames();
   dayCard(null);
   on.cell({ open: m.cell });
@@ -206,6 +208,11 @@ const on = {
   },
   me(m) { status = m; },
   inv(m) {
+    const more = m.cash - inv.cash;
+    if (more && inv !== EMPTY) {
+      pop(more);
+      if (more > 0 && screen !== 'shop') play('kaching', null, 0.5);
+    }
     inv = m;
     drawSlots(inv, me.sel);
   },
@@ -229,25 +236,29 @@ const on = {
     if (!by) return;
     const from = muzzle(by, m.by === me.id);
     if (m.by !== me.id) {
-      play(m.w, hear(by.x, by.z), 0.9, 80);
-      muzzleFlash(from, m.w);
+      if (m.w !== 'pellet') {
+        play(m.w, hear(by.x, by.z), 0.9, 80);
+        muzzleFlash(from, m.w);
+      }
     } else if (m.hit) {
       hitMark(m.head);
-      play(m.head ? 'head' : 'ding', null, 0.5);
+      if (now() - dingAt > 0.05) play(m.head ? 'head' : 'ding', null, 0.5); // once per shotgun blast is plenty
+      dingAt = now();
     }
-    effects.push({ kind: m.w === 'gun' ? 'trace' : 'wire', from, to: m.to, hit: m.hit, by: m.by, t: 0, life: m.w === 'gun' ? 0.07 : 0.7 });
+    const zap = m.w === 'taser', loud = m.w !== 'pellet' || Math.random() < 0.3;
+    effects.push({ kind: zap ? 'wire' : 'trace', from, to: m.to, hit: m.hit, by: m.by, t: 0, life: zap ? 0.7 : 0.07 });
     if (m.hit) {
       const v = at(m.hit);
-      play('hit', hear(m.to[0], m.to[2]), 0.7);
-      if (m.w === 'gun') burst(m.to, v?.card?.kind === 'dale' ? '#ffe28a' : '#b3202c', 9);
+      if (loud) play('hit', hear(m.to[0], m.to[2]), 0.7);
+      if (!zap) burst(m.to, v?.card?.kind === 'dale' ? '#ffe28a' : '#b3202c', 9);
     } else if (m.wall) {
-      play('wall', hear(m.to[0], m.to[2]), 0.5);
+      if (loud) play('wall', hear(m.to[0], m.to[2]), 0.5);
       burst(m.to, '#c9bfae', 5);
     }
   },
   reload(m) { const p = at(m.id); if (p && m.id !== me.id) play('reload', hear(p.x, p.z), 0.4, 15); },
-  hurt() { pain(); shake = Math.max(shake, 0.5); play('hit', null, 0.6); },
-  tased() { shake = 2; play('taser'); $('zap').animate([{ opacity: 1 }, { opacity: 0.3 }, { opacity: 1 }, { opacity: 0 }], TASER.playerStun * 1000); },
+  hurt() { leaveShop(); pain(); shake = Math.max(shake, 0.5); play('hit', null, 0.6); },
+  tased() { leaveShop(); shake = 2; play('taser'); $('zap').animate([{ opacity: 1 }, { opacity: 0.3 }, { opacity: 1 }, { opacity: 0 }], TASER.playerStun * 1000); },
   pee(m) { effects.push({ kind: 'puddle', x: m.x, z: m.z, t: 0, life: 40 }); if (m.id === me.id) feed('You peed yourself'); },
   wanted(m) {
     if (m.id === me.id) play('wanted');
@@ -256,6 +267,13 @@ const on = {
   cell(m) { cellOpen = m.open; setCellDoor(city, m.open); if (me && snaps.length) play('cuffs', hear(CELL.door, CELL.z0), 0.8); },
   back(m) { backOpen = m.open; setBackDoor(city, m.open); if (me && snaps.length) play('door', hear(BACK_DOOR.x, BACK_DOOR.z), 0.8, 25); },
   rustle(m) { play('rustle', hear(m.x, m.z), 0.6, 12); },
+  // Stores: `how` is empty when you've just walked up to one
+  shop(m) {
+    if (!m.how && screen === 'play') setScreen('shop');
+    if (screen === 'shop') openShop(m, inv);
+  },
+  shopEnd() { leaveShop(); },
+  yum(m) { const p = at(m.id); if (p) play(m.what === 'coffee' ? 'drink' : 'eat', m.id === me.id ? null : hear(p.x, p.z), 0.7, 14); },
   // Time skipped ahead
   day(m) {
     stopGames();
@@ -288,11 +306,12 @@ for (const [k, fn] of Object.entries(carMessages)) on[k] = (m) => fn(m, now());
 function muzzle(p, mine) {
   const yaw = p.yaw, pitch = p.pitch || 0, eye = p.y + (mine ? eyeHeight() : 1.38);
   const f = [-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)];
-  const side = mine ? 0.14 * (1 - me.ads) : 0.12, out = mine ? 0.6 : 0.75;
+  const long = (mine ? me.item : p.pose) === 'shotgun' ? 0.42 : 0;
+  const side = mine ? 0.14 * (1 - me.ads) : 0.12, out = (mine ? 0.6 : 0.75) + long;
   return [p.x + f[0] * out + Math.cos(yaw) * side, eye + f[1] * out - (mine ? 0.09 : 0), p.z + f[2] * out - Math.sin(yaw) * side];
 }
 function muzzleFlash(p, weapon) {
-  effects.push({ kind: 'flash', at: p, color: weapon === 'gun' ? '#ffd27a' : '#9fe8ff', t: 0, life: 0.05, big: weapon === 'gun' ? 1 : 0.5 });
+  effects.push({ kind: 'flash', at: p, color: weapon === 'taser' ? '#9fe8ff' : '#ffd27a', t: 0, life: 0.05, big: { gun: 1, shotgun: 1.8 }[weapon] || 0.5 });
 }
 function burst(p, color, n, push = [0, 0, 0], big = 0) {
   for (let i = 0; i < n; i++) {
@@ -312,6 +331,7 @@ $('resume').onclick = () => { if (me) setScreen('play'); else showSettings(false
 $('settings').onclick = () => showSettings(true);
 $('leave').onclick = () => { left = true; ws?.close(); };
 setupBag((a, b) => send({ t: 'swap', a, b }));
+setupShop((m) => send(m), () => leaveShop());
 
 // The same panel works as the pause menu and as the settings on the main menu.
 function showSettings(on) {
@@ -325,27 +345,40 @@ function setScreen(s) {
   screen = s;
   showSettings(s === 'pause');
   $('bag').hidden = s !== 'bag';
+  $('shop').hidden = s !== 'shop';
+  if (s !== 'shop') closeShop();
   resetBag();
-  if (s === 'play') {
-    // The browser refuses for about a second after Esc. If so, a click will grab the mouse.
-    if (!debug) Promise.resolve($('view').requestPointerLock()).catch(() => {});
-  } else {
+  if (s === 'play') grabMouse(now() + 2);
+  else {
     keys.clear();
     mouse.fire = mouse.aim = false;
     if (document.pointerLockElement) document.exitPointerLock();
   }
 }
+// It can be refused for about a second after Esc, so keep asking. After that, a click does it.
+function grabMouse(until) {
+  if (debug || screen !== 'play' || document.pointerLockElement) return;
+  Promise.resolve($('view').requestPointerLock()).catch(() => { if (now() < until) setTimeout(grabMouse, 150, until); });
+}
 const mouse = { fire: false, aim: false, fresh: false };
+let escHeld = false;
 const locked = () => debug || !!document.pointerLockElement;
-const closeBag = () => { if (screen === 'bag') setScreen('play'); };
+const closeBag = () => { if (screen === 'bag' || screen === 'shop') setScreen('play'); };
+const leaveShop = () => { if (screen === 'shop') setScreen('play'); };
 document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && screen === 'play' && me) setScreen('pause'); });
-addEventListener('blur', () => { keys.clear(); mouse.fire = mouse.aim = false; });
+addEventListener('blur', () => { keys.clear(); mouse.fire = mouse.aim = escHeld = false; });
 
 addEventListener('keydown', (e) => {
   if (screen === 'menu' && e.code === 'Escape') showSettings(false);
   if (screen === 'menu' || !me) return;
   if (e.code === 'KeyI' && !e.repeat) { if (screen === 'play' && !status?.dead) setScreen('bag'); else if (screen === 'bag') setScreen('play'); return; }
-  if (e.code === 'Escape' && !e.repeat) { if (screen !== 'play') setScreen('play'); else if (debug) setScreen('pause'); return; }
+  if (e.code === 'Escape') { if (e.repeat) return; if (screen === 'play') setScreen('pause'); else escHeld = true; return; }
+  if (screen === 'shop') {
+    if (!/^F\d/.test(e.code)) e.preventDefault();
+    if (e.code === 'KeyE' && !e.repeat) leaveShop();
+    else if (!e.repeat) shopKey(e.code);
+    return;
+  }
   if (screen !== 'play') return;
   if (e.code === 'KeyE' && status?.rest && !e.repeat) { send({ t: 'rise' }); return; }
   if (e.code === 'Space' && status?.hold === 'cuff' && !e.repeat) { e.preventDefault(); send({ t: 'struggle' }); return; }
@@ -360,7 +393,12 @@ addEventListener('keydown', (e) => {
   else if (e.code === 'KeyE' && aimed) send({ t: 'use', id: aimed.id });
   if (e.code === 'KeyF' && status?.cuff) send({ t: 'pick' });
 });
-addEventListener('keyup', (e) => keys.delete(e.code));
+addEventListener('keyup', (e) => {
+  keys.delete(e.code);
+  // Letting go of Esc also lets go of the mouse, so a panel can't close before that.
+  if (e.code === 'Escape' && escHeld && screen !== 'menu' && screen !== 'play') setScreen('play');
+  if (e.code === 'Escape') escHeld = false;
+});
 addEventListener('contextmenu', (e) => e.preventDefault());
 $('view').addEventListener('mousedown', (e) => {
   if (screen !== 'play') return;
@@ -384,20 +422,20 @@ addEventListener('wheel', (e) => { if (screen === 'play' && me) pick((me.sel + (
 function pick(slot) {
   if (slot === me.sel || busy()) return;
   me.sel = slot;
-  me.reloadAt = 0;
+  me.reloadAt = me.use = 0;
   me.lower = 1;
   send({ t: 'select', slot });
   drawSlots(inv, slot);
 }
 function reload() {
-  const it = inv.slots[me.sel];
-  if (it?.type !== 'gun' || it.ammo >= GUN.mag || me.reloadAt || stopped()) return;
+  const it = inv.slots[me.sel], gun = GUNS[it?.type];
+  if (!gun || it.ammo >= gun.mag || me.reloadAt || stopped()) return;
   me.reloadAt = now();
   send({ t: 'reload' });
   play('reload', null, 0.6);
 }
 const stopped = () => !status || now() < upAt || status.dead > 0 || status.stun > 0 || !!status.hold || busy();
-const reloadTime = () => GUN.reload * (status?.lost ? 2 : 1);
+const reloadTime = () => (GUNS[me.item] || GUN).reload * (status?.lost ? 2 : 1);
 const eyeHeight = () => lerp(PLAYER.eye, PLAYER.crouchEye, me.crouch);
 const facing = () => [-Math.sin(me.yaw) * Math.cos(me.pitch), Math.sin(me.pitch), -Math.cos(me.yaw) * Math.cos(me.pitch)];
 
@@ -406,22 +444,31 @@ function tryFire(t) {
   mouse.fresh = false;
   if (!mouse.fire && !fresh) return;
   if (!it || stopped() || me.reloadAt || status.cuff?.hands === 2 || driving()) return;
-  if (it.type === 'gun') {
+  const gun = GUNS[it.type];
+  if (gun) {
     if (!fresh || t < me.fireAt) return;
     if (it.ammo <= 0) { play('dry'); reload(); return; }
-    me.fireAt = t + GUN.cooldown;
+    me.fireAt = t + gun.cooldown;
+  } else if (ITEMS[it.type].click) {
+    // Eating, drinking, dropping a twenty
+    if (!fresh || t < me.useAt) return;
+    me.useAt = t + 0.4;
+    me.use = 1;
+    send({ t: 'fire' });
+    return;
   } else if (it.type === 'taser') {
     if (!fresh || t < me.tazeAt) return;
     me.tazeAt = t + TASER.cooldown;
   } else return;
-  const d = facing(), spread = it.type === 'gun' ? (0.012 + Math.hypot(me.vx, me.vz) * 0.004 + (me.grounded ? 0 : 0.03)) * (1 - me.ads * 0.85) : 0;
+  const d = facing(), spread = gun ? (0.012 + Math.hypot(me.vx, me.vz) * 0.004 + (me.grounded ? 0 : 0.03)) * (1 - me.ads * 0.85) : 0;
   for (let i = 0; i < 3; i++) d[i] += (Math.random() - 0.5) * 2 * spread;
   const l = Math.hypot(...d);
   send({ t: 'fire', d: d.map((v) => v / l), at: clockGap === null ? undefined : now() + clockGap - DELAY });
   play(it.type, null, 0.8);
   muzzleFlash(muzzle(me, true), it.type);
   me.kick = 1;
-  if (it.type === 'gun') me.recoil += 0.02;
+  if (gun) me.recoil += it.type === 'shotgun' ? 0.07 : 0.02;
+  if (it.type === 'shotgun') shake = Math.max(shake, 0.5);
 }
 
 // ---- Every frame ------------------------------------------------------------------------
@@ -453,13 +500,14 @@ function control(dt) {
   if (status?.rest) { me.vx = me.vy = me.vz = 0; finishMove(dt, t, false, 0); return; }
   me.crouch = lerp(me.crouch, crouching, 1 - Math.exp(-14 * dt));
   if (me.flying && me.grounded && me.vy <= 0 && Math.hypot(me.vx, me.vz) < 1) me.flying = false;
-  const speed = crouching ? PLAYER.crouch : k('ShiftLeft') && fz < 0 && !mouse.aim ? PLAYER.sprint : PLAYER.walk;
+  const sprinting = !crouching && k('ShiftLeft') && fz < 0 && !mouse.aim;
+  const speed = (crouching ? PLAYER.crouch : sprinting ? PLAYER.sprint : PLAYER.walk) * (status?.rush > 0 ? FOOD.rush : 1);
   const s = Math.sin(me.yaw), c = Math.cos(me.yaw), grip = 1 - Math.exp(-(me.flying ? (me.grounded ? 5 : 0.3) : me.grounded ? 14 : 3) * dt);
   me.vx = lerp(me.vx, (fx * c + fz * s) * speed, grip);
   me.vz = lerp(me.vz, (fz * c - fx * s) * speed, grip);
   if (k('Space') && me.grounded) { me.vy = PLAYER.jump; me.grounded = false; }
   if (!status?.dead) { moveActor(me, dt, city.solids); pushOut(me, dt); }
-  tugOnCuffs(dt, speed);
+  tugOnCuffs(dt, sprinting);
   // Don't stand inside people
   for (const p of people.values()) {
     if (p.pose === 'dead' || p.pose === 'stun' || !p.shown || p.car) continue;
@@ -482,15 +530,20 @@ function control(dt) {
 // The part that's the same on foot and in a car: shooting, whatever's in your hands, and telling the host.
 function finishMove(dt, t, free, crouching) {
   if (free) tryFire(t); else mouse.fresh = false;
-  const it = inv.slots[me.sel];
+  const it = inv.slots[me.sel], gun = GUNS[it?.type];
   if (me.reloadAt && t > me.reloadAt + reloadTime()) me.reloadAt = 0;
-  if (stopped() || it?.type !== 'gun') me.reloadAt = 0;
-  if (me.item !== (it?.type || null)) { me.item = it?.type || null; me.lower = 1; }
+  if (stopped() || !gun) me.reloadAt = 0;
+  const chewing = me.use > 0 && ITEMS[me.item]?.click; // finish your bite before it's gone
+  if (me.item !== (it?.type || null) && !chewing) { me.item = it?.type || null; me.lower = 1; }
   me.lower = Math.max(0, me.lower - dt * 4);
-  me.kick = Math.max(0, me.kick - dt * 9);
+  me.kick = Math.max(0, me.kick - dt * (me.item === 'shotgun' ? 3.6 : 9));
+  me.use = Math.max(0, me.use - dt * 3);
   me.pitch = clamp(me.pitch + me.recoil * Math.min(1, dt * 25), -1.5, 1.5);
   me.recoil *= Math.max(0, 1 - dt * 25);
-  me.ads = lerp(me.ads, mouse.aim && it?.type === 'gun' && !me.reloadAt && free ? 1 : 0, 1 - Math.exp(-16 * dt));
+  // Aiming at somebody up close is how you rob them, so the host wants to know
+  const aiming = !!(mouse.aim && gun && !me.reloadAt && free);
+  if (aiming !== me.aiming) { me.aiming = aiming; send({ t: 'aim', on: aiming }); }
+  me.ads = lerp(me.ads, aiming ? 1 : 0, 1 - Math.exp(-16 * dt));
   me.swayX *= Math.exp(-9 * dt);
   me.swayY *= Math.exp(-9 * dt);
 
@@ -502,7 +555,7 @@ function finishMove(dt, t, free, crouching) {
 }
 
 // Cuffed to something: you can only go so far, and sprinting against it ends badly.
-function tugOnCuffs(dt, speed) {
+function tugOnCuffs(dt, sprinting) {
   const c = status?.cuff?.at;
   let pulling = false;
   if (c && !status.dead) {
@@ -510,7 +563,7 @@ function tugOnCuffs(dt, speed) {
     const dx = o.x - me.x, dz = o.z - me.z, d = Math.hypot(dx, dz);
     if (d > c[3]) {
       const out = -(me.vx * dx + me.vz * dz) / d;
-      pulling = speed === PLAYER.sprint && out > 2.5 && !status.lost;
+      pulling = sprinting && out > 2.5 && !status.lost;
       const v = Math.min(d - c[3], 9 * dt) / dt;
       const next = { ...me, vx: (dx / d) * v, vz: (dz / d) * v, vy: 0 };
       moveActor(next, dt, city.solids);
@@ -567,6 +620,10 @@ function spotText(s) {
   if (s.kind === 'uniform') return s.flat !== me.flat ? '' : status.uniform ? 'Take off your uniform' : 'Put on your uniform';
   if (s.kind === 'work') return morning() ? 'Clock in' : '';
   if (s.kind === 'backdoor') return backOpen ? '' : inBack(me.x, me.z) ? 'Open the door' : 'Try the door';
+  if (s.kind === 'shop') {
+    const n = [...people.values()].find((p) => p.shown && p.card.shop === s.shop);
+    return !n || n.pose === 'dead' || n.pose === 'stun' ? 'Empty the register' : n.pose || n.crouch ? '' : SHOPS[s.shop].verb;
+  }
   if (s.kind === 'pipe') return status.leash ? 'Cuff them to this' : '';
   if (s.kind === 'evidence') return 'Open the evidence locker';
   if (s.kind === 'hospital') return status.lost ? 'Get your hand put back on' : 'Hospital';
@@ -574,9 +631,16 @@ function spotText(s) {
   if (!status.jail) return 'Open the cell';
   return inv.slots.some((i) => i?.type === 'paperclip') ? 'Pick the cell lock' : 'Try the cell door';
 }
+const myName = () => roster.get(me.id)?.name;
+const whose = (name) => (name === myName() ? 'your' : `${name}'s`);
+const theCar = (c) => `${c.own ? whose(c.own) : 'the'} ${c.name}`;
+function itemText(type, more) {
+  if (type === 'cash') return `Pick up ${dollars(more)}`;
+  return `Pick up ${more ? `${whose(more)} ${type === 'hand' ? 'hand' : 'wallet'}` : ITEMS[type].name.toLowerCase()}`;
+}
 function carText(c) {
   const inside = [...people.values()].filter((p) => p.shown && p.car === c.id && p.pose !== 'dead');
-  const driver = inside.find((p) => p.seat === 0), what = `the ${c.name}`, cuffed = status.cuff?.hands === 2;
+  const driver = inside.find((p) => p.seat === 0), what = theCar(c), cuffed = status.cuff?.hands === 2;
   if (status.leash) return '';
   if (inside.length > 3) return 'No seats left';
   if (driver?.card.kind === 'player') return `Get in with ${driver.card.name}`;
@@ -586,9 +650,11 @@ function carText(c) {
 }
 function personText(id, p) {
   const name = p.card.name;
+  if (p.card.shop) return status.cuff?.hands === 2 || p.pose || p.crouch ? '' : SHOPS[p.card.shop].verb;
   if (status.cuff?.hands !== 2) {
     if (status.leash) return status.leash === id ? `Let go of ${name}` : p.cuff ? '' : `Cuff them to ${name}`;
     if (p.cuff && inv.slots.some((i) => i?.type === 'key' && i.cuff === p.cuff)) return `Uncuff ${name}`;
+    if (p.cuff && inv.slots.some((i) => i?.type === 'cutters')) return `Cut ${name}'s cuffs`;
     if (inv.slots[me.sel]?.type === 'cuffs') return `Cuff ${name}`;
   }
   if (p.card.kind === 'dale' && !backOpen && needsHiding()) return 'Ask Dale to hide you';
@@ -601,11 +667,11 @@ function look() {
   const o = [me.x, me.y + eyeHeight(), me.z], d = facing();
   const wall = rayCity(...o, ...d, PLAYER.reach, city.solids);
   let best = null, bestScore = 0.9;
-  for (const [id, type, x, y, z] of items) {
+  for (const [id, type, x, y, z, , more] of items) {
     const v = [x - o[0], y + 0.05 - o[1], z - o[2]], l = Math.hypot(...v);
     if (l > PLAYER.reach) continue;
     const dot = (v[0] * d[0] + v[1] * d[1] + v[2] * d[2]) / (l || 1);
-    if (dot > bestScore) { bestScore = dot; best = { id, text: `Pick up ${ITEMS[type].name.toLowerCase()}` }; }
+    if (dot > bestScore) { bestScore = dot; best = { id, text: itemText(type, more) }; }
   }
   if (!best) {
     let closest = Infinity;
@@ -635,7 +701,18 @@ function look() {
     if (text) best = { id: c.id, text };
   }
   aimed = best;
-  prompt(best?.text);
+  prompt(best?.text, canRob(o, d));
+}
+// Is there somebody at the other end of your gun who might have some money on them?
+function canRob(o, d) {
+  if (!GUNS[me.item] || me.aiming || status.jail || status.cuff?.hands === 2) return false;
+  let near = rayCity(...o, ...d, MONEY.robReach, city.solids), who = null;
+  for (const p of people.values()) {
+    if (!p.shown || p.pose === 'dead' || p.car || Math.hypot(p.x - me.x, p.z - me.z) > MONEY.robReach + 1) continue;
+    const h = rayPerson(...o, ...d, p, p.pose === 'stun');
+    if (h && h.t < near) { near = h.t; who = p; }
+  }
+  return who?.card.kind === 'ped' && !(who.card.shop && (who.pose || who.crouch)); // no use robbing someone who's hiding
 }
 
 // Where the game sends you next, and what it says about it
@@ -681,7 +758,7 @@ function drawEffects(dt) {
     if (e.kind === 'flash') {
       const s = 0.1 * e.big * (0.7 + Math.random() * 0.6);
       gfx.add('sphere', scale(move(mat(), ...e.at), s, s, s), e.color, 4);
-      gfx.flash(...e.at, e.big === 1 ? [2.6, 1.7, 0.8] : [0.6, 1.4, 1.8], 9);
+      gfx.flash(...e.at, e.big >= 1 ? [2.6, 1.7, 0.8] : [0.6, 1.4, 1.8], 9);
     }
     if (e.kind === 'bit') {
       e.vy -= 12 * dt;
@@ -737,7 +814,7 @@ function drawPlaces(dt) {
 // Cops on the night shift carry flashlights, so you can see them coming
 function flashlights(dark) {
   const cops = [...people.values()].filter((p) => p.shown && p.card.kind === 'cop').map((p) => ({ p, d: Math.hypot(p.x - me.x, p.z - me.z) }));
-  for (const { p } of cops) p.torch = dark && !p.pose && !p.car && !inBar(p.x, p.z) && !inStation(p.x, p.z);
+  for (const { p } of cops) p.torch = dark && !p.pose && !p.car && !inBar(p.x, p.z) && !inStation(p.x, p.z) && !inStore(p.x, p.z);
   for (const { p } of cops.filter(({ p, d }) => p.torch && d < 45).sort((a, b) => a.d - b.d).slice(0, 4)) {
     const f = [-Math.sin(p.yaw), -Math.cos(p.yaw)];
     for (const [far, up, bright, size] of [[2.2, 0.7, 0.9, 4], [5, 0.9, 0.6, 5.5]]) gfx.flash(p.x + f[0] * far, p.y + up, p.z + f[1] * far, [bright, bright * 0.92, bright * 0.7], size);
@@ -768,7 +845,9 @@ function frame(ms) {
   control(dt);
   if (moment) placePeople(moment, dt);
   stepGames(dt);
-  const cop = people.get(talkingTo());
+  const cop = people.get(talkingTo() || shopping()?.npc);
+  // Whoever you're buying from has better things to do now, or you got pushed away
+  if (screen === 'shop' && (!cop?.shown || cop.pose || status.dead || status.stun > 0 || status.hold || Math.hypot(cop.x - me.x, cop.z - me.z) > 4.6)) leaveShop();
   if (cop?.shown) {
     // Look at whoever is talking to you
     const k = 1 - Math.exp(-9 * dt), dx = cop.x - me.x, dz = cop.z - me.z;
@@ -808,9 +887,15 @@ function frame(ms) {
     const d = Math.hypot(p.x - me.x, p.z - me.z), b = bubbles.get(id);
     // You can only read what people say if you see them. In Dale's back room you can hear the bar through the wall.
     if (b && b.until > t && d < 26 && ((d < 14 && inBack(me.x, me.z)) || canSee(me.x, me.y + me.eyeNow, me.z, p.x, p.y + 1.7, p.z, city.solids))) tags.push({ key: `b${id}`, kind: 'bubble', who: p.card.kind === 'player' ? '' : p.card.name, text: b.text, x: p.x, y: top, z: p.z });
+    if (me.item === 'scanner' && p.card.kind === 'cop' && p.pose !== 'dead') tags.push({ key: `r${id}`, kind: 'radar', text: `${p.card.name} · ${Math.round(d)} m`, x: p.x, y: top, z: p.z });
     if (p.card.kind === 'player') tags.push({ key: `n${id}`, kind: 'name', text: p.pose === 'sleep' ? `${p.card.name} · zzz` : p.card.name, x: p.x, y: top, z: p.z });
   }
   for (const [id, b] of bubbles) if (b.until < t) bubbles.delete(id);
+  for (const c of ownedCars()) {
+    if (inCar?.car === c.id || Math.hypot(c.x - me.x, c.z - me.z) > (c.own === myName() ? 80 : 14)) continue;
+    const what = theCar(c);
+    tags.push({ key: `o${c.id}`, kind: 'name', text: what[0].toUpperCase() + what.slice(1), x: c.x, y: c.y + 2, z: c.z });
+  }
   for (const [id, type, x, y, z, yaw] of items) {
     const m = rotY(move(mat(), x, y + 0.06 + Math.sin(t * 2 + id) * 0.015, z), yaw);
     rotZ(m, Math.PI / 2);
@@ -829,7 +914,7 @@ function frame(ms) {
   } else if (hands) {
     gfx.target = gfx.hands;
     drawHands(gfx, camera, {
-      item: me.item, look: me.look, ads: me.ads, kick: me.kick, lower: me.lower, ready: t > me.tazeAt,
+      item: me.item, look: me.look, ads: me.ads, kick: me.kick, lower: Math.max(me.lower, Math.min(1, me.side * 4)), use: Math.sin(me.use * Math.PI), ready: t > me.tazeAt,
       reload: me.reloadAt ? clamp((t - me.reloadAt) / reloadTime(), 0, 1) : 0, lost: status.lost,
       swayX: me.swayX * (1 - me.ads * 0.7) + Math.sin(me.walk) * 0.009 * bob * (1 - me.ads),
       swayY: me.swayY * (1 - me.ads * 0.7) - Math.abs(Math.cos(me.walk)) * 0.011 * bob * (1 - me.ads) + Math.sin(t * 1.6) * 0.0016,
@@ -838,24 +923,27 @@ function frame(ms) {
   }
   const hud = carHud();
   me.wide = lerp(me.wide || 0, inCar ? Math.min(1, hud.mph / 55) : 0, 1 - Math.exp(-4 * dt)); // speed makes everything look wider
-  const fov = lerp(1.22 + me.wide * 0.2, 0.85, me.ads);
+  const fov = lerp(1.22 + me.wide * 0.2, me.item === 'shotgun' ? 1.02 : 0.85, me.ads), lens = perspective(fov, aspect, 0.06, 220);
+  // Whoever you're buying from stands next to the list of things they sell, not behind it
+  me.side = lerp(me.side, screen === 'shop' && innerWidth > 900 ? 0.36 : 0, 1 - Math.exp(-9 * dt));
+  lens[8] = me.side;
   const vp = gfx.draw({
-    camera, projection: perspective(fov, aspect, 0.06, 220),
+    camera, projection: lens,
     handProjection: hands ? perspective(lerp(0.96, 0.8, me.ads), aspect, 0.01, 5) : null,
   });
   drawTags(tags, vp);
-  drawStatus(status, inCar?.seat === 0 ? null : inv.slots[me.sel], me.tazeAt - t, inv, strain);
-  drawRide(hud);
+  drawStatus(status, inCar?.seat === 0 || screen === 'shop' ? null : inv.slots[me.sel], me.tazeAt - t, inv, strain, [...people.values()].filter((p) => p.shown && p.card.kind === 'cop' && p.pose !== 'dead').length);
+  drawRide(hud, !!GUNS[me.item], screen === 'shop');
   const next = goal();
   drawClock(status, next?.text, !morning() && status.clock > DAY.end - 30 || morning() && status.clock > DAY.work - 30);
   drawRest(status.rest);
-  drawGoal(next && !status.rest && screen !== 'bag' && t > upAt ? { ...next, d: Math.hypot(next.x - me.x, next.z - me.z) } : null, vp);
+  drawGoal(next && !status.rest && screen !== 'bag' && screen !== 'shop' && t > upAt ? { ...next, d: Math.hypot(next.x - me.x, next.z - me.z) } : null, vp);
   hearCars(t);
-  const aimer = (me.item === 'gun' || me.item === 'taser') && inCar?.seat !== 0;
+  const aimer = (GUNS[me.item] || me.item === 'taser') && inCar?.seat !== 0;
   $('cross').className = aimer ? '' : 'dot';
-  $('cross').style.setProperty('--gap', `${4 + pace * 1.6 + me.kick * 8}px`);
-  $('cross').style.opacity = me.ads > 0.6 || dead || busy() ? 0 : 0.9;
-  const hour = (status.clock / 60) % 24, indoors = inBar(me.x, me.z) || inStation(me.x, me.z) || inHome(me.x, me.z);
+  $('cross').style.setProperty('--gap', `${(me.item === 'shotgun' ? 15 : 4) + pace * 1.6 + me.kick * 8}px`);
+  $('cross').style.opacity = me.ads > 0.6 || dead || busy() || screen === 'shop' ? 0 : 0.9;
+  const hour = (status.clock / 60) % 24, indoors = inBar(me.x, me.z) || inStation(me.x, me.z) || inHome(me.x, me.z) || inStore(me.x, me.z);
   ambience({
     playing: true, inside: inBar(me.x, me.z), barDistance: Math.hypot(me.x + 2, me.z - 14) - 8, hot: status.hot,
     nature: hour > 5 && hour < 12 ? 'birds' : hour > 20 || hour < 5 ? 'crickets' : '', muffled: indoors,
@@ -863,4 +951,4 @@ function frame(ms) {
 }
 requestAnimationFrame(frame);
 
-if (debug) window.offduty = { get me() { return me; }, get status() { return status; }, get inv() { return inv; }, get items() { return items; }, people: () => people, get aimed() { return aimed; }, get code() { return $('code').querySelector('b')?.textContent; }, copy, gfx, peek, get strain() { return strain; }, get links() { return links; }, cars: peekCars, roster: () => roster, goal: () => (me && status ? goal() : null), get backOpen() { return backOpen; }, city };
+if (debug) window.offduty = { get me() { return me; }, get status() { return status; }, get inv() { return inv; }, get items() { return items; }, people: () => people, get aimed() { return aimed; }, get code() { return $('code').querySelector('b')?.textContent; }, copy, gfx, peek, get strain() { return strain; }, get links() { return links; }, cars: peekCars, roster: () => roster, goal: () => (me && status ? goal() : null), get backOpen() { return backOpen; }, get screen() { return screen; }, shop: shopping, city };

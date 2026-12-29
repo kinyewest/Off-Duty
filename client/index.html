@@ -18,6 +18,7 @@
     <div id="mark"></div>
     <div id="wanted" hidden><b id="stars"></b><span id="heat"></span></div>
     <div id="prompt" hidden><kbd>E</kbd><span id="promptText"></span></div>
+    <div id="rob" hidden><kbd>Right click</kbd><span>Rob them</span></div>
     <div id="stuck" hidden></div>
     <div id="grab" hidden><span id="grabText"></span><div><i id="grabBar"></i></div></div>
     <div id="marker" hidden><b id="markerName"></b><span id="markerFar"></span><i></i></div>
@@ -28,6 +29,8 @@
       <div id="feed"></div>
     </div>
     <div id="code" hidden></div>
+    <div id="purse"><p id="rush" hidden></p><p id="debt" hidden></p><b id="cash"></b></div>
+    <div id="vest" hidden><i id="vestBar"></i></div>
     <div id="health"><i id="hp"></i></div>
     <div id="ride" hidden><b id="mph"></b><span>mph</span><div><i id="carHp"></i></div></div>
     <div id="ammo"></div>
@@ -48,8 +51,17 @@
     <div id="talkOptions"></div>
   </section>
 
-  <div id="day" hidden><small id="dayTitle"></small><h2 id="dayTime"></h2><p id="dayText"></p></div>
+  <div id="day" hidden><small id="dayTitle"></small><h2 id="dayTime"></h2><p id="dayText"></p><div id="dayMoney"></div></div>
   <div id="big" hidden><h2 id="bigTitle"></h2><p id="bigText"></p></div>
+
+  <section id="shop" class="panel" hidden>
+    <h2 id="shopName"></h2>
+    <p><small id="shopWho"></small><span id="shopSays"></span></p>
+    <p id="shopInfo" hidden></p>
+    <div id="goods"></div>
+    <div id="pay" class="pair"><button type="button" id="payCash"></button><button type="button" id="payCard"></button></div>
+    <div class="pair"><p class="hint"><span id="shopTab"><kbd>Tab</kbd> cash or card</span></p><button type="button" id="shopOut"><kbd>E</kbd> Leave</button></div>
+  </section>
 
   <section id="bag" class="panel" hidden>
     <h2>Your stuff</h2>

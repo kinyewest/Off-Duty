@@ -3,6 +3,7 @@
 import { mat, move, rotX, rotY, rotZ, scale, mul, ortho, invertRigid, rgb } from './math.js';
 import { BAR, POLICE } from '../shared/city.js';
 import { HOME } from '../shared/home.js';
+import { MART, BANK } from '../shared/shops.js';
 import { skyAt } from './sky.js';
 
 // Shader code for "is this spot inside that building?" so street light stays out and lamp light stays in.
@@ -184,7 +185,7 @@ void main() {
     base *= 0.88 + 0.16 * noise(uv * 2.3) + 0.08 * hash(floor(uv / 1.5));
     base *= 1.0 - 0.32 * grid(uv / 1.5, 0.012);
   }
-  float in1 = max(max(${indoors(BAR)}, ${indoors(POLICE)}), ${indoors(HOME)});
+  float in1 = ${[BAR, POLICE, HOME, MART, BANK].map(indoors).reduce((a, b) => `max(${a}, ${b})`)};
 
   float sun = max(dot(n, uSun), 0.0);
   if (uShadowOn > 0.5 && sun > 0.0) {
@@ -226,10 +227,10 @@ const SIGN_FRAG = `#version 300 es
 precision highp float; in vec2 vUv; uniform sampler2D uTex; uniform float uGlow; out vec4 color;
 void main() { vec4 t = texture(uTex, vUv); if (t.a < 0.02) discard; color = vec4(min(t.rgb * uGlow, 1.0), t.a); }`;
 const SKY_VERT = `#version 300 es
-uniform mat4 uCam; uniform vec2 uTan; out vec3 vDir;
+uniform mat4 uCam; uniform vec3 uTan; out vec3 vDir;
 void main() {
   vec2 p = vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0);
-  vDir = mat3(uCam) * vec3(p * uTan, -1.0); gl_Position = vec4(p, 0.99999, 1.0);
+  vDir = mat3(uCam) * vec3((p.x + uTan.z) * uTan.x, p.y * uTan.y, -1.0); gl_Position = vec4(p, 0.99999, 1.0);
 }`;
 const SKY_FRAG = `#version 300 es
 precision highp float; in vec3 vDir; out vec4 color; uniform float uStars, uMoon; ${SKY}
@@ -418,7 +419,7 @@ export class Renderer {
 
     gl.useProgram(this.skyP.p);
     gl.uniformMatrix4fv(this.skyP.u.uCam, false, camera);
-    gl.uniform2f(this.skyP.u.uTan, 1 / projection[0], 1 / projection[5]);
+    gl.uniform3f(this.skyP.u.uTan, 1 / projection[0], 1 / projection[5], projection[8]);
     paint(this.skyP.u);
     gl.uniform1f(this.skyP.u.uStars, sky.stars);
     gl.uniform1f(this.skyP.u.uMoon, sky.moon);

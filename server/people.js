@@ -37,6 +37,17 @@ export const TOWNSFOLK = [
   ['Bart Lowe', 'wedding DJ', 'cool'],
   ['Neville', 'owns 40 clocks', 'weird'],
 ];
+// For when we run out
+export const MORE_TOWNSFOLK = [
+  ['Joyce Kettle', 'piano tuner', 'friendly'],
+  ['Tiny', 'very tall', 'cool'],
+  ['Cousin Bev', 'sells candles', 'loud'],
+  ['Earl Junior', 'waiting for a bus', 'tired'],
+  ['Mona Quick', 'speed reader', 'nervous'],
+  ['Sven', 'between jobs', 'weird'],
+  ['Patty Cakes', 'cake decorator', 'grumpy'],
+  ['Lou', 'just Lou', 'shady'],
+];
 
 export const COPS = ['Officer Dunn', 'Officer Mills', 'Sgt. Kowalski', 'Officer Park', 'Officer Boone', 'Officer Tate', 'Cpl. Ortiz', 'Officer Nash',
   'Officer Quill', 'Sgt. Barlow', 'Officer Finch', 'Officer Vega'];
@@ -80,6 +91,18 @@ export const SHOUTS = {
   tased: ['BZZZZRRT!', 'GAAAHHHH!', 'WHYYYY!'],
   cuffed: ['Is this legal?!', 'These are TIGHT.', 'You\'re off duty!', 'I want a lawyer!', 'My nose itches...'],
   pee: ['...I peed.', 'Don\'t look at me.', 'It\'s water. IT\'S WATER.'],
+  handsUp: ['DON\'T SHOOT!', 'WHOA! Easy! EASY!', 'Not the face!', 'I have a CAT!'],
+  robbed: ['TAKE IT! TAKE IT ALL!', 'That was for my BIRTHDAY!', 'You\'re a COP!', 'Here! Just GO!'],
+  broke: ['You already TOOK everything!', 'I\'ve got a coupon! That\'s ALL!', 'There\'s nothing LEFT!'],
+  gunDown: ['PUT IT DOWN!', 'GUN! GUN!', 'Bad idea. BAD IDEA.'],
+  payback: ['You picked the WRONG store!', 'Say hello to my insurance!', 'NOBODY robs ME!'],
+};
+
+// Shopkeepers, when they won't sell you anything
+export const SHOP_LINES = {
+  mad: ['YOU?! Get OUT!', 'You\'ve got some NERVE.', 'You robbed me TODAY!'],
+  chased: ['Not with the cops behind you!', 'Lose the cops first!', 'I don\'t want any trouble!'],
+  loser: 'Nothing. That\'s how they get you.',
 };
 
 // How each cop thinks. `likes` scores what you say to them, and `hint` is how you can tell.
@@ -101,13 +124,15 @@ export const TALK_LINES = {
     ['Somebody got SHOT. Start talking.', 'This is bad. Like, really bad.'],
   ],
   say: {
-    bribe: ['There\'s $20 in it for you.', 'You dropped this twenty.', 'Lunch is on me. Here\'s $20.'],
+    bribe: ['There\'s $N in it for you.', 'You dropped this $N.', 'Lunch is on me. Here\'s $N.'],
+    donut: ['...Donut?', 'I got you donuts. A whole box.', 'Hey, are these yours? They\'re glazed.'],
     friend: ['Who covered your shift last month?', 'We went to the academy together!', 'I was at your WEDDING.'],
     guilt: ['It\'s been the worst week of my life.', 'If I lose this badge I lose everything.', 'Please. My mom thinks I\'m doing great.'],
     excuse: ['That was my evil twin.', 'It\'s for a training video.', 'A raccoon grabbed my hand.'],
   },
   great: ['Heh. Okay. Go on.', 'Now you\'re talking.', '...Okay, that got me.'],
   okay: ['Hm. Maybe. What else?', 'I\'m listening.'],
+  donut: ['...Is that jelly?', 'Mmf. Okay. Go on.', 'I shouldn\'t. I\'m going to.'],
   bad: ['Wow. No. Try again.', 'You\'re making this worse.', 'That\'s what you went with?'],
   won: {
     arrest: ['Get out of here before I change my mind.', 'I didn\'t see anything. GO.'],

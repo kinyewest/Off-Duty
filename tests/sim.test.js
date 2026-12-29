@@ -25,7 +25,7 @@ test('you start with the right stuff and swap it like the doc says', () => {
   const { sim, ps: [p] } = setup();
   assert.deepEqual(p.inv.filter(Boolean).map((i) => i.type), ['gun', 'taser', 'wallet', 'walkie', 'cuffs', 'cuffs']);
   assert.equal(p.cash, 27);
-  assert.equal(p.card, 5000);
+  assert.equal(p.debt, 0);
   sim.input(p.id, { t: 'swap', a: 0, b: 3 });
   assert.equal(p.inv[0].type, 'walkie');
   assert.equal(p.inv[3].type, 'gun');
@@ -133,7 +133,8 @@ test('cops run you down, and saying nothing gets you locked up', () => {
   assert.equal(p.wanted, 0);
   assert.ok(p.jail);
   assert.equal(p.inv.filter(Boolean).length, 0);
-  assert.equal(p.evidence.length, 6);
+  assert.equal(p.evidence.length, 7, 'all your stuff, and your cash');
+  assert.equal(p.cash, 0);
   assert.equal(sim.players.size, 1);
 });
 
@@ -207,7 +208,7 @@ test('the full city runs for 3 minutes: nobody gets stuck or walks into a wall',
       last.set(n.id, { x: n.x, z: n.z });
     }
   }
-  for (const [id, d] of travelled) assert.ok(d > 20, `${sim.npcs.get(id).name} only moved ${d.toFixed(1)} m`);
+  for (const [id, d] of travelled) if (!sim.npcs.get(id)?.shop) assert.ok(d > 20, `${sim.npcs.get(id).name} only moved ${d.toFixed(1)} m`);
   assert.ok(worst < 200, `slowest tick took ${worst.toFixed(0)} ms`);
 });
 

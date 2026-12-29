@@ -1,5 +1,6 @@
 // Getting caught, talking your way out of it, and the holding cell.
-import { INVENTORY, JAIL, TALK, CUFFS, PLAYER, WANTED } from '../shared/config.js';
+import { INVENTORY, JAIL, TALK, CUFFS, PLAYER, WANTED, MONEY } from '../shared/config.js';
+import { SHOPS } from '../shared/shops.js';
 import { CELL, CELL_SPOTS, POLICE_DOOR, setCellDoor, inCell } from '../shared/city.js';
 import { COP_TYPES, TALK_LINES, CAR_LINES } from './people.js';
 
@@ -31,7 +32,7 @@ export const jailMethods = {
 
   ask(p, text) {
     const k = p.talk, cop = this.npcs.get(k.npc);
-    const line = (type) => ({ type, text: this.of(TALK_LINES.say[type]) });
+    const line = (type) => ({ type, text: this.of(TALK_LINES.say[type]).replace('$N', `$${this.bribe(p)}`) });
     if (k.goal === 'cell') {
       k.options = [{ type: 'out', text: 'Come on, let me out of here.' }, { type: 'clip', text: 'Got a paperclip I could borrow?' }, { type: 'bye', text: 'Never mind.' }];
     } else {
@@ -40,13 +41,20 @@ export const jailMethods = {
       // Always leave the line this cop falls for on the table.
       const best = COP_TYPES[cop.type].best;
       if (types.includes(best) && !k.options.some((o) => o.type === best)) k.options[0] = line(best);
+      // Donuts work on all of them.
+      if (this.hasDonuts(p) && !k.used.includes('donut')) {
+        if (k.options.length > 2) k.options.splice(k.options.findIndex((o) => o.type !== best), 1);
+        k.options.unshift(line('donut'));
+      }
       k.options.push(k.goal === 'arrest' ? { type: 'run', text: 'Shove them and run' } : { type: 'bye', text: 'Forget it.' });
     }
     k.until = this.t + TALK.seconds;
     this.send(p.id, { t: 'talk', id: cop.id, name: cop.name, text, options: k.options.map((o) => o.text), seconds: TALK.seconds });
   },
 
-  canBribe(p) { return p.cash >= TALK.bribe && p.inv.some((i) => i?.type === 'wallet'); },
+  bribe(p) { return p.wanted >= 2 ? TALK.bigBribe : TALK.bribe; },
+  canBribe(p) { return p.cash >= this.bribe(p); },
+  hasDonuts(p) { return p.inv.some((i) => i?.type === 'donuts'); },
 
   answer(p, i) {
     const k = p.talk, o = k && Number.isInteger(i) && k.options[i], cop = k && this.npcs.get(k.npc);
@@ -68,14 +76,19 @@ export const jailMethods = {
     }
     if (o.type === 'bribe') {
       if (!this.canBribe(p)) return;
-      p.cash -= TALK.bribe;
+      p.cash -= this.bribe(p);
+      this.sendInv(p);
+    }
+    if (o.type === 'donut') {
+      if (!this.hasDonuts(p)) return;
+      p.inv[p.inv.findIndex((i) => i?.type === 'donuts')] = null;
       this.sendInv(p);
     }
     k.used.push(o.type);
     k.round++;
-    const points = type.likes[o.type];
+    const points = type.likes[o.type] ?? 2;
     k.score += points;
-    const reply = this.of(points >= 2 ? TALK_LINES.great : points === 1 ? TALK_LINES.okay : TALK_LINES.bad);
+    const reply = this.of(o.type === 'donut' ? TALK_LINES.donut : points >= 2 ? TALK_LINES.great : points === 1 ? TALK_LINES.okay : TALK_LINES.bad);
     if (k.score >= k.need) return this.wonTalk(p, cop);
     if (k.round >= 2) return this.lostTalk(p, cop);
     this.ask(p, reply);
@@ -139,6 +152,8 @@ export const jailMethods = {
     this.settle(p);
     // Everything on you goes in the evidence locker.
     p.evidence = [...(p.evidence || []), ...p.inv.filter((i) => i && i.type !== 'paperclip')];
+    if (p.cash) p.evidence.push({ type: 'cash', amount: p.cash });
+    p.cash = 0;
     p.inv = new Array(INVENTORY.hotbar + INVENTORY.bag).fill(null);
     Object.assign(p, { jail: { until: this.t + JAIL.sentence }, cleared: false, picking: null, stun: 0, reloading: 0, grab: 0, noTalkUntil: 0 });
     this.sendInv(p);
@@ -193,7 +208,8 @@ export const jailMethods = {
   // Returns how many of your things you got back.
   takeEvidence(p) {
     let n = 0;
-    while (p.evidence?.length) {
+    p.evidence = p.evidence.filter((i) => { if (i.type !== 'cash') return true; p.cash += i.amount; n++; return false; });
+    while (p.evidence.length) {
       // Hotbar things go back in the hotbar when there's room.
       const slot = p.inv.findIndex((i) => !i);
       if (slot < 0) break;
@@ -208,6 +224,7 @@ export const jailMethods = {
   useSpot(p, id, cuffed) {
     const s = this.city.spots.find((o) => o.id === id);
     if (!s || Math.hypot(s.x - p.x, s.z - p.z) > PLAYER.reach + 0.8 || this.useNightSpot(p, s, cuffed) || cuffed) return;
+    if (s.kind === 'shop') return this.openShop(p, SHOPS[s.shop]);
     if (s.kind === 'pipe') {
       const k = this.leashOf(p);
       if (k && !p.cuffing) this.attach(p, k, { x: s.x, z: s.z });
@@ -227,9 +244,11 @@ export const jailMethods = {
       this.note(p, n ? 'Got your stuff back' : 'Your pockets are full');
     } else if (s.kind === 'hospital') {
       if (!p.lost) return this.note(p, 'You look fine. Come back when something falls off.');
-      if (!p.inv.some((i) => i?.type === 'hand' && i.owner === p.id)) return this.note(p, 'They can\'t reattach a hand you didn\'t bring');
+      const own = p.inv.some((i) => i?.type === 'hand' && i.owner === p.id);
       this.regrow(p);
-      this.note(p, 'Good as new. Mostly.');
+      this.note(p, own ? 'Good as new. Mostly.' : 'You didn\'t bring your hand, so they gave you somebody else\'s.');
+      this.note(p, `The hospital put $${own ? MONEY.hospital : MONEY.newHand} on your card`);
+      this.charge(p, own ? MONEY.hospital : MONEY.newHand);
       this.tell({ t: 'click', x: p.x, z: p.z });
     }
   },
@@ -238,6 +257,10 @@ export const jailMethods = {
   startPick(p, what) {
     const hands = this.handsCuffed(p);
     if (what === 'cuffs' && !hands) return;
+    if (what === 'cuffs' && hands === 1 && p.inv.some((i) => i?.type === 'cutters')) {
+      this.removeCuffs(this.cuffOf(p), false);
+      return this.note(p, 'Snip. You\'re free');
+    }
     if (p.heldBy || p.cuffing || p.talk || (what === 'cell' && hands === 2)) return;
     const pins = what === 'cell' ? JAIL.pins : hands === 2 ? CUFFS.pinsBoth : CUFFS.pinsOne;
     p.picking = { what, at: this.t, pins };
