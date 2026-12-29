@@ -1,17 +1,18 @@
 # Off Duty
 
 A first-person multiplayer game about off-duty cops causing problems in Tipsy City.
-Built from scratch: no game engine and nothing to install.
+Built from scratch: no game engine. It's a desktop app for Windows with nothing to install.
 
 ## Play
 
-- **From this folder:** `npm start` (needs [Node.js](https://nodejs.org) 22 or newer)
-- **As a PC download:** `npm run build`, then open `dist/Off Duty/Off Duty.bat`, or send friends the zip in `dist/`
+1. Download the zip from the [latest release](https://github.com/kinyewest/Off-Duty/releases/latest) and unzip it.
+2. Open `Off Duty.exe`. It can put an icon on your desktop and in the Start menu for you.
 
-The game opens in its own window using Microsoft Edge, which comes with Windows.
+Windows may say it "protected your PC", because the game isn't signed. Click *More info*, then *Run anyway*.
+The game starts in full screen. F11 switches to a window and back.
 
 **With friends:** click *Host for friends* and give them the 4-digit code. Everyone has to be on the same Wi-Fi.
-The first time you host, Windows may ask about network access for Node.js. Allow it on private networks.
+The first time you host, Windows may ask about network access for Off Duty. Allow it on private networks.
 
 | Key | Does |
 |---|---|
@@ -50,6 +51,16 @@ The first time you host, Windows may ask about network access for Node.js. Allow
 - In the cell you can talk to a passing cop, pick the lock with a paperclip, wait it out, or have a friend
   open it from outside (with their hands, or with a car). Your things are in the evidence locker.
 
+## Make it yourself
+
+You need [Node.js](https://nodejs.org) 22 or newer.
+
+- `npm start` plays the game from this folder.
+- `npm run build` makes `dist/Off Duty/Off Duty.exe` and a zip of it to send to friends.
+- `npm test` runs the tests.
+
+The first time, this downloads [Electron](https://www.electronjs.org) (159 MB), the empty app the game goes into.
+
 ## Where things are
 
 - `shared/config.js`: every number worth tweaking (damage, cop speed, how long you stay wanted)
@@ -60,5 +71,4 @@ The first time you host, Windows may ask about network access for Node.js. Allow
 - `server/cuffs.js`, `server/jail.js`: handcuffs, arrests and the holding cell
 - `server/people.js`: names, jobs and dialogue
 - `client/`: graphics, sound, controls and menus
-
-`npm test` runs the tests.
+- `desktop/`: the app's window and icon

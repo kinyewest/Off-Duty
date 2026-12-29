@@ -1,6 +1,7 @@
 // The game behind the window: hands the window its files and runs the city, for this PC only.
 // The app (desktop/main.js) starts this. To test in a browser instead, run it by hand and open the address it prints:
 //   node server/main.js --port 47420
+// With --only-this-pc nobody else on the Wi-Fi can join, so Windows doesn't ask about the firewall.
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -12,7 +13,7 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; ch
 const args = process.argv.slice(2);
 const option = (name) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : undefined; };
 
-const game = new Game();
+const game = new Game(args.includes('--only-this-pc') ? { door: '127.0.0.1' } : {});
 let port = 0;
 
 // Only the game's own window may talk to this server, not some random website you have open.

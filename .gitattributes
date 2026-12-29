@@ -1,5 +1,7 @@
 # Auto detect text files and perform LF normalization
 * text=auto
 
-# Windows needs these line endings in .bat files
-*.bat text eol=crlf
+# Bash needs these line endings in .sh files, even on Windows
+*.sh text eol=lf
+
+*.ico binary

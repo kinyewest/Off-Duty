@@ -25,9 +25,10 @@ try {
 }
 
 // ---- Settings, remembered on this PC ----------------------------------------------------
+const desktop = window.desktop; // what the app adds to a normal web page: see desktop/bridge.cjs
 const settings = { name: '', sens: 1, vol: 0.7, gfx: 'high' };
-try { Object.assign(settings, JSON.parse(localStorage.getItem('offduty') || '{}')); } catch { /* start fresh */ }
-const save = () => localStorage.setItem('offduty', JSON.stringify(settings));
+try { Object.assign(settings, desktop ? desktop.load() : JSON.parse(localStorage.getItem('offduty') || '{}')); } catch { /* start fresh */ }
+const save = () => (desktop ? desktop.save(settings) : localStorage.setItem('offduty', JSON.stringify(settings)));
 $('name').value = settings.name;
 $('sens').value = settings.sens;
 $('vol').value = settings.vol;
@@ -38,8 +39,6 @@ $('sens').oninput = (e) => { settings.sens = Number(e.target.value); save(); };
 $('vol').oninput = (e) => { settings.vol = Number(e.target.value); setVolume(settings.vol); save(); };
 $('gfx').onchange = (e) => { settings.gfx = gfx.quality = e.target.value; save(); };
 
-// The desktop app adds a few things a web page can't do. See desktop/bridge.cjs.
-const desktop = window.desktop;
 if (desktop) {
   $('quit').hidden = $('fullRow').hidden = false;
   $('quit').onclick = () => desktop.quit();

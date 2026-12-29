@@ -1,5 +1,5 @@
 :root { --ink: #fff4e2; --dim: #c9bccb; --night: #17122a; --neon: #ff5c8a; --gold: #ffc94d; }
-* { box-sizing: border-box; margin: 0; }
+* { box-sizing: border-box; margin: 0; scrollbar-width: thin; scrollbar-color: rgb(255 255 255 / 0.3) transparent; }
 html, body { height: 100%; overflow: hidden; background: var(--night); color: var(--ink); font: 600 16px/1.4 "Segoe UI", system-ui, sans-serif; user-select: none; }
 [hidden] { display: none !important; }
 #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
@@ -32,7 +32,7 @@ label input, label select { color: var(--ink); }
 #joinCode { text-align: center; letter-spacing: 0.2em; font-weight: 800; }
 #joinCode::placeholder { letter-spacing: 0; font-weight: 600; }
 #menuNote { min-height: 3em; margin-top: 1rem; color: var(--gold); }
-#icons { display: grid; gap: 0.75rem; border-top: 2px solid rgb(255 255 255 / 0.12); padding-top: 1rem; }
+#icons { position: fixed; right: 28px; bottom: 28px; width: 350px; display: grid; gap: 0.9rem; padding: 18px 20px; border-radius: 18px; background: rgb(23 18 42 / 0.94); }
 
 .panel { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(460px, 94vw); max-height: 94vh; overflow: auto; padding: 26px 28px; border-radius: 18px;
   background: rgb(23 18 42 / 0.95); display: grid; gap: 14px; }

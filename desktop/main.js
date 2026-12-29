@@ -11,9 +11,9 @@ const HOME = path.join(process.env.LOCALAPPDATA || app.getPath('appData'), 'OffD
 app.setPath('userData', HOME);
 app.commandLine.appendSwitch('force_high_performance_gpu'); // laptops often have a slow graphics card and a fast one
 
-// ---- What to remember about the window. `icons` is 'ask', 'yes' or 'no' ---------------------
-const FILE = path.join(HOME, 'window.json');
-const settings = { full: true, icons: 'ask' };
+// ---- What to remember. `icons` is 'ask', 'yes' or 'no', and `player` is what's in the game's own settings ----
+const FILE = path.join(HOME, 'settings.json');
+const settings = { full: true, icons: 'ask', player: {} };
 try { Object.assign(settings, JSON.parse(fs.readFileSync(FILE, 'utf8'))); } catch { /* first time playing */ }
 function remember(changes) {
   Object.assign(settings, changes);
@@ -23,7 +23,7 @@ function remember(changes) {
 let win = null, address = '';
 
 function fail(why) {
-  app.removeAllListeners('window-all-closed');
+  if (win && !win.isDestroyed()) win.hide(); // in full screen it could cover the message
   dialog.showErrorBox('Off Duty hit a problem', `${why}\n\nTry starting it again.`);
   app.exit(1);
 }
@@ -31,13 +31,13 @@ function fail(why) {
 // Starts the game and gives back the address the window should show.
 function startGame() {
   return new Promise((resolve) => {
-    const game = utilityProcess.fork(path.join(ROOT, 'server', 'main.js'), port ? ['--port', port] : [], { serviceName: 'Off Duty game', stdio: 'pipe' });
+    const game = utilityProcess.fork(path.join(ROOT, 'server', 'main.js'), port ? ['--port', port, '--only-this-pc'] : [], { serviceName: 'Off Duty game', stdio: ['ignore', 'ignore', 'pipe'] });
     let said = '';
-    for (const out of [game.stdout, game.stderr]) out.on('data', (d) => { said = (said + d).slice(-1500); });
+    game.stderr.on('data', (d) => { said = (said + d).slice(-1500); });
     game.once('message', (m) => resolve(m.address));
     let quitting = false;
     app.once('will-quit', () => { quitting = true; game.kill(); });
-    game.once('exit', (code) => { if (!quitting) fail(`The game stopped by itself (${code}).\n\n${said}`); });
+    game.once('exit', (code) => { if (!quitting) fail(`The game stopped by itself (${code}). ${said}`.trim()); });
   });
 }
 
@@ -50,6 +50,8 @@ function listenToMenu() {
   ipcMain.handle('about', (e) => ours(e) && { full: win.isFullScreen(), askIcons: canHaveIcons && settings.icons === 'ask' });
   ipcMain.on('full', (e, on) => { if (ours(e)) win.setFullScreen(!!on); });
   ipcMain.on('quit', (e) => { if (ours(e)) app.quit(); });
+  ipcMain.on('load', (e) => { e.returnValue = ours(e) ? settings.player : {}; });
+  ipcMain.on('save', (e, player) => { if (ours(e)) remember({ player }); });
   ipcMain.handle('icons', (e, yes) => {
     if (!ours(e) || !canHaveIcons) return false;
     const done = yes && addIcons(shell, iconPlaces(), process.execPath);
@@ -64,7 +66,7 @@ async function open() {
   session.defaultSession.setPermissionRequestHandler((page, what, answer) => answer(what === 'pointerLock'));
   session.defaultSession.setPermissionCheckHandler((page, what) => what === 'pointerLock');
   win = new BrowserWindow({
-    title: 'Off Duty', width: 1280, height: 720, minWidth: 800, minHeight: 540, fullscreen: settings.full,
+    title: 'Off Duty', width: 1280, height: 720, minWidth: 900, minHeight: 660, fullscreen: settings.full,
     backgroundColor: '#17122a', icon: path.join(import.meta.dirname, 'icon.ico'),
     webPreferences: {
       preload: path.join(import.meta.dirname, 'bridge.cjs'), sandbox: true, contextIsolation: true, nodeIntegration: false,
@@ -91,6 +93,9 @@ async function open() {
 }
 
 app.on('window-all-closed', () => app.quit());
+// Electron takes 3 more seconds to tidy up after itself. If you opened the game again in that time, it would
+// think it was still open. Everything worth keeping is saved by now, so just stop.
+app.on('quit', () => process.kill(process.pid));
 if (!app.requestSingleInstanceLock()) app.quit(); // already open: that window comes to the front instead
 else {
   app.on('second-instance', () => {

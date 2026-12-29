@@ -14,8 +14,9 @@ const MAX_WRONG_CODES = 5;
 const TOKENS_PER_SECOND = 150; // most messages one player may send
 
 export class Game {
-  constructor({ discoveryPort = DISCOVERY_PORT } = {}) {
+  constructor({ discoveryPort = DISCOVERY_PORT, door = '0.0.0.0' } = {}) {
     this.discoveryPort = discoveryPort;
+    this.door = door; // who can knock: 0.0.0.0 is everyone on the network, 127.0.0.1 is just this PC
     this.links = new Map(); // player id -> connection
     this.sim = null;
     this.code = null;
@@ -84,7 +85,7 @@ export class Game {
       if (req.url !== '/play') return socket.destroy();
       this.connect(req, socket, { needCode: true });
     });
-    this.lanPort = await listen(this.lan, LAN_PORT, '0.0.0.0');
+    this.lanPort = await listen(this.lan, LAN_PORT, this.door);
     this.udp = dgram.createSocket({ type: 'udp4', reuseAddr: true });
     this.udp.on('error', () => {});
     // Friends' PCs shout "who has code 1234?" and we answer if it's us.
@@ -97,7 +98,7 @@ export class Game {
     });
     await new Promise((done) => {
       this.udp.once('error', done);
-      this.udp.bind(this.discoveryPort, done);
+      this.udp.bind(this.discoveryPort, this.door, done);
     });
     this.code = code;
     return code;

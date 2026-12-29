@@ -2,6 +2,8 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('desktop', {
+  load: () => ipcRenderer.sendSync('load'),
+  save: (player) => ipcRenderer.send('save', player),
   about: () => ipcRenderer.invoke('about'),
   quit: () => ipcRenderer.send('quit'),
   setFull: (on) => ipcRenderer.send('full', on),
