@@ -31,6 +31,17 @@ The first time you host, Windows may ask about network access for Off Duty. Allo
 | H | Horn (or the siren, in a police cruiser) |
 | E | Get out, moving or not |
 
+## Days and nights
+
+- You wake up at 7:00 AM in your own apartment. Your uniform is in the closet. Put it on, get to the police
+  station by 9:00 and clock in at the front desk. What you do on the way is your business.
+- Then it's 6:00 PM and you're at Dale's in your own clothes. The night lasts 30 minutes, until 4:00 AM.
+  After dark there are more cops out, with flashlights.
+- Had enough? Go home and get in bed. With friends, time only skips once everybody is in bed, or at work.
+- If you're in jail at 4:00 AM, that's where you wake up.
+- Break out of jail and you're wanted until somebody catches you, so home isn't safe. Ask Dale to hide you:
+  he'll let you sleep in his back room. Still out on the street at 4:00 AM? The cops find you.
+
 ## Cars
 
 - Press E next to a car to get in. The driver's seat goes first, and up to three friends can ride along
@@ -56,6 +67,7 @@ The first time you host, Windows may ask about network access for Off Duty. Allo
 You need [Node.js](https://nodejs.org) 22 or newer.
 
 - `npm start` plays the game from this folder.
+- `npm start -- --evening` skips the first morning and starts at Dale's.
 - `npm run build` makes `dist/Off Duty/Off Duty.exe` and a zip of it to send to friends.
 - `npm test` runs the tests.
 
@@ -64,11 +76,12 @@ The first time, this downloads [Electron](https://www.electronjs.org) (159 MB), 
 ## Where things are
 
 - `shared/config.js`: every number worth tweaking (damage, cop speed, how long you stay wanted)
-- `shared/city.js`: the map
+- `shared/city.js`, `shared/home.js`: the map, and the building everybody lives in
 - `shared/car.js`: how cars drive and crash
 - `server/sim.js`: the rules, pedestrians and cops
 - `server/cars.js`: seats, traffic, stealing cars and running people over
 - `server/cuffs.js`, `server/jail.js`: handcuffs, arrests and the holding cell
+- `server/nights.js`: the clock, going to work, sleeping, and hiding in Dale's back room
 - `server/people.js`: names, jobs and dialogue
-- `client/`: graphics, sound, controls and menus
+- `client/`: graphics, sound, controls and menus (`client/sky.js` is what the sky looks like at every hour)
 - `desktop/`: the app's window and icon

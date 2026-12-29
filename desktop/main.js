@@ -5,8 +5,10 @@ import path from 'node:path';
 import { addIcons, fixIcons } from './icons.js';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
-// "Off Duty.exe" --game-port=47499 runs a separate copy next to the normal one, for testing
+// "Off Duty.exe" --game-port=47499 runs a separate copy next to the normal one, for testing.
+// Add --evening to skip the first morning.
 const port = app.commandLine.getSwitchValue('game-port');
+const options = [...(port ? ['--port', port, '--only-this-pc'] : []), ...(app.commandLine.hasSwitch('evening') ? ['--evening'] : [])];
 const HOME = path.join(process.env.LOCALAPPDATA || app.getPath('appData'), 'OffDuty', port ? `test-${port}` : 'app');
 app.setPath('userData', HOME);
 app.commandLine.appendSwitch('force_high_performance_gpu'); // laptops often have a slow graphics card and a fast one
@@ -31,7 +33,7 @@ function fail(why) {
 // Starts the game and gives back the address the window should show.
 function startGame() {
   return new Promise((resolve) => {
-    const game = utilityProcess.fork(path.join(ROOT, 'server', 'main.js'), port ? ['--port', port, '--only-this-pc'] : [], { serviceName: 'Off Duty game', stdio: ['ignore', 'ignore', 'pipe'] });
+    const game = utilityProcess.fork(path.join(ROOT, 'server', 'main.js'), options, { serviceName: 'Off Duty game', stdio: ['ignore', 'ignore', 'pipe'] });
     let said = '';
     game.stderr.on('data', (d) => { said = (said + d).slice(-1500); });
     game.once('message', (m) => resolve(m.address));

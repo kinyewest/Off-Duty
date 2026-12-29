@@ -92,10 +92,16 @@ function playMusic() {
   }
 }
 
-// Call every frame with where the listener is.
-export function ambience({ barDistance, inside, hot, playing }) {
+// Call every frame with where the listener is. `nature` is 'birds', 'crickets' or nothing.
+let chirpAt = 0;
+export function ambience({ barDistance, inside, hot, playing, nature, muffled }) {
   if (!ctx) return;
   const now = ctx.currentTime;
+  if (nature && now > chirpAt && ctx.state === 'running') {
+    chirpAt = now + (nature === 'birds' ? 0.7 + Math.random() * 2.6 : 0.5 + Math.random() * 0.9);
+    const o = out({ d: 3, pan: Math.random() * 2 - 1 }, (nature === 'birds' ? 0.11 : 0.05) * (muffled ? 0.3 : 1));
+    if (o) NATURE[nature](o);
+  }
   music.out.gain.setTargetAtTime(playing ? (inside ? 0.2 : 0.16 * Math.max(0, 1 - barDistance / 26)) : 0.1, now, 0.3);
   music.tone.frequency.setTargetAtTime(inside || !playing ? 5000 : 420, now, 0.2);
   siren.gain.setTargetAtTime(hot ? 0.035 : 0, now, 0.4);
@@ -131,7 +137,17 @@ function beep(to, { type = 'sine', from, end = from, len, vol = 1, at = 0 }) {
   o.connect(g).connect(to); o.start(t); o.stop(t + len);
 }
 
+const NATURE = {
+  birds(o) {
+    const f = 2300 + Math.random() * 1700, up = Math.random() < 0.5 ? 1.35 : 0.75;
+    for (let i = 0, n = 2 + Math.floor(Math.random() * 4); i < n; i++) beep(o, { from: f * (1 + Math.random() * 0.12), end: f * up, len: 0.07 + Math.random() * 0.05, vol: 0.6, at: i * 0.11 });
+  },
+  crickets(o) { for (let i = 0; i < 4; i++) beep(o, { type: 'triangle', from: 4300, end: 4100, len: 0.035, vol: 0.6, at: i * 0.055 }); },
+};
 const SOUNDS = {
+  alarm(o) { for (let i = 0; i < 8; i++) beep(o, { type: 'square', from: 1046, len: 0.075, vol: 0.22, at: Math.floor(i / 4) * 0.62 + (i % 4) * 0.11 }); },
+  punch(o) { noise(o, { from: 1800, end: 200, len: 0.09 }); beep(o, { type: 'square', from: 210, end: 90, len: 0.08, vol: 0.4 }); beep(o, { type: 'triangle', from: 1976, len: 0.7, vol: 0.3, at: 0.13 }); },
+  rustle(o) { for (let i = 0; i < 4; i++) noise(o, { type: 'bandpass', from: 1500 + Math.random() * 1500, end: 900, len: 0.13, vol: 0.7, at: i * 0.12 }); },
   gun(o) { noise(o, { from: 7000, end: 300, len: 0.28 }); beep(o, { type: 'triangle', from: 190, end: 40, len: 0.2, vol: 0.9 }); noise(o, { from: 900, end: 90, len: 0.7, vol: 0.25 }); },
   taser(o) { for (let i = 0; i < 9; i++) { beep(o, { type: 'square', from: 1800 + Math.random() * 1600, end: 300, len: 0.035, vol: 0.3, at: i * 0.05 }); noise(o, { type: 'highpass', from: 3000, end: 5000, len: 0.03, vol: 0.5, at: i * 0.05 }); } },
   dry(o) { beep(o, { type: 'square', from: 1100, end: 500, len: 0.03, vol: 0.3 }); },

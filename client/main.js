@@ -1,13 +1,15 @@
 // The game window: reads your keyboard and mouse, talks to the host, and draws what's going on.
-import { PLAYER, GUN, TASER, TICK_RATE, CUFFS, CAR } from '../shared/config.js';
-import { buildCity, inBar, groundHeight, setCellDoor, CELL } from '../shared/city.js';
+import { PLAYER, GUN, TASER, TICK_RATE, CUFFS, DAY, UNIFORM } from '../shared/config.js';
+import { buildCity, inBar, inBack, inStation, groundHeight, setCellDoor, setBackDoor, CELL, BACK_DOOR, DALE } from '../shared/city.js';
+import { FLATS, inHome } from '../shared/home.js';
 import { moveActor, rayCity, rayPerson, canSee } from '../shared/physics.js';
 import { Renderer } from './gl.js';
-import { drawPerson, drawHands, drawItem } from './models.js';
+import { skyAt } from './sky.js';
+import { drawPerson, drawHands, drawItem, drawUniform } from './models.js';
 import { mat, copy, move, rotX, rotY, rotZ, scale, perspective, lerp, lerpAngle, clamp } from './math.js';
 import { startSound, setVolume, play, ambience } from './sound.js';
 import { setupCars, showroom, startCars, setRide, riding, driving, stopDriving, sitDown, tilt, seated, carOf, placeCars, driveCar, bumped, pushOut, aimAtCar, carMessages, poseCars, drawCars, hearCars, carHud, peekCars } from './cars.js';
-import { $, setupBag, drawSlots, resetBag, feed, big, drawStatus, drawRide, prompt, hitMark, pain, drawTags } from './ui.js';
+import { $, setupBag, drawSlots, resetBag, feed, big, drawStatus, drawRide, drawClock, drawRest, drawGoal, dayCard, prompt, hitMark, pain, drawTags } from './ui.js';
 import { ITEMS } from '../shared/config.js';
 import { busy, cuffing, cuffTarget, talkingTo, stopGames, startCuff, endCuff, drawCuffing, aimCuff, startPick, pressPick, startTalk, gameKey, stepGames, peek } from './games.js';
 
@@ -62,12 +64,13 @@ let snaps = [], clockGap = null, items = [];
 let inv = { slots: [], sel: 0, cash: 0, card: 0 }, status = null;
 let effects = [], bubbles = new Map(), aimed = null, left = false;
 const keys = new Set();
-let shake = 0, links = [], strain = 0, cellOpen = false, doorSlide = 0, lookedAt = 0;
+let shake = 0, links = [], strain = 0, cellOpen = false, doorSlide = 0, backOpen = false, backSwing = 0, lookedAt = 0, upAt = 0;
+const MENU_SKY = skyAt(18.3 * 60);
 setupCars({ city, send: (m) => send(m), burst: (...a) => burst(...a), hear: (x, z) => (me ? hear(x, z) : { d: 999, pan: 0 }), jolt: (hard) => { shake = Math.max(shake, Math.min(2, hard * 0.11)); } });
 
-function newMe(id) {
+function newMe({ id, flat }) {
   return {
-    id, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, grounded: true, tp: -1, crouch: 0, walk: 0,
+    id, flat, bedYaw: 0, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, grounded: true, tp: -1, crouch: 0, walk: 0,
     sel: 0, fireAt: 0, tazeAt: 0, reloadAt: 0, kick: 0, ads: 0, lower: 1, item: null, swayX: 0, swayY: 0, recoil: 0,
     look: { shirt: '#d8553f', skin: '#e0ac7e' },
   };
@@ -142,13 +145,15 @@ function connect(url, code) {
 const send = (m) => { if (ws?.readyState === 1) ws.send(JSON.stringify(m)); };
 
 function enter(m) {
-  me = newMe(m.id);
+  me = newMe(m);
   people = new Map(m.people.map((p) => [p.id, person(p)]));
   roster.clear(); bubbles.clear();
   snaps = []; clockGap = null; items = []; effects = []; status = null; left = false;
-  links = []; strain = 0;
+  links = []; strain = 0; upAt = 0;
   stopGames();
+  dayCard(null);
   on.cell({ open: m.cell });
+  on.back({ open: m.back });
   startCars(m);
   $('menu').hidden = true;
   $('hud').hidden = false;
@@ -161,6 +166,7 @@ function toMenu(text) {
   stopGames();
   showroom();
   big(null);
+  dayCard(null);
   setScreen('menu');
   $('menu').hidden = false;
   $('hud').hidden = true;
@@ -181,7 +187,8 @@ const on = {
     roster = new Map(m.players.map((p) => [p.id, p]));
     for (const p of m.players) {
       if (p.id === me.id) me.look = p.look;
-      else if (!people.has(p.id)) people.set(p.id, person({ ...p, kind: 'player' }));
+      else if (people.has(p.id)) people.get(p.id).look = p.look;
+      else people.set(p.id, person({ ...p, kind: 'player' }));
     }
     for (const [id, p] of people) if (p.card.kind === 'player' && !roster.has(id)) people.delete(id);
   },
@@ -204,7 +211,7 @@ const on = {
   },
   tp(m) {
     Object.assign(me, { x: m.x, y: m.y, z: m.z, vx: 0, vy: 0, vz: 0, tp: m.n, grounded: true });
-    if (m.yaw !== undefined) me.yaw = m.yaw;
+    if (m.yaw !== undefined) { me.yaw = me.bedYaw = m.yaw; me.pitch = 0; }
   },
   ride(m) { setRide(m, me); closeBag(); if (!m.car) me.reloadAt = 0; },
   bump(m) { bumped(m, now()); },
@@ -247,6 +254,18 @@ const on = {
     else feed(`${roster.get(m.id)?.name || 'Someone'} is wanted`);
   },
   cell(m) { cellOpen = m.open; setCellDoor(city, m.open); if (me && snaps.length) play('cuffs', hear(CELL.door, CELL.z0), 0.8); },
+  back(m) { backOpen = m.open; setBackDoor(city, m.open); if (me && snaps.length) play('door', hear(BACK_DOOR.x, BACK_DOOR.z), 0.8, 25); },
+  rustle(m) { play('rustle', hear(m.x, m.z), 0.6, 12); },
+  // Time skipped ahead
+  day(m) {
+    stopGames();
+    closeBag();
+    bubbles.clear();
+    effects = [];
+    dayCard(m);
+    upAt = now() + 1.8;
+    play(m.morning ? 'alarm' : 'punch', null, 0.6);
+  },
   cuffStart(m) { const p = people.get(m.id); if (p) { closeBag(); startCuff(m, p, send); } },
   cuffEnd() { endCuff(); },
   click(m) { play('cuffs', hear(m.x, m.z), 0.7, 25); },
@@ -254,7 +273,7 @@ const on = {
   talk(m) { closeBag(); startTalk(m, send); },
   talkEnd() { stopGames(); },
   rip(m) { burst([m.x, m.y, m.z], '#b3202c', 26); play('hit', hear(m.x, m.z)); play('scream', hear(m.x, m.z)); if (m.id === me.id) { pain(); shake = 2; } },
-  died(m) { stopGames(); stopDriving(); status = { ...status, hp: 0, dead: PLAYER.respawn }; big('WASTED', `${m.by} got you. Dale will patch you up.`); closeBag(); },
+  died(m) { stopGames(); stopDriving(); status = { ...status, hp: 0, dead: PLAYER.respawn }; big('WASTED', `${m.by} got you. ${m.jail ? 'Back to your cell you go.' : 'Dale will patch you up.'}`); closeBag(); },
   busted(m) {
     play('cuffs'); play('busted');
     stopGames();
@@ -328,6 +347,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyI' && !e.repeat) { if (screen === 'play' && !status?.dead) setScreen('bag'); else if (screen === 'bag') setScreen('play'); return; }
   if (e.code === 'Escape' && !e.repeat) { if (screen !== 'play') setScreen('play'); else if (debug) setScreen('pause'); return; }
   if (screen !== 'play') return;
+  if (e.code === 'KeyE' && status?.rest && !e.repeat) { send({ t: 'rise' }); return; }
   if (e.code === 'Space' && status?.hold === 'cuff' && !e.repeat) { e.preventDefault(); send({ t: 'struggle' }); return; }
   if (busy()) { e.preventDefault(); if (!e.repeat) gameKey(e.code); return; }
   if (['Space', 'Tab', 'KeyS', 'KeyF', 'KeyR', 'KeyD'].includes(e.code) || e.ctrlKey) e.preventDefault();
@@ -376,7 +396,7 @@ function reload() {
   send({ t: 'reload' });
   play('reload', null, 0.6);
 }
-const stopped = () => !status || status.dead > 0 || status.stun > 0 || !!status.hold || busy();
+const stopped = () => !status || now() < upAt || status.dead > 0 || status.stun > 0 || !!status.hold || busy();
 const reloadTime = () => GUN.reload * (status?.lost ? 2 : 1);
 const eyeHeight = () => lerp(PLAYER.eye, PLAYER.crouchEye, me.crouch);
 const facing = () => [-Math.sin(me.yaw) * Math.cos(me.pitch), Math.sin(me.pitch), -Math.cos(me.yaw) * Math.cos(me.pitch)];
@@ -430,6 +450,7 @@ function control(dt) {
     return;
   }
   poseCars(dt, t);
+  if (status?.rest) { me.vx = me.vy = me.vz = 0; finishMove(dt, t, false, 0); return; }
   me.crouch = lerp(me.crouch, crouching, 1 - Math.exp(-14 * dt));
   if (me.flying && me.grounded && me.vy <= 0 && Math.hypot(me.vx, me.vz) < 1) me.flying = false;
   const speed = crouching ? PLAYER.crouch : k('ShiftLeft') && fz < 0 && !mouse.aim ? PLAYER.sprint : PLAYER.walk;
@@ -535,8 +556,17 @@ function placePeople({ a, b, k }, dt) {
   }
 }
 
+const morning = () => status.clock < DAY.work;
+// Dale opens up for you, or to let you in with a friend who's already hiding there
+const needsHiding = () => !inBack(me.x, me.z) && (status.wanted > 0 || [...people.values()].some((p) => p.card.kind === 'player' && p.shown && p.pose !== 'dead' && inBack(p.x, p.z)));
 function spotText(s) {
+  if (s.kind === 'bed') return s.flat !== me.flat || morning() ? '' : 'Go to sleep';
+  if (s.kind === 'cot') return !morning() ? 'Sleep here' : status.wanted >= 3 ? 'Sleep until tonight' : '';
+  if (s.kind === 'bunk') return !status.jail ? '' : morning() ? 'Sleep until tonight' : 'Sleep until morning';
   if (status.cuff?.hands === 2) return '';
+  if (s.kind === 'uniform') return s.flat !== me.flat ? '' : status.uniform ? 'Take off your uniform' : 'Put on your uniform';
+  if (s.kind === 'work') return morning() ? 'Clock in' : '';
+  if (s.kind === 'backdoor') return backOpen ? '' : inBack(me.x, me.z) ? 'Open the door' : 'Try the door';
   if (s.kind === 'pipe') return status.leash ? 'Cuff them to this' : '';
   if (s.kind === 'evidence') return 'Open the evidence locker';
   if (s.kind === 'hospital') return status.lost ? 'Get your hand put back on' : 'Hospital';
@@ -561,6 +591,7 @@ function personText(id, p) {
     if (p.cuff && inv.slots.some((i) => i?.type === 'key' && i.cuff === p.cuff)) return `Uncuff ${name}`;
     if (inv.slots[me.sel]?.type === 'cuffs') return `Cuff ${name}`;
   }
+  if (p.card.kind === 'dale' && !backOpen && needsHiding()) return 'Ask Dale to hide you';
   return p.card.kind === 'player' || p.pose === 'stun' ? '' : `Talk to ${name} (${p.card.job})`;
 }
 
@@ -577,11 +608,15 @@ function look() {
     if (dot > bestScore) { bestScore = dot; best = { id, text: `Pick up ${ITEMS[type].name.toLowerCase()}` }; }
   }
   if (!best) {
+    let closest = Infinity;
     for (const s of city.spots) {
       const v = [s.x - o[0], s.y - o[1], s.z - o[2]], l = Math.hypot(...v);
       if (l > PLAYER.reach || l > wall + 0.6) continue;
+      // How far past the middle of it you're looking. Beds are big and low, so those are easier.
+      const ahead = v[0] * d[0] + v[1] * d[1] + v[2] * d[2], miss = Math.sqrt(Math.max(0, l * l - ahead * ahead)) - (['bed', 'cot', 'bunk'].includes(s.kind) ? 0.4 : 0);
+      if (ahead <= 0 || miss > Math.max(0.5, l * 0.51) || miss >= closest) continue;
       const text = spotText(s);
-      if (text && (v[0] * d[0] + v[1] * d[1] + v[2] * d[2]) / l > 0.86) best = { id: s.id, text };
+      if (text) { closest = miss; best = { id: s.id, text }; }
     }
   }
   if (!best || status.leash) {
@@ -601,6 +636,21 @@ function look() {
   }
   aimed = best;
   prompt(best?.text);
+}
+
+// Where the game sends you next, and what it says about it
+function goal() {
+  const spot = (id) => city.spots.find((s) => s.id === id);
+  switch (status.goal) {
+    case 'uniform': return { text: 'Put on your uniform', name: 'Your uniform', ...FLATS[me.flat].closet, y: 1.95 };
+    case 'work': return { text: 'Get to work by 9:00', name: 'Work', ...spot('work'), y: 2 };
+    case 'home': return { text: 'Go home and get some sleep', name: 'Your bed', ...FLATS[me.flat].bed, y: 1.3 };
+    case 'hide':
+      if (inBack(me.x, me.z)) return { text: morning() ? 'Lie low. You can sleep until tonight' : 'You\'re safe back here. Get some sleep', name: 'Somewhere to sleep', ...spot('cot'), y: 1.2 };
+      if (backOpen) return { text: 'Get in the back room, quick!', name: 'Back room', ...BACK_DOOR, y: 2 };
+      return { text: 'Ask Dale to hide you', name: 'Dale', ...DALE, y: 2.3 };
+    default: return null;
+  }
 }
 
 function drawEffects(dt) {
@@ -671,6 +721,29 @@ function drawCuffs(dt) {
   gfx.add('box', scale(move(mat(), x0 + 0.14, 1.3, z - 0.02), 0.2, 0.28, 0.1), '#59607a');
 }
 
+// The door to Dale's back room, and everybody's uniform waiting in their closet
+function drawPlaces(dt) {
+  backSwing = lerp(backSwing, backOpen ? 1 : 0, 1 - Math.exp(-9 * dt));
+  const { x, z, wide, h } = BACK_DOOR, door = rotY(move(mat(), x - wide / 2, 0, z), backSwing * 1.75);
+  gfx.add('box', scale(move(copy(door), wide / 2, h / 2 + 0.06, 0), wide - 0.03, h - 0.12, 0.07), '#47705c', 0, 3);
+  for (const s of [-1, 1]) gfx.add('sphere', scale(move(copy(door), wide - 0.14, 1.08, s * 0.07), 0.08, 0.08, 0.08), '#d8b45c', 0.1);
+  if (!inHome(me.x, me.z) && Math.abs(me.z - FLATS[0].closet.z) > 14) return;
+  FLATS.forEach((f, i) => {
+    const wearing = [...roster.values()].some((p) => p.flat === i && p.uniform);
+    if (!wearing) drawUniform(gfx, rotY(move(mat(), f.closet.x - 0.02, 1.38, f.closet.z), Math.PI / 2), UNIFORM);
+  });
+}
+
+// Cops on the night shift carry flashlights, so you can see them coming
+function flashlights(dark) {
+  const cops = [...people.values()].filter((p) => p.shown && p.card.kind === 'cop').map((p) => ({ p, d: Math.hypot(p.x - me.x, p.z - me.z) }));
+  for (const { p } of cops) p.torch = dark && !p.pose && !p.car && !inBar(p.x, p.z) && !inStation(p.x, p.z);
+  for (const { p } of cops.filter(({ p, d }) => p.torch && d < 45).sort((a, b) => a.d - b.d).slice(0, 4)) {
+    const f = [-Math.sin(p.yaw), -Math.cos(p.yaw)];
+    for (const [far, up, bright, size] of [[2.2, 0.7, 0.9, 4], [5, 0.9, 0.6, 5.5]]) gfx.flash(p.x + f[0] * far, p.y + up, p.z + f[1] * far, [bright, bright * 0.92, bright * 0.7], size);
+  }
+}
+
 let before = performance.now(), spinner = 0;
 function frame(ms) {
   requestAnimationFrame(frame);
@@ -682,6 +755,7 @@ function frame(ms) {
     // Behind the menu: a slow look at Dale's from across the street
     spinner += dt;
     const camera = rotX(rotY(move(mat(), 3.5 + Math.sin(spinner * 0.12) * 4, 2.5, 34), 0.28 + Math.sin(spinner * 0.12) * 0.1), 0.05);
+    gfx.sky = MENU_SKY;
     ambience({ playing: false });
     poseCars(dt, t);
     drawCars(gfx, t, dt, [camera[12], camera[13], camera[14]]);
@@ -702,15 +776,19 @@ function frame(ms) {
     me.pitch = lerp(me.pitch, -0.12, k);
   }
   look();
+  gfx.sky = skyAt(status.clock);
 
-  const dead = status.dead > 0, inCar = riding();
+  const dead = status.dead > 0, inCar = riding(), lying = status.rest && status.rest.how !== 'work';
   if (!dead && $('bigTitle').textContent === 'WASTED' && !$('big').hidden) big(null);
   shake = Math.max(0, shake - dt * 1.3);
   const pace = Math.hypot(me.vx, me.vz), bob = me.grounded && !inCar ? Math.min(1, pace / 5) : 0;
-  const eye = inCar ? PLAYER.eye - (dead ? 0.25 : 0) : dead ? 0.35 : status.stun > 0 ? lerp(0.5, eyeHeight(), clamp(1 - status.stun / 0.5, 0, 1)) : eyeHeight();
+  const eye = lying ? 0.32 : inCar ? PLAYER.eye - (dead ? 0.25 : 0) : dead ? 0.35 : status.stun > 0 ? lerp(0.5, eyeHeight(), clamp(1 - status.stun / 0.5, 0, 1)) : eyeHeight();
   me.eyeNow = lerp(me.eyeNow ?? eye, eye, 1 - Math.exp(-13 * dt));
   const lean = inCar ? tilt(me.yaw) : { pitch: 0, roll: 0 };
-  const camera = move(mat(), me.x, me.y + me.eyeNow + Math.abs(Math.sin(me.walk)) * 0.045 * bob, me.z);
+  if (lying) me.eyeNow = eye;
+  // In bed your head is on the pillow, not in the middle of the mattress
+  const pillow = lying ? 0.66 : 0;
+  const camera = move(mat(), me.x + Math.sin(me.bedYaw) * pillow, me.y + me.eyeNow + Math.abs(Math.sin(me.walk)) * 0.045 * bob, me.z + Math.cos(me.bedYaw) * pillow);
   rotY(camera, me.yaw + Math.sin(t * 41) * 0.012 * shake);
   rotX(camera, me.pitch + lean.pitch + Math.sin(t * 53) * 0.012 * shake);
   rotZ(camera, (dead ? (inCar ? 0.5 : 1.1) : 0) + lean.roll + Math.sin(t * 37) * 0.02 * shake);
@@ -721,14 +799,16 @@ function frame(ms) {
     drawPerson(gfx, { look: { wide: 1, size: 1, pants: '#2b3350', ...me.look }, base: at.base, seat: inCar.seat, turn: 0, wheel: c.steer * 2.6, headless: true, hideArms: inCar.seat !== 0, pose: dead ? 'dead' : status.stun > 0 ? 'stun' : '', speed: 0, walk: 0, pitch: 0, flags: 0, t, id: me.id });
   }
 
+  flashlights(gfx.sky.lamps > 0.6);
   const tags = [];
   for (const [id, p] of people) {
     if (!p.shown) continue;
     drawPerson(gfx, { ...p, id, t, hideArms: cuffTarget() === id });
-    const top = p.y + (p.pose === 'dead' || p.pose === 'stun' ? 0.8 : 2.05);
+    const top = p.y + (['dead', 'stun', 'sleep'].includes(p.pose) ? 0.8 : 2.05);
     const d = Math.hypot(p.x - me.x, p.z - me.z), b = bubbles.get(id);
-    if (b && b.until > t && d < 26 && canSee(me.x, me.y + me.eyeNow, me.z, p.x, p.y + 1.7, p.z, city.solids)) tags.push({ key: `b${id}`, kind: 'bubble', who: p.card.kind === 'player' ? '' : p.card.name, text: b.text, x: p.x, y: top, z: p.z });
-    if (p.card.kind === 'player') tags.push({ key: `n${id}`, kind: 'name', text: p.card.name, x: p.x, y: top, z: p.z });
+    // You can only read what people say if you see them. In Dale's back room you can hear the bar through the wall.
+    if (b && b.until > t && d < 26 && ((d < 14 && inBack(me.x, me.z)) || canSee(me.x, me.y + me.eyeNow, me.z, p.x, p.y + 1.7, p.z, city.solids))) tags.push({ key: `b${id}`, kind: 'bubble', who: p.card.kind === 'player' ? '' : p.card.name, text: b.text, x: p.x, y: top, z: p.z });
+    if (p.card.kind === 'player') tags.push({ key: `n${id}`, kind: 'name', text: p.pose === 'sleep' ? `${p.card.name} · zzz` : p.card.name, x: p.x, y: top, z: p.z });
   }
   for (const [id, b] of bubbles) if (b.until < t) bubbles.delete(id);
   for (const [id, type, x, y, z, yaw] of items) {
@@ -739,8 +819,9 @@ function frame(ms) {
   }
   drawEffects(dt);
   drawCuffs(dt);
+  drawPlaces(dt);
 
-  const hands = !dead && status.stun <= 0 && !(inCar && inCar.seat === 0) && (cuffing() || (status.cuff?.hands !== 2 && status.hold !== 'cuff'));
+  const hands = !dead && !lying && status.stun <= 0 && !(inCar && inCar.seat === 0) && (cuffing() || (status.cuff?.hands !== 2 && status.hold !== 'cuff'));
   if (hands && cuffing()) {
     gfx.target = gfx.hands;
     drawCuffing(gfx, camera, t, dt, mouse.fire);
@@ -765,13 +846,21 @@ function frame(ms) {
   drawTags(tags, vp);
   drawStatus(status, inCar?.seat === 0 ? null : inv.slots[me.sel], me.tazeAt - t, inv, strain);
   drawRide(hud);
+  const next = goal();
+  drawClock(status, next?.text, !morning() && status.clock > DAY.end - 30 || morning() && status.clock > DAY.work - 30);
+  drawRest(status.rest);
+  drawGoal(next && !status.rest && screen !== 'bag' && t > upAt ? { ...next, d: Math.hypot(next.x - me.x, next.z - me.z) } : null, vp);
   hearCars(t);
   const aimer = (me.item === 'gun' || me.item === 'taser') && inCar?.seat !== 0;
   $('cross').className = aimer ? '' : 'dot';
   $('cross').style.setProperty('--gap', `${4 + pace * 1.6 + me.kick * 8}px`);
   $('cross').style.opacity = me.ads > 0.6 || dead || busy() ? 0 : 0.9;
-  ambience({ playing: true, inside: inBar(me.x, me.z), barDistance: Math.hypot(me.x + 2, me.z - 14) - 8, hot: status.hot });
+  const hour = (status.clock / 60) % 24, indoors = inBar(me.x, me.z) || inStation(me.x, me.z) || inHome(me.x, me.z);
+  ambience({
+    playing: true, inside: inBar(me.x, me.z), barDistance: Math.hypot(me.x + 2, me.z - 14) - 8, hot: status.hot,
+    nature: hour > 5 && hour < 12 ? 'birds' : hour > 20 || hour < 5 ? 'crickets' : '', muffled: indoors,
+  });
 }
 requestAnimationFrame(frame);
 
-if (debug) window.offduty = { get me() { return me; }, get status() { return status; }, get inv() { return inv; }, get items() { return items; }, people: () => people, get aimed() { return aimed; }, get code() { return $('code').querySelector('b')?.textContent; }, copy, gfx, peek, get strain() { return strain; }, get links() { return links; }, cars: peekCars };
+if (debug) window.offduty = { get me() { return me; }, get status() { return status; }, get inv() { return inv; }, get items() { return items; }, people: () => people, get aimed() { return aimed; }, get code() { return $('code').querySelector('b')?.textContent; }, copy, gfx, peek, get strain() { return strain; }, get links() { return links; }, cars: peekCars, roster: () => roster, goal: () => (me && status ? goal() : null), get backOpen() { return backOpen; }, city };

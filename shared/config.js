@@ -3,6 +3,19 @@
 export const MAX_PLAYERS = 6; // you + up to 5 friends
 export const TICK_RATE = 20;
 
+// The clock. It only runs in the morning and at night: work and sleep get skipped.
+// Times of day are minutes after midnight, and keep counting up past it, so 28 * 60 is 4 AM.
+export const DAY = {
+  minute: 3, // how many real seconds one minute on the clock takes
+  wake: 7 * 60,
+  work: 9 * 60, // be at the station by now
+  evening: 18 * 60, // after work, at Dale's. From here to the end is 30 real minutes
+  nightShift: 21 * 60, // when more cops come out
+  lastCall: 27 * 60, // a reminder to go to bed
+  end: 28 * 60, // the night's over, wherever you are
+  nod: 1.4, // how long you're lying down before it skips ahead, in real seconds
+};
+
 export const PLAYER = {
   radius: 0.32,
   height: 1.75,
@@ -39,6 +52,8 @@ export const TASER = {
 
 export const COP = {
   count: 5,
+  night: 3, // this many more after dark
+  shift: 15, // seconds between them walking out of the station
   hp: 120,
   walk: 1.6,
   run: 5.3,
@@ -87,6 +102,7 @@ export const CUFFS = {
 
 export const JAIL = {
   sentence: 180, // how long until they let you go on their own
+  morning: 25, // ...and how long you still have to sit there if you slept it off
   doorOpen: 12, // the cell door swings shut again after this
   rebuild: 100, // how long the hole in the wall stays after someone drives through it
   pins: 4,
@@ -137,6 +153,11 @@ export const CAR_STYLES = {
   sport: { top: 1.24, accel: 1.35, grip: 1.08, mass: 0.9, roof: [1.48, -0.3, 1.05] },
   van: { top: 0.84, accel: 0.8, grip: 0.9, mass: 1.45, roof: [1.78, -0.6, 2.08] },
 };
+
+// One for each player, so you can tell your friends apart: your shirt, your front door and your blanket.
+export const PLAYER_COLORS = ['#d8553f', '#3f86c4', '#e0b03a', '#53a05f', '#9458b5', '#e08bb0'];
+
+export const UNIFORM = { shirt: '#2b3f73', pants: '#1d2540', style: 'police' };
 
 export const INVENTORY = { hotbar: 3, bag: 9 };
 

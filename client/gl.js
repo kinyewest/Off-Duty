@@ -2,6 +2,8 @@
 // Everything in the game is one of four shapes (box, cylinder, sphere, soft box), stretched and colored.
 import { mat, move, rotX, rotY, rotZ, scale, mul, ortho, invertRigid, rgb } from './math.js';
 import { BAR, POLICE } from '../shared/city.js';
+import { HOME } from '../shared/home.js';
+import { skyAt } from './sky.js';
 
 // Shader code for "is this spot inside that building?" so street light stays out and lamp light stays in.
 const indoors = (b) => `(step(${(b.x0 + 0.28).toFixed(2)}, vPos.x) * step(vPos.x, ${(b.x1 - 0.28).toFixed(2)}) *
@@ -114,13 +116,12 @@ void main() {
 }`;
 
 const SKY = `
-uniform vec3 uSun;
+uniform vec3 uSun, uLow, uMid, uTop, uGlow;
 vec3 sky(vec3 d) {
   float h = max(d.y, 0.0);
-  vec3 c = mix(vec3(0.95, 0.42, 0.26), vec3(0.42, 0.20, 0.42), smoothstep(0.0, 0.22, h));
-  c = mix(c, vec3(0.07, 0.07, 0.20), smoothstep(0.15, 0.75, h));
+  vec3 c = mix(mix(uLow, uMid, smoothstep(0.0, 0.22, h)), uTop, smoothstep(0.15, 0.75, h));
   float s = max(dot(d, uSun), 0.0);
-  return c * 0.62 + vec3(1.0, 0.5, 0.2) * (pow(s, 6.0) * 0.18 + pow(s, 60.0) * 0.3);
+  return c + uGlow * (pow(s, 6.0) * 0.18 + pow(s, 60.0) * 0.3);
 }
 vec3 finish(vec3 c) {
   c *= 1.25;
@@ -133,6 +134,7 @@ precision highp float; precision highp sampler2DShadow;
 in vec3 vPos; in vec3 vNor; in vec4 vCol; flat in float vMat; in vec3 vSh;
 uniform vec3 uEye; uniform int uLights; uniform vec4 uLPos[${MAX_LIGHTS}]; uniform vec4 uLCol[${MAX_LIGHTS}];
 uniform sampler2DShadow uShadow; uniform float uShadowOn;
+uniform vec3 uLight, uUp, uDown; uniform float uLamps; // see sky.js
 out vec4 color;
 ${SKY}
 float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -146,8 +148,14 @@ float grid(vec2 p, float w) { // 1 on the lines, fading out when too far away to
   return max(l.x, l.y) * clamp(1.4 - max(f.x, f.y) * 2.2, 0.0, 1.0);
 }
 void main() {
+  if (vMat > 5.5) { // a window with nothing but sky behind it
+    vec3 d = normalize(vPos - uEye);
+    color = vec4(finish(sky(normalize(vec3(d.x, max(d.y, 0.02), d.z)))), 1.0);
+    return;
+  }
   vec3 n = normalize(vNor), a = abs(n);
   vec3 base = pow(vCol.rgb, vec3(2.2));
+  float glow = vCol.a, glass = 0.0;
   vec2 uv = a.y > 0.6 ? vPos.xz : a.x > a.z ? vPos.zy : vPos.xy;
   if (vMat > 0.5 && vMat < 1.5) {
     vec2 b = uv / vec2(0.44, 0.17);
@@ -162,11 +170,21 @@ void main() {
     float row = floor(b.y / 0.19);
     base *= 0.8 + 0.25 * hash(vec2(row, 3.0)) + 0.16 * noise(vec2(b.x * 2.0 + row * 7.0, b.y * 26.0));
     base *= 1.0 - 0.45 * grid(vec2(0.5, b.y / 0.19), 0.03);
+  } else if (vMat > 4.5) { // only lights up after dark
+    glass = step(a.y, 0.5);
+    if (glass > 0.5 && vPos.y < 2.75) { // shop windows have shelves and boxes and who knows what behind them
+      float n1 = hash(vec2(floor(uv.x / 0.62), 3.0)), n2 = hash(vec2(floor(uv.x / 0.34), 9.0));
+      float stuff = max(step(uv.y, 0.95 + 0.75 * n1) * step(0.35, n1), step(uv.y, 1.1 + 0.2 * n2) * step(0.2, n2));
+      base *= mix(1.0, 0.3 + 0.18 * n2, stuff) * (0.45 + 0.42 * smoothstep(0.6, 2.7, uv.y));
+      base *= 1.0 - 0.85 * grid(vec2(uv.x / 1.9, 0.5), 0.02);
+    }
+    base = mix(vec3(0.03, 0.045, 0.075), base, uLamps);
+    glow *= uLamps;
   } else if (vMat > 3.5) {
     base *= 0.88 + 0.16 * noise(uv * 2.3) + 0.08 * hash(floor(uv / 1.5));
     base *= 1.0 - 0.32 * grid(uv / 1.5, 0.012);
   }
-  float in1 = max(${indoors(BAR)}, ${indoors(POLICE)});
+  float in1 = max(max(${indoors(BAR)}, ${indoors(POLICE)}), ${indoors(HOME)});
 
   float sun = max(dot(n, uSun), 0.0);
   if (uShadowOn > 0.5 && sun > 0.0) {
@@ -177,9 +195,9 @@ void main() {
       sun *= mix(s / 9.0, 1.0, smoothstep(0.42, 0.49, max(e.x, e.y)));
     }
   } else if (in1 > 0.5) sun = 0.0;
-  vec3 outAmb = mix(vec3(0.30, 0.20, 0.22), vec3(0.34, 0.33, 0.55), n.y * 0.5 + 0.5);
+  vec3 outAmb = mix(uDown, uUp, n.y * 0.5 + 0.5);
   vec3 inAmb = mix(vec3(0.14, 0.09, 0.07), vec3(0.20, 0.14, 0.12), n.y * 0.5 + 0.5);
-  vec3 light = mix(outAmb, inAmb, in1) + vec3(1.5, 0.80, 0.46) * sun;
+  vec3 light = mix(outAmb, inAmb, in1) + uLight * sun;
   for (int i = 0; i < uLights; i++) {
     bool inside = uLCol[i].w > 0.5;
     float share = uLCol[i].w > 1.5 ? 1.0 : inside ? mix(0.12, 1.0, in1) : 1.0 - in1;
@@ -191,8 +209,10 @@ void main() {
     light += uLCol[i].rgb * fall * share * (0.2 + 0.8 * max(dot(n, normalize(d)), 0.0));
   }
   vec3 view = normalize(uEye - vPos);
-  vec3 c = base * light + base * vCol.a * 1.8;
-  c += vec3(0.10, 0.08, 0.14) * pow(1.0 - max(dot(n, view), 0.0), 3.0) * (1.0 - in1) * 0.6;
+  vec3 c = base * light + base * glow * 1.8;
+  // Glass reflects a bit of sky
+  if (glass > 0.5) { vec3 r = reflect(-view, n); r.y = abs(r.y) + 0.12; c += sky(normalize(r)) * (0.16 + 0.6 * pow(1.0 - max(dot(n, view), 0.0), 3.0)); }
+  c += uUp * 0.2 * pow(1.0 - max(dot(n, view), 0.0), 3.0) * (1.0 - in1);
   float dist = length(uEye - vPos);
   float fog = (1.0 - exp(-pow(dist / 95.0, 1.8))) * 0.85;
   c = mix(c, sky(normalize(vec3(-view.x, max(-view.y, 0.02), -view.z))), fog * (1.0 - in1));
@@ -212,11 +232,15 @@ void main() {
   vDir = mat3(uCam) * vec3(p * uTan, -1.0); gl_Position = vec4(p, 0.99999, 1.0);
 }`;
 const SKY_FRAG = `#version 300 es
-precision highp float; in vec3 vDir; out vec4 color; ${SKY}
+precision highp float; in vec3 vDir; out vec4 color; uniform float uStars, uMoon; ${SKY}
 void main() {
   vec3 d = normalize(vDir); vec3 c = sky(d);
-  vec3 g = floor(d * 150.0); float h = fract(sin(dot(g, vec3(12.99, 78.23, 37.72))) * 43758.5453);
-  c += vec3(step(0.9985, h) * smoothstep(0.25, 0.7, d.y) * 0.7);
+  vec3 g = floor(d * 230.0); float h = fract(sin(dot(g, vec3(12.99, 78.23, 37.72))) * 43758.5453);
+  c += vec3(0.85, 0.9, 1.0) * step(0.9986, h) * fract(h * 7919.0) * smoothstep(0.08, 0.5, d.y) * uStars;
+  // The moon, with a bite out of it
+  float disc = smoothstep(0.99925, 0.99945, dot(d, uSun)), bite = smoothstep(0.9989, 0.9993, dot(d, normalize(uSun + vec3(0.022, 0.012, 0.0))));
+  c = mix(c, vec3(0.95, 0.95, 0.86), disc * (1.0 - bite * 0.93) * uMoon);
+  c += vec3(1.0, 0.8, 0.5) * disc * (1.0 - uMoon) * 1.5;
   color = vec4(finish(c), 1.0);
 }`;
 
@@ -226,9 +250,7 @@ export class Renderer {
     const gl = this.gl = canvas.getContext('webgl2', { antialias: true, alpha: false, powerPreference: 'high-performance' });
     if (!gl) throw new Error('This PC could not start 3D graphics (WebGL 2).');
     this.quality = 'high';
-    this.sun = [-0.52, 0.5, 0.69];
-    const l = Math.hypot(...this.sun);
-    this.sun = this.sun.map((v) => v / l);
+    this.sky = skyAt(18.3 * 60);
     this.main = this.program(VERT, FRAG);
     this.signs = this.program(SIGN_VERT, SIGN_FRAG);
     this.skyP = this.program(SKY_VERT, SKY_FRAG);
@@ -334,7 +356,7 @@ export class Renderer {
     for (const s of [this.moving, this.hands]) for (const b of Object.values(s)) b.upload(gl.DYNAMIC_DRAW);
 
     // Where the sun is looking from. Snapped to whole shadow pixels so edges don't crawl.
-    const [sx, sy, sz] = this.sun;
+    const { sky } = this, [sx, sy, sz] = sky.sun;
     const yaw = Math.atan2(sx, sz), pitch = -Math.asin(sy);
     const sunCam = rotX(rotY(mat(), yaw), pitch);
     const rot = invertRigid(sunCam), texel = (SHADOW_HALF * 2) / this.shadowSize;
@@ -349,7 +371,12 @@ export class Renderer {
     const { p, u } = this.main;
     gl.useProgram(p);
     gl.uniformMatrix4fv(u.uSunVP, false, sunVP);
-    gl.uniform3fv(u.uSun, this.sun);
+    const paint = (u) => { for (const [name, v] of [['uSun', sky.sun], ['uLow', sky.low], ['uMid', sky.mid], ['uTop', sky.top], ['uGlow', sky.glow]]) gl.uniform3fv(u[name], v); };
+    paint(u);
+    gl.uniform3fv(u.uLight, sky.light);
+    gl.uniform3fv(u.uUp, sky.up);
+    gl.uniform3fv(u.uDown, sky.down);
+    gl.uniform1f(u.uLamps, sky.lamps);
     gl.uniform3fv(u.uEye, eye);
     gl.uniform1i(u.uShadow, 0);
     gl.activeTexture(gl.TEXTURE0);
@@ -373,11 +400,13 @@ export class Renderer {
     gl.clear(gl.DEPTH_BUFFER_BIT | gl.COLOR_BUFFER_BIT);
 
     const near = [...this.flashes, ...this.lights
+      .filter((l) => l.inside || sky.lamps > 0.02)
       .map((l) => ({ ...l, d: Math.hypot(l.x - eye[0], l.z - eye[2]) })).sort((a, b) => a.d - b.d)].slice(0, MAX_LIGHTS);
     const lp = new Float32Array(MAX_LIGHTS * 4), lc = new Float32Array(MAX_LIGHTS * 4);
     near.forEach((l, i) => {
       lp.set([l.x, l.y, l.z, l.radius], i * 4);
-      lc.set([l.color[0] * l.power, l.color[1] * l.power, l.color[2] * l.power, l.any ? 2 : l.inside ? 1 : 0], i * 4);
+      const power = l.power * (l.any || l.inside ? 1 : sky.lamps);
+      lc.set([l.color[0] * power, l.color[1] * power, l.color[2] * power, l.any ? 2 : l.inside ? 1 : 0], i * 4);
     });
     const viewM = invertRigid(camera), vp = mul(projection, viewM);
     gl.uniformMatrix4fv(u.uVP, false, vp);
@@ -390,7 +419,9 @@ export class Renderer {
     gl.useProgram(this.skyP.p);
     gl.uniformMatrix4fv(this.skyP.u.uCam, false, camera);
     gl.uniform2f(this.skyP.u.uTan, 1 / projection[0], 1 / projection[5]);
-    gl.uniform3fv(this.skyP.u.uSun, this.sun);
+    paint(this.skyP.u);
+    gl.uniform1f(this.skyP.u.uStars, sky.stars);
+    gl.uniform1f(this.skyP.u.uMoon, sky.moon);
     gl.depthFunc(gl.LEQUAL);
     gl.bindVertexArray(this.emptyVao);
     gl.drawArrays(gl.TRIANGLES, 0, 3);

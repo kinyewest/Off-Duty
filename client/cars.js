@@ -344,8 +344,12 @@ export function drawCars(gfx, t, dt, eye) {
     drawCar(gfx, { ...c, back: c.speed < -0.3 || (c.input?.gas < 0 && c.speed < 0.5), siren: c.style === 'police' && c.on }, c.wheels, c.body, t, d < 22);
     if (!c.on || lamps > 3 || d > 45) continue;
     lamps++;
-    const beam = fromCar(c, 0, -HZ - 3.4);
-    gfx.flash(beam.x, c.y + 1, beam.z, [0.75, 0.66, 0.44], 7.5);
+    // Headlights only show up once it gets dark
+    const dark = gfx.sky.lamps;
+    for (const [far, bright, size] of dark > 0.05 ? [[3.4, 0.95, 7.5], [8.5, 0.7, 9]] : []) {
+      const beam = fromCar(c, 0, -HZ - far), k = bright * dark;
+      gfx.flash(beam.x, c.y + 1, beam.z, [k, k * 0.88, k * 0.6], size);
+    }
     if (c.style === 'police' && d < 30) {
       const on = Math.floor(t * 5) % 2, bar = fromCar(c, on ? -0.5 : 0.5, 0.2);
       gfx.flash(bar.x, c.y + 2, bar.z, on ? [1.5, 0.15, 0.2] : [0.15, 0.3, 1.7], 9);

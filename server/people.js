@@ -1,4 +1,5 @@
 // Everyone who lives in Tipsy City: names, jobs, personalities, and what they say.
+import { UNIFORM } from '../shared/config.js';
 
 export const TOWNSFOLK = [
   ['Marge Pickett', 'retired bus driver', 'grumpy'],
@@ -37,7 +38,8 @@ export const TOWNSFOLK = [
   ['Neville', 'owns 40 clocks', 'weird'],
 ];
 
-export const COPS = ['Officer Dunn', 'Officer Mills', 'Sgt. Kowalski', 'Officer Park', 'Officer Boone', 'Officer Tate', 'Cpl. Ortiz', 'Officer Nash'];
+export const COPS = ['Officer Dunn', 'Officer Mills', 'Sgt. Kowalski', 'Officer Park', 'Officer Boone', 'Officer Tate', 'Cpl. Ortiz', 'Officer Nash',
+  'Officer Quill', 'Sgt. Barlow', 'Officer Finch', 'Officer Vega'];
 
 export const LINES = {
   grumpy: ['What do you want?', 'My taxes pay for you, you know.', 'Keep walking.'],
@@ -49,7 +51,14 @@ export const LINES = {
   nervous: ['Am I in trouble?!', 'I didn\'t do it. Whatever it is.', 'Is that thing loaded?'],
   weird: ['The pigeons know.', 'I dreamed about you. You were a boat.', 'Smell that? Thursday.'],
   cop: ['Enjoy your night off.', 'Stay out of trouble. For once.', 'Cap says hi. He\'s still mad.', 'Don\'t make me do paperwork.'],
-  dale: ['Usual? Taps are busted tonight. Come back soon.', 'Rough shift, huh?', 'Whatever you did, I didn\'t see it.', 'Back room\'s open if you need it.'],
+  dale: ['Usual? Taps are busted tonight. Come back soon.', 'Rough shift, huh?', 'Whatever you did, I didn\'t see it.', 'If you\'re ever in trouble, just ask. I\'ve got a back room.'],
+  // Before work
+  daleMorning: ['Bit early, isn\'t it?', 'Don\'t you have a job?', 'We open when you get off work.'],
+  copMorning: ['You\'re gonna be late.', 'Captain\'s in a mood today.', 'Oh good. You\'re alive.'],
+  uniform: ['Morning, officer.', 'Nice hat.', 'Is that a costume?', 'Oh no. What did I do?', 'You clean up okay!'],
+  // Dale, when somebody needs the back room
+  hide: ['Get in the back. Quick.', 'In the back. You were never here.', 'Again? Go. GO.'],
+  cover: ['Nobody back there but the rats.', 'Haven\'t seen them. Want a drink?', 'They went that way. No, the other way.', 'You got a warrant?'],
 };
 
 // Things people say about cars, usually yours
@@ -83,8 +92,10 @@ export const COP_TYPES = {
 export const COP_TYPE_OF = {
   'Officer Dunn': 'greedy', 'Officer Mills': 'softie', 'Sgt. Kowalski': 'buddy', 'Officer Park': 'joker',
   'Officer Boone': 'greedy', 'Officer Tate': 'softie', 'Cpl. Ortiz': 'buddy', 'Officer Nash': 'joker',
+  'Officer Quill': 'joker', 'Sgt. Barlow': 'greedy', 'Officer Finch': 'softie', 'Officer Vega': 'buddy',
 };
 export const TALK_LINES = {
+  early: ['Really? BEFORE work?', 'It\'s not even nine yet.', 'You\'re on shift in an hour. What is WRONG with you?'],
   caught: [
     ['Really? On your night off?', 'You again. Give me one reason.', 'Hands where I can see them.'],
     ['Somebody got SHOT. Start talking.', 'This is bad. Like, really bad.'],
@@ -121,8 +132,5 @@ export function randomLook(rnd) {
   };
 }
 
-export const copLook = (rnd) => ({ ...randomLook(rnd), shirt: '#2b3f73', pants: '#1d2540', style: 'police' });
+export const copLook = (rnd) => ({ ...randomLook(rnd), ...UNIFORM });
 export const DALE_LOOK = { skin: '#e0ac7e', hair: '#8c8c92', shirt: '#5a6b4a', pants: '#3a332c', style: 'dale', size: 1.03, wide: 1.25 };
-
-// Off-duty clothes for each player, so you can tell your friends apart.
-export const PLAYER_SHIRTS = ['#d8553f', '#3f86c4', '#e0b03a', '#53a05f', '#9458b5', '#e08bb0'];

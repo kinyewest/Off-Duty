@@ -49,6 +49,7 @@ export const cuffMethods = {
       this.say(c, 'Are you trying to cuff ME?!');
       return this.crime(p, 1, c);
     }
+    if (c.rest) this.getUp(c); // a rude way to wake up
     p.cuffing = { id: c.id, cuff: mine?.id || 0, at: this.t, last: this.t };
     c.heldBy = p.id;
     c.struggle = 0;

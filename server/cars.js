@@ -3,7 +3,7 @@
 // If a player is driving, their own game window moves the car and tells us where it is. We move all
 // the others: traffic, parked cars that got hit, and cars somebody jumped out of.
 import { CAR, CAR_STYLES, PLAYER, JAIL } from '../shared/config.js';
-import { PARKED, LANES, WEAK, EDGE, groundHeight, setCellWall, setProp, inCell } from '../shared/city.js';
+import { PARKED, LANES, WEAK, EDGE, inTown, groundHeight, setCellWall, setProp, inCell } from '../shared/city.js';
 import { rayBox, canSee } from '../shared/physics.js';
 import { SEATS, SEAT_DROP, fromCar, toCar, speedOf, forwardSpeed, gapTo, massOf, wheelHeights, steerLimit, overlap, stepCars, rayCar } from '../shared/car.js';
 import { CAR_LINES } from './people.js';
@@ -144,7 +144,7 @@ export const carMethods = {
     });
   },
   canStand(x, z, r = 0.34) {
-    if (Math.abs(x) > EDGE.x - r || Math.abs(z) > EDGE.z - r) return false;
+    if (!inTown(x, z, r)) return false;
     if (this.city.solids.some((s) => s.y0 < 1.7 && s.y1 > 0.5 && x + r > s.x0 && x - r < s.x1 && z + r > s.z0 && z - r < s.z1)) return false;
     return ![...this.cars.values()].some((c) => gapTo(c, x, z) < r - 0.02);
   },
@@ -315,7 +315,7 @@ export const carMethods = {
   },
   stepFling(c, dt) {
     const f = c.fling, x = c.x + f.vx * dt, z = c.z + f.vz * dt;
-    const hit = Math.abs(x) > EDGE.x || Math.abs(z) > EDGE.z ||
+    const hit = !inTown(x, z) ||
       this.city.solids.some((s) => s.y0 < c.y + 0.6 && s.y1 > c.y + 0.3 && x + 0.25 > s.x0 && x - 0.25 < s.x1 && z + 0.25 > s.z0 && z - 0.25 < s.z1);
     if (hit) { f.vx *= -0.3; f.vz *= -0.3; } else { c.x = x; c.z = z; }
     f.vy -= PLAYER.gravity * dt;
@@ -485,10 +485,7 @@ export const carMethods = {
   tidyUp() {
     for (const [id, at] of this.downProps) {
       const p = this.city.props[id];
-      if (this.t - at < 60 || !this.unseen(p.x, p.z, 20) || !this.canStand(p.x, p.z, 0.6)) continue;
-      this.downProps.delete(id);
-      setProp(this.city, id, false);
-      this.tell({ t: 'stand', id });
+      if (this.t - at > 60 && this.unseen(p.x, p.z, 20)) this.standUp(id);
     }
     let driving = 0;
     for (const car of this.cars.values()) {
@@ -504,6 +501,14 @@ export const carMethods = {
     if (!who) return;
     const lane = this.rnd() < 0.5 ? 0 : 1, i = Math.floor(this.rnd() * LANES[lane].length), at = LANES[lane][i];
     if (this.unseen(at.x, at.z, 25) && this.roomFor(at.x, at.z, 0, car) && this.roomFor(at.x, at.z, Math.PI / 2, car)) this.toLane(car, who, lane, i);
+  },
+  // Puts back something a car knocked over, unless something's in the way.
+  standUp(id) {
+    const p = this.city.props[id];
+    if (!this.canStand(p.x, p.z, 0.6)) return;
+    this.downProps.delete(id);
+    setProp(this.city, id, false);
+    this.tell({ t: 'stand', id });
   },
   // The hole in the cell gets fixed once everyone's out of the way. `now` skips the wait.
   fixWall(now = false) {

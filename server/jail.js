@@ -16,11 +16,13 @@ export const jailMethods = {
     p.stun = 0;
     for (const n of this.npcs.values()) if (n.target === p.id) Object.assign(n, { target: null, grab: 0, state: 'walk', path: null, waitUntil: this.t + 2 });
     const need = Math.min(3, (p.wanted >= 2 ? 3 : 2) + (p.ran ? 1 : 0));
-    this.startTalk(p, cop, 'arrest', need, `${this.of(TALK_LINES.caught[Math.min(2, p.wanted) - 1])} ${COP_TYPES[cop.type].hint}`);
+    const lines = this.isMorning() && p.wanted < 2 ? TALK_LINES.early : TALK_LINES.caught[Math.min(2, p.wanted) - 1];
+    this.startTalk(p, cop, 'arrest', need, `${this.of(lines)} ${COP_TYPES[cop.type].hint}`);
   },
 
   startTalk(p, cop, goal, need, text) {
     if (p.cuffing) this.endCuffing(p);
+    this.getUp(p);
     p.reloading = 0;
     p.talk = { npc: cop.id, goal, need, score: 0, round: 0, used: [], options: [], until: 0 };
     cop.talkWith = p.id;
@@ -126,8 +128,10 @@ export const jailMethods = {
   },
 
   // ---- The cell -----------------------------------------------------------------------
-  bust(p, cop) {
+  // `quiet` leaves out the announcement, for when you get caught between days
+  bust(p, cop, quiet = false) {
     this.fixWall(true); // no walking straight back out
+    this.getUp(p);
     if (p.talk) this.endTalk(p);
     if (p.cuffing) this.endCuffing(p);
     const k = this.cuffOf(p);
@@ -141,7 +145,7 @@ export const jailMethods = {
     const spot = CELL_SPOTS[[...this.players.keys()].indexOf(p.id) % CELL_SPOTS.length];
     this.teleport(p, spot.x, spot.z, 0);
     this.tell({ t: 'note', text: `${cop.name} locked up ${p.name}` });
-    this.send(p.id, { t: 'busted', by: cop.name });
+    if (!quiet) this.send(p.id, { t: 'busted', by: cop.name });
   },
 
   openCell() {
@@ -176,7 +180,7 @@ export const jailMethods = {
         p.wantedUntil = this.t + WANTED.duration;
         this.tell({ t: 'note', text: `${p.name} broke out of jail!` });
         this.send(p.id, { t: 'wanted', id: p.id });
-      } else if (this.t > p.jail.until) {
+      } else if (this.t > p.jail.until && !p.rest) {
         p.jail = null;
         if (p.talk) this.endTalk(p);
         this.takeEvidence(p);
@@ -201,9 +205,9 @@ export const jailMethods = {
   },
 
   // ---- Things in the city you can press E on --------------------------------------------
-  useSpot(p, id) {
+  useSpot(p, id, cuffed) {
     const s = this.city.spots.find((o) => o.id === id);
-    if (!s || Math.hypot(s.x - p.x, s.z - p.z) > PLAYER.reach + 0.8) return;
+    if (!s || Math.hypot(s.x - p.x, s.z - p.z) > PLAYER.reach + 0.8 || this.useNightSpot(p, s, cuffed) || cuffed) return;
     if (s.kind === 'pipe') {
       const k = this.leashOf(p);
       if (k && !p.cuffing) this.attach(p, k, { x: s.x, z: s.z });

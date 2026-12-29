@@ -90,6 +90,58 @@ export function big(title, text) {
   if (title) { $('bigTitle').textContent = title; $('bigText').textContent = text; }
 }
 
+// ---- The time, sleeping, and where to go next ---------------------------------------------
+const timeText = (minutes) => {
+  const h = Math.floor(minutes / 60) % 24, m = Math.floor(minutes % 60);
+  return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
+};
+const write = (id, text) => { if ($(id).textContent !== text) $(id).textContent = text; };
+export function drawClock({ clock, day }, goal, late) {
+  write('time', timeText(clock));
+  write('dayNow', `Day ${day}`);
+  write('goal', goal || '');
+  show('goal', !!goal);
+  $('time').classList.toggle('late', !!late);
+}
+const RESTING = { work: 'You\'re at work', bed: 'You\'re in bed', cot: 'You\'re in the back room', bunk: 'You\'re in bed, sort of' };
+export function drawRest(rest) {
+  const waiting = rest && rest.wait.length > 0;
+  $('sleep').className = !rest ? '' : waiting ? 'dozing' : 'asleep';
+  show('sleepText', waiting);
+  if (!waiting) return;
+  const names = rest.wait.length > 2 ? `${rest.wait.slice(0, -1).join(', ')} and ${rest.wait.at(-1)}` : rest.wait.join(' and ');
+  write('sleepWho', `${RESTING[rest.how]}. Waiting for ${names}`);
+  write('sleepOut', rest.how === 'work' ? 'to leave' : 'to get up');
+}
+// The black screen between days
+let cardOff = 0;
+export function dayCard(m) {
+  clearTimeout(cardOff);
+  show('day', !!m);
+  if (!m) return;
+  $('dayTitle').textContent = m.morning ? `Day ${m.day}` : 'After work';
+  $('dayTime').textContent = m.morning ? '7:00 AM' : '6:00 PM';
+  $('dayText').textContent = m.text;
+  $('day').getAnimations().forEach((a) => a.cancel());
+  $('day').animate([{ opacity: 1 }, { opacity: 1, offset: 0.68 }, { opacity: 0 }], { duration: 4200, fill: 'forwards' });
+  cardOff = setTimeout(() => show('day', false), 4200);
+}
+// A marker that floats over where you need to go, and slides along the edge of the screen when that's behind you
+export function drawGoal(g, vp) {
+  const on = !!g && g.d > 2.2;
+  show('marker', on);
+  if (!on) return;
+  let [x, y, , depth] = apply(vp, g.x, g.y, g.z);
+  if (depth < 0) { x = -x; y = -y; }
+  const far = Math.max(Math.abs(x) / 0.9, y > 0 ? y / 0.62 : -y / 0.5);
+  const off = depth < 0.1 || far > 1;
+  if (off) { x /= far; y /= far; }
+  $('marker').classList.toggle('off', off);
+  write('markerName', g.name);
+  write('markerFar', `${Math.round(g.d)} m`);
+  $('marker').style.transform = `translate(${((x + 1) / 2) * innerWidth}px, ${((1 - y) / 2) * innerHeight}px) translate(-50%, -100%)`;
+}
+
 const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 export function drawStatus(me, item, tazeLeft, inv, strain) {
   $('hp').style.width = `${me.hp}%`;
@@ -98,7 +150,7 @@ export function drawStatus(me, item, tazeLeft, inv, strain) {
   if (me.wanted) {
     $('wanted').classList.toggle('cool', !me.hot);
     $('stars').textContent = ['', 'WANTED', 'WANTED: ARMED & DANGEROUS', 'ESCAPED PRISONER'][me.wanted];
-    $('heat').textContent = me.hot ? 'Cops know where you are' : `They lost you. Lay low for ${clock(me.left)}`;
+    $('heat').textContent = me.hot ? 'Cops know where you are' : me.wanted >= 3 ? 'They lost you. Stay out of sight' : `They lost you. Lay low for ${clock(me.left)}`;
   }
   const bar = strain > 0.05 ? strain : me.grab;
   show('grab', bar > 0.02);

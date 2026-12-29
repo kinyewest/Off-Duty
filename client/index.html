@@ -20,7 +20,13 @@
     <div id="prompt" hidden><kbd>E</kbd><span id="promptText"></span></div>
     <div id="stuck" hidden></div>
     <div id="grab" hidden><span id="grabText"></span><div><i id="grabBar"></i></div></div>
-    <div id="feed"></div>
+    <div id="marker" hidden><b id="markerName"></b><span id="markerFar"></span><i></i></div>
+    <div id="sleep"></div>
+    <p id="sleepText" hidden><b id="sleepWho"></b><span><kbd>E</kbd> <span id="sleepOut"></span></span></p>
+    <div id="corner">
+      <div id="clock"><b id="time"></b><span id="dayNow"></span><p id="goal" hidden></p></div>
+      <div id="feed"></div>
+    </div>
     <div id="code" hidden></div>
     <div id="health"><i id="hp"></i></div>
     <div id="ride" hidden><b id="mph"></b><span>mph</span><div><i id="carHp"></i></div></div>
@@ -42,6 +48,7 @@
     <div id="talkOptions"></div>
   </section>
 
+  <div id="day" hidden><small id="dayTitle"></small><h2 id="dayTime"></h2><p id="dayText"></p></div>
   <div id="big" hidden><h2 id="bigTitle"></h2><p id="bigText"></p></div>
 
   <section id="bag" class="panel" hidden>

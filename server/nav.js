@@ -1,10 +1,11 @@
 // Pathfinding: how pedestrians and cops get around without walking into walls.
-import { EDGE, isRoad, isCrosswalk, inBar, inStation } from '../shared/city.js';
+import { TOWN, inTown, isRoad, isCrosswalk, inBar, inStation } from '../shared/city.js';
+import { inHome } from '../shared/home.js';
 import { gapTo } from '../shared/car.js';
 
 const CELL = 0.5;
-const W = Math.round((EDGE.x * 2) / CELL);
-const H = Math.round((EDGE.z * 2) / CELL);
+const W = Math.round((TOWN.x1 - TOWN.x0) / CELL);
+const H = Math.round((TOWN.z1 - TOWN.z0) / CELL);
 const ROAD_COST = 4;
 const DIRS = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, 1.414], [1, -1, 1.414], [-1, 1, 1.414], [-1, -1, 1.414]];
 
@@ -22,7 +23,7 @@ export class Nav {
     for (let j = 0; j < H; j++) {
       for (let i = 0; i < W; i++) {
         const x = this.x(i), z = this.z(j);
-        if (walls.some((s) => x > s.x0 - pad && x < s.x1 + pad && z > s.z0 - pad && z < s.z1 + pad)) continue;
+        if (!inTown(x, z) || walls.some((s) => x > s.x0 - pad && x < s.x1 + pad && z > s.z0 - pad && z < s.z1 + pad)) continue;
         const road = isRoad(x, z) && !isCrosswalk(x, z);
         this.cost[j * W + i] = road ? ROAD_COST : 1;
       }
@@ -33,7 +34,7 @@ export class Nav {
       const x = this.x(c % W), z = this.z(Math.floor(c / W));
       if (inBar(x, z)) {
         if (x > -6 && z > 11.5) this.bar.push(c);
-      } else if (!isRoad(x, z) && !inStation(x, z)) this.sidewalk.push(c);
+      } else if (!isRoad(x, z) && !inStation(x, z) && !inHome(x, z)) this.sidewalk.push(c);
     }
     this.g = new Float32Array(W * H);
     this.from = new Int32Array(W * H);
@@ -41,12 +42,12 @@ export class Nav {
     this.run = 0;
   }
 
-  x(i) { return -EDGE.x + (i + 0.5) * CELL; }
-  z(j) { return -EDGE.z + (j + 0.5) * CELL; }
+  x(i) { return TOWN.x0 + (i + 0.5) * CELL; }
+  z(j) { return TOWN.z0 + (j + 0.5) * CELL; }
 
   cell(x, z) {
-    const i = Math.min(W - 1, Math.max(0, Math.floor((x + EDGE.x) / CELL)));
-    const j = Math.min(H - 1, Math.max(0, Math.floor((z + EDGE.z) / CELL)));
+    const i = Math.min(W - 1, Math.max(0, Math.floor((x - TOWN.x0) / CELL)));
+    const j = Math.min(H - 1, Math.max(0, Math.floor((z - TOWN.z0) / CELL)));
     return j * W + i;
   }
 

@@ -14,8 +14,9 @@ const MAX_WRONG_CODES = 5;
 const TOKENS_PER_SECOND = 150; // most messages one player may send
 
 export class Game {
-  constructor({ discoveryPort = DISCOVERY_PORT, door = '0.0.0.0' } = {}) {
+  constructor({ discoveryPort = DISCOVERY_PORT, door = '0.0.0.0', start = 'morning' } = {}) {
     this.discoveryPort = discoveryPort;
+    this.begin = start; // when the first day starts, see server/nights.js
     this.door = door; // who can knock: 0.0.0.0 is everyone on the network, 127.0.0.1 is just this PC
     this.links = new Map(); // player id -> connection
     this.sim = null;
@@ -27,7 +28,7 @@ export class Game {
 
   start() {
     this.stop();
-    this.sim = new Sim({ send: (id, msg) => this.links.get(id)?.send(typeof msg === 'string' ? msg : JSON.stringify(msg)) });
+    this.sim = new Sim({ start: this.begin, send: (id, msg) => this.links.get(id)?.send(typeof msg === 'string' ? msg : JSON.stringify(msg)) });
     let last = performance.now(), owed = 0;
     this.timer = setInterval(() => {
       const now = performance.now();
