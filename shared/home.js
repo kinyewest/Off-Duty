@@ -85,7 +85,8 @@ export function buildHome({ box, deco, solid, show, signs, lights, spots, MAT, C
   signs.push({ text: 'SINCE 1987', w: 0.8, h: 0.15, face: 'n', color: '#8c1f2b', x: 21.43, y: 1.27, z: 48.59 });
   box(17.6, CURB, 45.1, 18.5, 0.52, 47.7, 0x5f6b45); // the couch nobody admits to owning
   deco(17.5, CURB, 45.1, 17.8, 1.0, 47.7, 0x525d3b);
-  for (const z of [45.75, 47.05]) show('soft', 18.15, 0.58, z, 0.72, 0.2, 1.24, 0x6d7a50);
+  for (const z of [45.75, 47.05]) show('bevel', 18.15, 0.58, z, 0.74, 0.22, 1.24, 0x6d7a50);
+  for (const z of [45.18, 47.62]) show('bevel', 18.08, 0.68, z, 0.86, 0.32, 0.18, 0x525d3b); // armrests
   FLATS.forEach((f, i) => { // mailboxes
     const y = 1.45 - Math.floor(i / 3) * 0.42, z = 45.2 + (i % 3) * 0.5;
     deco(25.2, y - 0.18, z - 0.22, 25.35, y + 0.18, z + 0.22, f.color);
@@ -129,7 +130,7 @@ export function buildHome({ box, deco, solid, show, signs, lights, spots, MAT, C
     put(0.1, 0.4, 0.3, 1.18, 0.57, 2.42, 0xe9e4d6);
     put(0.07, 0.46, 1.05, 1.21, 0.62, 2.46, color);
     const pillow = f.at(0.64, 0.6);
-    show('soft', pillow.x, 0.64, pillow.z, 0.74, 0.17, 0.44, 0xf7f3e8);
+    show('bevel', pillow.x, 0.64, pillow.z, 0.74, 0.18, 0.44, 0xf7f3e8);
 
     // Nightstand and the alarm clock you hate
     put(1.3, CURB, 0.28, 1.72, 0.6, 0.68, 0x7a5232, wood); block(1.3, 0.28, 1.72, 0.68, 0.6);
@@ -149,18 +150,18 @@ export function buildHome({ box, deco, solid, show, signs, lights, spots, MAT, C
     put(3.25, CURB, 0.25, 4.2, 0.78, 0.95, 0x8a6a42, wood); block(3.25, 0.25, 4.2, 0.95, 0.78);
     const top = f.at(3.72, 0.6), on = (shape, x, y, z, sx, sy, sz, c, o) => show(shape, top.x + x, 0.78 + y, top.z + z * dir, sx, sy, sz, c, o);
     [
-      () => { on('box', 0, 0.26, 0, 0.7, 0.46, 0.1, 0x1c1a1f); [0xd8d8d0, 0xd8c832, 0x35c0c8, 0x3cb44a, 0xc848c0, 0xc83232, 0x3246c8].forEach((c, k) => on('box', (k - 3) * 0.086, 0.27, 0.055, 0.086, 0.36, 0.01, c, { glow: 0.35 })); }, // nothing good on
-      () => { on('cyl', 0, 0.1, 0, 0.24, 0.2, 0.24, 0xb5651d); on('soft', 0, 0.42, 0, 0.5, 0.55, 0.5, 0x4f8a4a); },
-      () => { for (let k = 0; k < 4; k++) on('box', k % 2 ? 0.03 : -0.02, 0.03 + k * 0.05, 0, 0.44, 0.045, 0.44, 0xd9c3a0); },
-      () => { on('box', 0, 0.2, 0, 0.7, 0.4, 0.34, 0x5fc4e8, { glow: 0.45 }); on('sphere', 0.1, 0.22, 0.18, 0.14, 0.09, 0.03, 0xff8a2b, { glow: 0.6 }); on('box', 0, 0.42, 0, 0.72, 0.04, 0.36, 0x1c1a1f); },
-      () => { on('cyl', 0, 0.04, 0, 0.2, 0.08, 0.2, 0x3e261c); on('cyl', 0, 0.2, 0, 0.05, 0.26, 0.05, 0xe3b52c, { glow: 0.2 }); on('sphere', 0, 0.38, 0, 0.18, 0.18, 0.18, 0xe3b52c, { glow: 0.2 }); },
-      () => { on('box', 0, 0.16, 0, 0.6, 0.32, 0.2, 0x7a3b2a, wood); for (const x of [-0.16, 0.16]) on('cyl', x, 0.16, 0.105, 0.2, 0.02, 0.2, 0x24212b, { rot: [Math.PI / 2, 0, 0] }); },
+      () => { on('bevel', 0, 0.26, 0, 0.72, 0.48, 0.14, 0x20222a); [0xd8d8d0, 0xd8c832, 0x35c0c8, 0x3cb44a, 0xc848c0, 0xc83232, 0x3246c8].forEach((c, k) => on('box', (k - 3) * 0.086, 0.27, 0.075, 0.086, 0.36, 0.01, c, { glow: 0.35 })); for (const s of [-1, 1]) on('hex', s * 0.12, 0.6, 0, 0.018, 0.26, 0.018, 0xb0b5c4, { rot: [0, 0, s * -0.45] }); }, // retro TV
+      () => { on('cup', 0, 0.11, 0, 0.26, 0.22, 0.26, 0xb86428); on('puff', 0, 0.42, 0, 0.52, 0.52, 0.52, 0x4b8c48); on('puff', 0.14, 0.58, 0.08, 0.32, 0.32, 0.32, 0x5ca654); }, // potted plant
+      () => { for (let k = 0; k < 4; k++) on('bevel', k % 2 ? 0.03 : -0.02, 0.03 + k * 0.052, 0, 0.45, 0.048, 0.45, 0xdcc5a0); }, // pizza boxes
+      () => { on('bevel', 0, 0.2, 0, 0.72, 0.4, 0.35, 0x5fc4e8, { glow: 0.45 }); on('wedge', 0.1, 0.22, 0.18, 0.16, 0.1, 0.04, 0xff8a2b, { glow: 0.6, rot: [0, 0, Math.PI / 2] }); on('bevel', 0, 0.42, 0, 0.74, 0.05, 0.37, 0x1c1a1f); }, // fish tank
+      () => { on('bevel', 0, 0.04, 0, 0.22, 0.08, 0.22, 0x3e261c); on('hex', 0, 0.18, 0, 0.055, 0.2, 0.055, 0xe8be38, { glow: 0.2 }); on('cup', 0, 0.36, 0, 0.22, 0.22, 0.22, 0xf0c63a, { glow: 0.25 }); }, // trophy cup
+      () => { on('bevel', 0, 0.17, 0, 0.62, 0.34, 0.22, 0x7a3b2a, wood); for (const x of [-0.16, 0.16]) on('hex', x, 0.17, 0.115, 0.22, 0.03, 0.22, 0x24212b, { rot: [Math.PI / 2, 0, 0] }); }, // stereo
     ][i]();
 
     const lamp = f.at(2.4, 2.3);
-    show('cyl', lamp.x, 2.85, lamp.z, 0.03, 0.3, 0.03, 0x1c1a1f);
-    show('cyl', lamp.x, 2.64, lamp.z, 0.42, 0.18, 0.42, color);
-    show('sphere', lamp.x, 2.54, lamp.z, 0.17, 0.17, 0.17, 0xfff0c0, { glow: 1.6 });
+    show('hex', lamp.x, 2.85, lamp.z, 0.035, 0.3, 0.035, 0x1c1a1f);
+    show('cup', lamp.x, 2.64, lamp.z, 0.46, 0.2, 0.46, color, { rot: [Math.PI, 0, 0] });
+    show('puff', lamp.x, 2.54, lamp.z, 0.17, 0.17, 0.17, 0xfff0c0, { glow: 1.6 });
     lights.push({ x: lamp.x, y: 2.4, z: lamp.z, color: [1.0, 0.76, 0.5], power: 1.15, radius: 6, inside: true });
 
     spots.push({ id: `bed${i}`, kind: 'bed', flat: i, y: 0.7, ...f.at(0.85, 1.5) });

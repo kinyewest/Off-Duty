@@ -136,34 +136,34 @@ export const DECOR = {
   },
   wigs(on) {
     const hair = [0xff5c8a, 0xd9dbe4, 0x53d66a, 0x7a3f1d, 0xff5136, 0xffd34d];
-    row(5, 0.5, (x, i) => { for (const y of [1.62, 2.18]) { on('soft', x, y + 0.14, 1.78, 0.18, 0.24, 0.18, 0xf1e6d6); on('cyl', x, y + 0.02, 1.78, 0.07, 0.08, 0.07, 0xf1e6d6); on('soft', x, y + 0.24, 1.8, 0.23, 0.15, 0.24, hair[(i + (y > 2 ? 2 : 0)) % 6]); if ((i + (y > 2 ? 1 : 0)) % 2) on('soft', x, y + 0.1, 1.86, 0.24, 0.34, 0.08, hair[(i + (y > 2 ? 2 : 0)) % 6]); } });
-    on('box', 0.86, 1.32, 0.42, 0.34, 0.42, 0.04, 0xcfe9f7, { glow: 0.15 });
+    row(5, 0.5, (x, i) => { for (const y of [1.62, 2.18]) { on('head', x, y + 0.14, 1.78, 0.19, 0.24, 0.19, 0xf1e6d6); on('hex', x, y + 0.02, 1.78, 0.07, 0.08, 0.07, 0xf1e6d6); on('haircap', x, y + 0.24, 1.8, 0.24, 0.16, 0.24, hair[(i + (y > 2 ? 2 : 0)) % 6]); if ((i + (y > 2 ? 1 : 0)) % 2) on('limb', x, y + 0.1, 1.86, 0.24, 0.34, 0.09, hair[(i + (y > 2 ? 2 : 0)) % 6]); } });
+    on('bevel', 0.86, 1.32, 0.42, 0.34, 0.42, 0.05, 0xcfe9f7, { glow: 0.15 });
   },
   chop(on) {
-    row(3, 0.72, (x) => { for (const y of [0.42, 1.95]) { on('cyl', x, y, 1.78, 0.62, 0.2, 0.62, 0x1c1c22, { lie: 'd' }); on('cyl', x, y, 1.72, 0.3, 0.14, 0.3, 0x9aa0ae, { lie: 'd' }); } });
+    row(3, 0.72, (x) => { for (const y of [0.42, 1.95]) { on('tire', x, y, 1.78, 0.64, 0.22, 0.64, 0x1c1c22, { lie: 'd' }); on('hex', x, y, 1.72, 0.32, 0.15, 0.32, 0x9aa0ae, { lie: 'd' }); } });
     on('box', -0.4, 1.2, 1.84, 1.2, 0.5, 0.04, 0xb23434);
-    row(6, 0.18, (x, i) => on('box', x - 0.4, 1.2, 1.8, 0.035, 0.26 + (i % 3) * 0.06, 0.03, 0xd3d8e4)); on('soft', 0.75, 1.24, 1.7, 0.5, 0.3, 0.36, 0x59607a);
+    row(6, 0.18, (x, i) => on('box', x - 0.4, 1.2, 1.8, 0.035, 0.26 + (i % 3) * 0.06, 0.03, 0xd3d8e4)); on('bevel', 0.75, 1.24, 1.7, 0.52, 0.3, 0.36, 0x59607a);
   },
   meats(on) {
-    on('cyl', 0, 2.52, 1.55, 0.04, 2.5, 0.04, 0x9aa0ae, { lie: 'a' });
-    row(7, 0.36, (x, i) => { on('cyl', x, 2.42, 1.55, 0.02, 0.2, 0.02, 0xd3d8e4); if (i % 3 === 1) { on('soft', x, 2.02, 1.55, 0.34, 0.66, 0.24, 0xb84a42); on('cyl', x, 1.66, 1.55, 0.07, 0.2, 0.07, 0xf1e6d6); } else for (let k = 0; k < 4; k++) on('soft', x, 2.26 - k * 0.17, 1.55, 0.09, 0.18, 0.09, 0x9c3a2e); });
-    on('box', 0.7, 1.16, 0.5, 0.5, 0.05, 0.3, 0xc9a06a); on('box', 0.72, 1.22, 0.5, 0.24, 0.08, 0.16, 0xc4473f);
+    on('hex', 0, 2.52, 1.55, 0.04, 2.5, 0.04, 0x9aa0ae, { lie: 'a' });
+    row(7, 0.36, (x, i) => { on('hex', x, 2.42, 1.55, 0.02, 0.2, 0.02, 0xd3d8e4); if (i % 3 === 1) { on('limb', x, 2.02, 1.55, 0.34, 0.66, 0.24, 0xb84a42); on('hex', x, 1.66, 1.55, 0.07, 0.2, 0.07, 0xf1e6d6); } else for (let k = 0; k < 4; k++) on('limb', x, 2.26 - k * 0.17, 1.55, 0.09, 0.18, 0.09, 0x9c3a2e); });
+    on('bevel', 0.7, 1.16, 0.5, 0.52, 0.06, 0.32, 0xc9a06a); on('bevel', 0.72, 1.22, 0.5, 0.24, 0.08, 0.16, 0xc4473f);
   },
   bail(on) {
-    row(3, 0.62, (x) => { on('box', x - 0.35, 0.72, 1.75, 0.56, 1.4, 0.36, 0x59607a); for (const y of [0.4, 0.85, 1.25]) on('box', x - 0.35, y, 1.56, 0.2, 0.04, 0.03, 0xd3d8e4); });
-    row(5, 0.45, (x, i) => { on('box', x, 1.95, 1.9, 0.36, 0.46, 0.03, 0xf1ead8); on('soft', x, 1.98, 1.87, 0.16, 0.2, 0.04, [0xf1c9a5, 0x9a6440, 0xe0ac7e, 0x6f4529, 0xc68b5c][i]); on('soft', x, 2.08, 1.87, 0.18, 0.08, 0.05, 0x2b1d16); on('box', x, 1.79, 1.87, 0.24, 0.06, 0.02, 0x24212b); });
+    row(3, 0.62, (x) => { on('bevel', x - 0.35, 0.72, 1.75, 0.56, 1.4, 0.36, 0x59607a); for (const y of [0.4, 0.85, 1.25]) on('box', x - 0.35, y, 1.56, 0.2, 0.04, 0.03, 0xd3d8e4); });
+    row(5, 0.45, (x, i) => { on('box', x, 1.95, 1.9, 0.36, 0.46, 0.03, 0xf1ead8); on('head', x, 1.98, 1.87, 0.16, 0.2, 0.04, [0xf1c9a5, 0x9a6440, 0xe0ac7e, 0x6f4529, 0xc68b5c][i]); on('haircap', x, 2.08, 1.87, 0.18, 0.08, 0.05, 0x2b1d16); on('box', x, 1.79, 1.87, 0.24, 0.06, 0.02, 0x24212b); });
   },
   donut(on) {
     const glaze = [0xff8fb8, 0x5b3423, 0xf7f3e8, 0xffc94d];
-    for (const y of [1.55, 1.95, 2.35]) { on('box', 0, y - 0.04, 1.74, 2.5, 0.03, 0.36, 0xf7f3e8); row(8, 0.29, (x, i) => { on('soft', x, y + 0.04, 1.7, 0.22, 0.11, 0.22, 0xd99a55); on('soft', x, y + 0.075, 1.7, 0.21, 0.08, 0.21, glaze[(i + Math.round(y * 5)) % 4]); on('cyl', x, y + 0.095, 1.7, 0.06, 0.05, 0.06, 0x7a4a2a); }); }
-    for (let k = 0; k < 3; k++) on('box', 0.92, 1.17 + k * 0.11, 0.42, 0.42, 0.1, 0.34, 0xff9fc4);
-    on('cyl', -0.95, 2.44, 0.9, 0.2, 0.16, 0.2, 0xff3b3b, { glow: 1.3 });
+    for (const y of [1.55, 1.95, 2.35]) { on('box', 0, y - 0.04, 1.74, 2.5, 0.03, 0.36, 0xf7f3e8); row(8, 0.29, (x, i) => { on('ring', x, y + 0.045, 1.7, 0.22, 0.22, 0.09, 0xd99a55, { lie: 'd' }); on('ring', x, y + 0.07, 1.7, 0.2, 0.2, 0.06, glaze[(i + Math.round(y * 5)) % 4], { lie: 'd' }); }); }
+    for (let k = 0; k < 3; k++) on('bevel', 0.92, 1.17 + k * 0.11, 0.42, 0.42, 0.1, 0.34, 0xff9fc4);
+    on('dome', -0.95, 2.44, 0.9, 0.22, 0.18, 0.22, 0xff3b3b, { glow: 1.3 });
   },
   guns(on) {
     on('box', 0, 2.02, 1.9, 2.4, 1.0, 0.04, 0x8a5a34);
-    for (const y of [1.72, 2.02, 2.32]) { on('box', -0.35, y, 1.84, 1.0, 0.05, 0.04, 0x25252c); on('box', -0.72, y - 0.05, 1.84, 0.36, 0.11, 0.05, 0x6b3f22); }
-    row(2, 0.36, (x) => { for (const y of [1.85, 2.2]) { on('box', x + 0.7, y, 1.84, 0.22, 0.06, 0.04, 0x25252c); on('box', x + 0.78, y - 0.08, 1.84, 0.06, 0.14, 0.04, 0x25252c); } });
-    row(5, 0.3, (x) => { on('soft', x - 0.5, 1.22, 0.42, 0.26, 0.17, 0.24, 0xd99a4e); on('soft', x - 0.5, 1.27, 0.42, 0.2, 0.1, 0.18, 0xe8b468); });
+    for (const y of [1.72, 2.02, 2.32]) { on('box', -0.35, y, 1.84, 1.0, 0.05, 0.04, 0x25252c); on('bevel', -0.72, y - 0.05, 1.84, 0.36, 0.11, 0.05, 0x6b3f22); }
+    row(2, 0.36, (x) => { for (const y of [1.85, 2.2]) { on('bevel', x + 0.7, y, 1.84, 0.22, 0.06, 0.04, 0x25252c); on('bevel', x + 0.78, y - 0.08, 1.84, 0.06, 0.14, 0.04, 0x25252c); } });
+    row(5, 0.3, (x) => { on('dome', x - 0.5, 1.22, 0.42, 0.26, 0.17, 0.24, 0xd99a4e); on('dome', x - 0.5, 1.27, 0.42, 0.2, 0.1, 0.18, 0xe8b468); });
   },
   pawn(on) {
     for (const [x, y, w, h] of [[-0.8, 1.75, 0.6, 0.42], [-0.72, 2.2, 0.44, 0.34]]) { on('box', x, y, 1.76, w, h, 0.3, 0x24212b); on('box', x, y, 1.6, w - 0.1, h - 0.1, 0.01, 0x8fe9ff, { glow: 0.35 }); }
@@ -294,9 +294,9 @@ export function buildStores({ box, deco, solid, show, signs, lights, spots, MAT,
     box(x0 + t, 0, back, x1 - t, h, back + 0.2, cream);
     for (const [a, b] of [[x0 + t, x0 + t + 0.02], [x1 - t - 0.02, x1 - t]]) { deco(a, 0, z0 + t, b, h, back, cream); deco(a - 0.01, 0, z0 + t, b + 0.01, 1.0, back, dark, wood); }
     for (const [x, z] of [[5.5, -18.2], [1.4, -14.6], [9.6, -14.6], [2.2, -8.6], [8.8, -8.6]]) {
-      show('cyl', x, h - 0.35, z, 0.05, 0.7, 0.05, brass);
-      for (let k = 0; k < 6; k++) { const a = (k / 6) * Math.PI * 2; show('sphere', x + Math.cos(a) * 0.42, h - 0.72, z + Math.sin(a) * 0.42, 0.17, 0.2, 0.17, 0xfff0d0, { glow: 1.7 }); }
-      show('cyl', x, h - 0.82, z, 0.95, 0.05, 0.95, brass);
+      show('hex', x, h - 0.35, z, 0.055, 0.7, 0.055, brass);
+      for (let k = 0; k < 6; k++) { const a = (k / 6) * Math.PI * 2; show('puff', x + Math.cos(a) * 0.42, h - 0.72, z + Math.sin(a) * 0.42, 0.18, 0.2, 0.18, 0xfff0d0, { glow: 1.7 }); }
+      show('ring', x, h - 0.82, z, 0.96, 0.96, 0.06, brass, { rot: [Math.PI / 2, 0, 0] });
       lights.push({ x, y: h - 1.1, z, color: [1.0, 0.86, 0.62], power: 1.5, radius: 8, inside: true });
     }
     // The counter goes all the way across, with bars on top. There's a gap to talk through
@@ -315,28 +315,29 @@ export function buildStores({ box, deco, solid, show, signs, lights, spots, MAT,
     deco(5.95, 1.15, -10.85, 6.15, 1.4, -10.75, 0x20222b); show('cyl', 4.98, 1.19, -10.95, 0.1, 0.07, 0.1, brass); // a bell nobody answers
     // The vault
     const v = { x: 9.2, y: 1.65, z: back - 0.02 }, flat = { rot: [Math.PI / 2, 0, 0] };
-    show('cyl', v.x, v.y, v.z, 3.0, 0.16, 3.0, 0x59607a, flat); show('cyl', v.x, v.y, v.z - 0.14, 2.55, 0.2, 2.55, 0x9aa0ae, flat); show('cyl', v.x, v.y, v.z - 0.27, 1.5, 0.1, 1.5, 0x7d8390, flat);
-    for (let k = 0; k < 12; k++) { const a = (k / 12) * Math.PI * 2; show('cyl', v.x + Math.cos(a) * 1.08, v.y + Math.sin(a) * 1.08, v.z - 0.26, 0.14, 0.08, 0.14, 0xd3d8e4, flat); }
-    for (let k = 0; k < 3; k++) show('soft', v.x, v.y, v.z - 0.4, 1.0, 0.07, 0.07, brass, { rot: [0, 0, (k * Math.PI) / 3] });
-    show('sphere', v.x, v.y, v.z - 0.42, 0.2, 0.2, 0.16, brass);
+    show('hex', v.x, v.y, v.z, 3.05, 0.18, 3.05, 0x555c76, flat); show('hex', v.x, v.y, v.z - 0.15, 2.55, 0.22, 2.55, 0x9aa2b2, flat); show('hex', v.x, v.y, v.z - 0.28, 1.52, 0.12, 1.52, 0x7d8494, flat);
+    for (let k = 0; k < 12; k++) { const a = (k / 12) * Math.PI * 2; show('hex', v.x + Math.cos(a) * 1.08, v.y + Math.sin(a) * 1.08, v.z - 0.27, 0.14, 0.09, 0.14, 0xd8dde8, flat); }
+    show('ring', v.x, v.y, v.z - 0.42, 1.02, 1.02, 0.08, brass);
+    for (let k = 0; k < 3; k++) show('box', v.x, v.y, v.z - 0.41, 0.96, 0.07, 0.07, brass, { rot: [0, 0, (k * Math.PI) / 3] });
+    show('puff', v.x, v.y, v.z - 0.43, 0.22, 0.22, 0.18, brass);
     signs.push({ text: 'NOTHING IN HERE', w: 2.6, h: 0.3, face: 'n', color: '#4a2c20', x: v.x, y: 3.5, z: back - 0.02 });
     signs.push({ text: `INTEREST: ${MONEY.interest * 100}% A DAY`, w: 3.6, h: 0.42, face: 'n', color: '#8c1f2b', x: 2.2, y: 2.9, z: back - 0.02 });
     signs.push({ text: 'READ THE FINE PRINT', w: 1.5, h: 0.16, face: 'n', color: '#8c1f2b', x: 2.2, y: 2.55, z: back - 0.02 });
     box(1.2, CURB, -8.5, 3, 0.85, -7.7, 0x77614a, wood); deco(1.8, 0.85, -8.15, 2.4, 1.28, -8.08, 0x20222b); deco(2.5, 0.85, -8.4, 2.85, 1.0, -8, 0xe9e4d6);
     // Waiting in line
     for (const x of [3.9, 7.1]) {
-      for (let z = -18.4; z <= -13.2; z += 1.7) { show('cyl', x, 0.6, z, 0.06, 0.95, 0.06, brass); show('cyl', x, 0.15, z, 0.3, 0.05, 0.3, brass); show('sphere', x, 1.1, z, 0.1, 0.1, 0.1, brass); }
-      for (let z = -17.55; z < -13.2; z += 1.7) for (const [d, y] of [[-0.6, 0.93], [-0.3, 0.84], [0, 0.8], [0.3, 0.84], [0.6, 0.93]]) show('soft', x, y, z + d, 0.07, 0.07, 0.44, 0x8c1f2b, { rot: [-d * 0.5, 0, 0] });
+      for (let z = -18.4; z <= -13.2; z += 1.7) { show('hex', x, 0.6, z, 0.06, 0.95, 0.06, brass); show('cone', x, 0.17, z, 0.32, 0.1, 0.32, brass); show('puff', x, 1.1, z, 0.11, 0.11, 0.11, brass); }
+      for (let z = -17.55; z < -13.2; z += 1.7) for (const [d, y] of [[-0.6, 0.93], [-0.3, 0.84], [0, 0.8], [0.3, 0.84], [0.6, 0.93]]) show('hex', x, y, z + d, 0.07, 0.44, 0.07, 0x8c1f2b, { rot: [Math.PI / 2 - d * 0.5, 0, 0] });
       solid(x - 0.05, 0, -18.45, x + 0.05, 1.05, -13.25, { glass: true });
     }
     box(x0 + t + 0.02, CURB, -17.6, 0.5, 1.02, -14.8, 0x6b4329, wood); deco(x0 + t, 1.02, -17.7, 0.58, 1.08, -14.7, 0xe9e2d0);
-    for (const z of [-17, -16.2, -15.4]) { deco(-0.3, 1.08, z - 0.14, 0.2, 1.09, z + 0.14, 0xf7f3e8); show('cyl', 0.35, 1.16, z, 0.02, 0.16, 0.02, 0x2f55b5); }
+    for (const z of [-17, -16.2, -15.4]) { deco(-0.3, 1.08, z - 0.14, 0.2, 1.09, z + 0.14, 0xf7f3e8); show('hex', 0.35, 1.16, z, 0.02, 0.16, 0.02, 0x2f55b5); }
     signs.push({ text: 'FREE PEN (ONE)', w: 2, h: 0.28, face: 'e', color: '#4a2c20', x: x0 + t + 0.04, y: 1.75, z: -16.2 });
     signs.push({ text: 'YOUR MONEY IS OUR MONEY', w: 3.6, h: 0.34, face: 'w', color: '#4a2c20', x: x1 - t - 0.04, y: 2.3, z: -16 });
-    for (const z of [-18.6, -17.2, -15.8, -14.4]) { show('soft', 11, 0.42, z, 0.7, 0.5, 0.74, 0x3f5b45); show('soft', 11.35, 0.82, z, 0.2, 0.8, 0.74, 0x34503c); solid(10.7, 0, z - 0.34, 11.5, 0.62, z + 0.34); }
+    for (const z of [-18.6, -17.2, -15.8, -14.4]) { show('bevel', 11, 0.42, z, 0.72, 0.5, 0.76, 0x3f5b45); show('bevel', 11.35, 0.82, z, 0.22, 0.8, 0.76, 0x34503c); solid(10.7, 0, z - 0.34, 11.5, 0.62, z + 0.34); }
     for (const [x, z] of [[-0.3, -19.9], [11.3, -20], [-0.2, -12.4], [11.2, -12.4]]) {
-      show('cyl', x, 0.36, z, 0.5, 0.5, 0.5, 0x8a4b35); solid(x - 0.22, 0, z - 0.22, x + 0.22, 0.62, z + 0.22);
-      show('soft', x, 1.05, z, 0.62, 1.0, 0.62, 0x4f8a4a); show('soft', x + 0.1, 1.55, z - 0.06, 0.4, 0.6, 0.4, 0x5c9b55);
+      show('cup', x, 0.36, z, 0.54, 0.52, 0.54, 0x945238); solid(x - 0.22, 0, z - 0.22, x + 0.22, 0.62, z + 0.22);
+      show('puff', x, 1.05, z, 0.66, 0.96, 0.66, 0x4b8c48); show('puff', x + 0.1, 1.55, z - 0.06, 0.44, 0.56, 0.44, 0x5da256);
     }
   }
 }

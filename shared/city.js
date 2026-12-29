@@ -396,18 +396,18 @@ export function buildCity() {
   spots.push({ id: 'backdoor', kind: 'backdoor', x: BACK_DOOR.x, y: 1.5, z: 11 });
   // Somewhere to sleep when home isn't an option
   box(-11.5, CURB, 7.35, -10.6, 0.42, 9.45, 0x4d5a3c);
-  deco(-11.48, 0.42, 7.37, -10.62, 0.5, 9.43, 0x7c8a5e); show('soft', -11.05, 0.54, 7.68, 0.66, 0.14, 0.4, 0xe9e4d6);
+  deco(-11.48, 0.42, 7.37, -10.62, 0.5, 9.43, 0x7c8a5e); show('bevel', -11.05, 0.54, 7.68, 0.66, 0.14, 0.4, 0xe9e4d6);
   deco(-11.5, 0.46, 8.3, -10.6, 0.54, 9.46, 0x7a5a3a);
   for (const [b, c] of [[BACK_BEDS[1], 0x3f5a7a], [BACK_BEDS[2], 0x7a3f4a]]) {
-    show('soft', b.x, 0.17, b.z, 0.78, 0.12, 2.0, c);
-    show('soft', b.x, 0.24, b.z - 0.72, 0.56, 0.12, 0.34, 0xe9e4d6);
+    show('bevel', b.x, 0.17, b.z, 0.78, 0.12, 2.0, c);
+    show('bevel', b.x, 0.24, b.z - 0.72, 0.56, 0.12, 0.34, 0xe9e4d6);
   }
   spots.push({ id: 'cot', kind: 'cot', x: -10.9, y: 0.6, z: 8.5 });
   box(-11.5, CURB, 5.6, -9.4, 1.0, 6.6, 0x8a6a42, { mat: MAT.wood });
   box(-11.3, 1.0, 5.7, -10.3, 1.7, 6.5, 0x7b5c39, { mat: MAT.wood });
   for (const [x, z] of [[-6.8, 6.2], [-6.8, 7.3], [-7.8, 6.1]]) {
-    show('cyl', x, 0.6, z, 0.8, 0.95, 0.8, 0x7a4a2a, { mat: MAT.wood });
-    show('cyl', x, 0.6, z, 0.84, 0.1, 0.84, 0x4b4a52);
+    show('tire', x, 0.6, z, 0.82, 0.95, 0.82, 0x7a4a2a, { mat: MAT.wood }); // chunky low-poly barrel
+    for (const y of [0.35, 0.85]) show('hex', x, y, z, 0.85, 0.08, 0.85, 0x3c3e48); // iron hoops
     solid(x - 0.35, 0, z - 0.35, x + 0.35, 1.07, z + 0.35);
   }
   // Counter, shelves, stools
@@ -421,27 +421,28 @@ export function buildCity() {
     for (let z = 12.75; z < 18.4; z += 0.27) {
       if (rnd() < 0.14) continue;
       const c = bottle[Math.floor(rnd() * bottle.length)], h = 0.2 + rnd() * 0.12;
-      show('cyl', -11.53, y + h / 2, z, 0.1, h, 0.1, c, { glow: 0.18 });
-      show('cyl', -11.53, y + h + 0.05, z, 0.04, 0.12, 0.04, c, { glow: 0.18 });
+      show('hex', -11.53, y + h / 2, z, 0.1, h, 0.1, c, { glow: 0.18 });
+      show('cone', -11.53, y + h + 0.05, z, 0.07, 0.12, 0.07, c, { glow: 0.18 });
     }
   }
   for (let z = 13.2; z < 18.4; z += 1.2) {
-    show('cyl', -6.9, 0.45, z, 0.09, 0.7, 0.09, 0x8d8d96);
-    show('cyl', -6.9, 0.14, z, 0.42, 0.05, 0.42, 0x8d8d96);
-    show('soft', -6.9, 0.84, z, 0.46, 0.14, 0.46, 0x9c2f35);
+    show('hex', -6.9, 0.45, z, 0.09, 0.7, 0.09, 0x969aa8);
+    show('cone', -6.9, 0.17, z, 0.44, 0.1, 0.44, 0x7c808e);
+    show('ring', -6.9, 0.34, z, 0.36, 0.36, 0.04, 0xb0b5c4, { rot: [Math.PI / 2, 0, 0] }); // chrome footrest
+    show('bevel', -6.9, 0.84, z, 0.46, 0.14, 0.46, 0xa82e36); // cushioned red barstool seat
     solid(-7.08, 0, z - 0.18, -6.72, 0.88, z + 0.18);
   }
   // Beer taps
   for (const z of [15, 15.35, 15.7]) {
-    show('cyl', -8.3, 1.36, z, 0.05, 0.34, 0.05, 0xd8d8de);
-    show('soft', -8.3, 1.58, z, 0.08, 0.18, 0.08, 0xd9a53a);
+    show('hex', -8.3, 1.36, z, 0.06, 0.34, 0.06, 0xd8dce6);
+    show('cup', -8.3, 1.58, z, 0.085, 0.19, 0.085, 0xe0aa38);
   }
   // Pool table
   box(0.4, 0.62, 9.2, 3.6, 0.92, 11, 0x54301e, { mat: MAT.wood });
   deco(0.55, 0.9, 9.35, 3.45, 0.935, 10.85, 0x1f8a57);
-  for (const [x, z] of [[0.6, 9.4], [3.4, 9.4], [0.6, 10.8], [3.4, 10.8]]) deco(x - 0.1, CURB, z - 0.1, x + 0.1, 0.62, z + 0.1, 0x3d2215);
+  for (const [x, z] of [[0.6, 9.4], [3.4, 9.4], [0.6, 10.8], [3.4, 10.8]]) show('bevel', x, 0.37, z, 0.2, 0.5, 0.2, 0x3d2215);
   const balls = [0xf3f0e6, 0xe3b52c, 0x2f55b5, 0xc43a32, 0x6b3a93, 0xe07a2c, 0x2f8c4c, 0x1c1c22];
-  balls.forEach((c, i) => show('sphere', 1 + rnd() * 2, 0.965, 9.6 + rnd() * 1.0, 0.06, 0.06, 0.06, c, { glow: 0.05 * (i === 0) }));
+  balls.forEach((c, i) => show('puff', 1 + rnd() * 2, 0.965, 9.6 + rnd() * 1.0, 0.06, 0.06, 0.06, c, { glow: 0.05 * (i === 0) }));
   // Dartboard
   show('cyl', bx1 - t - 0.04, 1.85, 13.4, 0.62, 0.07, 0.62, 0x1c1a1f, { rot: [0, 0, Math.PI / 2] });
   show('cyl', bx1 - t - 0.06, 1.85, 13.4, 0.5, 0.07, 0.5, 0xd9cba3, { rot: [0, 0, Math.PI / 2] });
@@ -449,24 +450,28 @@ export function buildCity() {
   show('cyl', bx1 - t - 0.09, 1.85, 13.4, 0.08, 0.07, 0.08, 0x2c8a4f, { rot: [0, 0, Math.PI / 2] });
   // Booths by the window
   for (const x of [2.4, 5.6]) {
-    show('cyl', x, 0.82, 18, 1.15, 0.07, 1.15, 0x7a4b2d, { mat: MAT.wood });
-    show('cyl', x, 0.46, 18, 0.12, 0.7, 0.12, 0x3b3840);
+    show('hex', x, 0.82, 18, 1.18, 0.08, 1.18, 0x7a4b2d, { mat: MAT.wood });
+    show('hex', x, 0.46, 18, 0.14, 0.7, 0.14, 0x3b3840);
+    show('cone', x, 0.17, 18, 0.52, 0.1, 0.52, 0x3b3840);
     solid(x - 0.45, 0, 17.55, x + 0.45, 0.86, 18.45);
     for (const dz of [-1, 1]) {
-      show('soft', x, 0.4, 18 + dz, 0.62, 0.6, 0.5, 0x7b2a35);
+      show('bevel', x, 0.38, 18 + dz, 0.66, 0.46, 0.52, 0x842c38);
+      show('bevel', x, 0.72, 18 + dz * 1.2, 0.66, 0.46, 0.14, 0x6e232e); // booth backrest
       solid(x - 0.28, 0, 18 + dz - 0.22, x + 0.28, 0.7, 18 + dz + 0.22);
     }
   }
-  // Jukebox
-  box(-5.7, CURB, 6.2, -5.1, 1.7, 7.4, 0x5a2b66);
-  show('soft', -5.4, 1.7, 6.8, 0.62, 0.7, 1.2, 0x7d3a8c, { glow: 0.25 });
-  deco(-5.12, 0.9, 6.4, -5.06, 1.5, 7.2, 0x6fe3ff, { glow: 1 });
-  deco(-5.12, 0.3, 6.4, -5.06, 0.75, 7.2, 0xff6fb5, { glow: 0.8 });
-  // Hanging lamps
+  // Retro arched low-poly jukebox
+  show('bevel', -5.4, 0.92, 6.8, 0.6, 1.6, 1.2, 0x5c2b68);
+  show('dome', -5.4, 1.82, 6.8, 0.62, 0.52, 1.22, 0x803c92, { glow: 0.25 });
+  deco(-5.11, 0.92, 6.4, -5.05, 1.52, 7.2, 0x6fe3ff, { glow: 1 });
+  deco(-5.11, 0.32, 6.4, -5.05, 0.78, 7.2, 0xff6fb5, { glow: 0.8 });
+  for (const dz of [-0.52, 0.52]) show('hex', -5.08, 1.0, 6.8 + dz, 0.08, 1.45, 0.08, 0xffb347, { glow: 0.9 }); // neon pillars
+  solid(-5.7, CURB, 6.2, -5.1, 1.7, 7.4);
+  // Hanging pool-hall lamps
   for (const [x, z] of [[-7.6, 14], [-7.6, 17], [2, 10.1], [4, 17.6], [-2, 13], [-9, 8]]) {
-    show('cyl', x, 3.75, z, 0.03, 1.3, 0.03, 0x1c1a1f);
-    show('cyl', x, 3.05, z, 0.55, 0.2, 0.55, 0x2f5b46);
-    show('sphere', x, 2.92, z, 0.2, 0.2, 0.2, 0xfff0c0, { glow: 1.6 });
+    show('hex', x, 3.75, z, 0.035, 1.3, 0.035, 0x1c1a1f);
+    show('cup', x, 3.06, z, 0.58, 0.24, 0.58, 0x2c6148, { rot: [Math.PI, 0, 0] }); // tapered conical shade
+    show('puff', x, 2.92, z, 0.2, 0.2, 0.2, 0xfff0c0, { glow: 1.6 });
     lights.push({ x, y: 2.75, z, color: [1.0, 0.72, 0.42], power: 2.0, radius: 8, inside: true });
   }
   // Sign outside
@@ -518,15 +523,17 @@ export function buildCity() {
     signs.push({ text: 'CLOCK IN', w: 0.34, h: 0.13, face: 'n', color: '#0d2a18', x: -19.3, y: 1.61, z: -15.53 });
     spots.push({ id: 'work', kind: 'work', x: -19.3, y: 1.5, z: -15.4 });
     for (const x of [-12, -11, -10]) {
-      show('soft', x, 0.5, -19.8, 0.7, 0.14, 0.6, 0x3d5fa0); show('soft', x, 0.9, -20.1, 0.7, 0.7, 0.12, 0x3d5fa0);
+      show('bevel', x, 0.5, -19.8, 0.7, 0.14, 0.6, 0x3d5fa0); show('bevel', x, 0.9, -20.1, 0.7, 0.7, 0.12, 0x35538e);
+      for (const dx of [-0.26, 0.26]) deco(x + dx - 0.03, CURB, -20.0, x + dx + 0.03, 0.45, -19.6, 0x2c2e38);
       solid(x - 0.35, 0, -20.2, x + 0.35, 0.57, -19.5);
     }
     // Office desks and cabinets: good cover if you're sneaking a friend out
     for (const [x, z] of [[-24, -8.2], [-20.7, -4.4], [-23.6, -2.4]]) {
       box(x - 0.9, CURB, z - 0.45, x + 0.9, 0.88, z + 0.45, 0x77614a, { mat: MAT.wood });
-      deco(x - 0.3, 0.88, z - 0.05, x + 0.3, 1.3, z + 0.03, 0x20222b);
+      show('bevel', x, 1.12, z - 0.01, 0.62, 0.42, 0.09, 0x222530); // monitor
+      deco(x - 0.26, 0.96, z - 0.06, x + 0.26, 1.28, z - 0.04, 0x7fd4ff, { glow: 0.4 }); // screen
       deco(x + 0.45, 0.88, z - 0.25, x + 0.75, 0.95, z + 0.15, 0xe9e4d6);
-      show('cyl', x - 0.6, 0.94, z + 0.1, 0.09, 0.12, 0.09, 0xd8553f);
+      show('cup', x - 0.6, 0.94, z + 0.1, 0.1, 0.12, 0.1, 0xd8553f);
     }
     for (const [x, z] of [[-15.4, -10], [-14.6, -10], [-6, 0.1], [-6.8, 0.1]]) {
       box(x - 0.36, CURB, z - 0.36, x + 0.36, 1.75, z + 0.36, 0x59607a);
@@ -539,7 +546,7 @@ export function buildCity() {
     deco(x0 + t, 2.32, -6.6, -26.07, 2.78, -4.6, 0x18161f);
     spots.push({ id: 'evidence', kind: 'evidence', x: -26, y: 1.3, z: -5.6 });
     // The cell
-    const bar = (x, z) => show('cyl', x, 1.5, z, 0.05, 2.8, 0.05, 0x9aa0ae);
+    const bar = (x, z) => show('hex', x, 1.5, z, 0.05, 2.8, 0.05, 0x9aa0ae);
     const rail = (ax, az, bx, bz) => { for (const y of [0.35, 1.5, 2.9]) deco(ax - 0.04, y, az - 0.04, bx + 0.04, y + 0.07, bz + 0.04, 0x7d8390); };
     const dl = c.door - c.doorWidth / 2, dr = c.door + c.doorWidth / 2;
     for (let x = c.x0; x <= c.x1; x += 0.19) if (x < dl || x > dr) bar(x, c.z0);
@@ -558,9 +565,11 @@ export function buildCity() {
     spots.push({ id: 'cell', kind: 'cell', x: c.door, y: 1.3, z: c.z0 });
     // Bunk, toilet, and the thoughts of previous guests
     box(-10.96, 0.45, -3.6, -9.86, 0.55, -1.4, 0x59607a);
-    deco(-10.91, 0.55, -3.55, -9.91, 0.7, -1.45, 0xb9b4a4); show('soft', -10.41, 0.76, -1.8, 0.8, 0.16, 0.5, 0xe9e4d6);
+    deco(-10.91, 0.55, -3.55, -9.91, 0.7, -1.45, 0xb9b4a4); show('bevel', -10.41, 0.76, -1.8, 0.8, 0.16, 0.5, 0xe9e4d6);
     spots.push({ id: 'bunk', kind: 'bunk', x: -10.4, y: 0.75, z: -2.5 });
-    show('cyl', -17.7, 0.35, 0.2, 0.42, 0.46, 0.42, 0xe9ecf2); show('soft', -17.7, 0.8, 0.52, 0.5, 0.5, 0.2, 0xe9ecf2);
+    show('cup', -17.7, 0.35, 0.2, 0.44, 0.46, 0.44, 0xe9ecf2);
+    show('ring', -17.7, 0.58, 0.2, 0.44, 0.44, 0.06, 0xf5f7fa, { rot: [Math.PI / 2, 0, 0] }); // toilet seat
+    show('bevel', -17.7, 0.82, 0.52, 0.5, 0.5, 0.2, 0xe9ecf2); // tank
     solid(-17.9, 0, -0.02, -17.5, 0.58, 0.7);
     signs.push({ text: 'DALE WAS HERE', w: 1.8, h: 0.34, face: 'n', color: '#4a4c58', x: -12.6, y: 3.15, z: c.z1 - 0.02 }); // nobody knows how he got up there
     for (const [x, z] of [[-21, -17.5], [-10, -16.5], [-21.5, -6.5], [-14, -8], [-7.4, -6.5], [-14, -2]]) {
