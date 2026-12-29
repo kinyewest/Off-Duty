@@ -8,7 +8,7 @@ import { buildCity, SPAWNS, CURB } from '../shared/city.js';
 const DT = 1 / 20;
 function setup({ peds = 0, cops = 0, players = 1, jailer = false } = {}) {
   const log = [];
-  const sim = new Sim({ seed: 7, peds, cops, jailer, send: (id, m) => log.push({ id, ...m }) });
+  const sim = new Sim({ seed: 7, peds, cops, jailer, traffic: 0, send: (id, m) => log.push({ id, ...m }) });
   const ps = Array.from({ length: players }, (_, i) => sim.players.get(sim.addPlayer(`P${i + 1}`)));
   const run = (s) => { for (let i = 0; i < Math.round(s / DT); i++) sim.step(DT); };
   const put = (c, x, z, yaw = 0) => { c.x = x; c.z = z; c.y = 0.12; c.yaw = yaw; c.history = []; c.path = null; };

@@ -320,7 +320,7 @@ export class Renderer {
     this.flashes.length = 0;
   }
 
-  add(shape, m, color, glow = 0) { this.target[shape].add(m, rgb(color), glow, 0); }
+  add(shape, m, color, glow = 0, material = 0) { this.target[shape].add(m, rgb(color), glow, material); }
   // A quick burst of light, like a gunshot.
   flash(x, y, z, color, radius) { this.flashes.push({ x, y, z, color, radius, power: 1, any: true }); }
 

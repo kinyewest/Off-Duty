@@ -68,13 +68,15 @@ export function drawItem(r, m, type, { slide = 0, mag = 0, ready = true } = {}) 
 }
 
 // p: { x, y, z, yaw, pitch, speed, walk (step cycle), pose, crouch, look, t, id }
+// In a car it also has: base (where the seat is), turn (which way they look, compared to the car),
+// wheel (how far the steering wheel is turned, only for the driver)
 export function drawPerson(r, p) {
-  const L = p.look, W = L.wide, down = p.pose === 'dead' || p.pose === 'stun';
+  const L = p.look, W = L.wide, down = p.pose === 'dead' || p.pose === 'stun', sits = !!p.base;
   const shake = p.pose === 'stun' ? 1 : 0;
   const wob = (k) => Math.sin(p.t * 47 + k * 2.1) * 0.16 * shake;
-  const root = rotY(move(mat(), p.x, p.y, p.z), p.yaw);
+  const root = sits ? copy(p.base) : rotY(move(mat(), p.x, p.y, p.z), p.yaw);
   scale(root, L.size, L.size, L.size);
-  const fall = down ? Math.min(1, p.downFor / 0.28) : 0;
+  const fall = down && !sits ? Math.min(1, p.downFor / 0.28) : 0;
   if (fall) {
     move(root, wob(0) * 0.12, 0.17 * fall, 0);
     rotX(root, (Math.PI / 2) * fall);
@@ -84,12 +86,12 @@ export function drawPerson(r, p) {
   const stride = go * (0.42 + run * 0.5);
   const s = Math.sin(p.walk), low = p.crouch && !down ? 0.42 : 0;
   const bob = Math.abs(Math.cos(p.walk)) * 0.045 * go - low;
-  const lean = down ? 0 : -run * 0.16 - low * 0.5;
+  const lean = sits ? (p.pose === 'dead' ? -0.5 : 0.1) : down ? 0 : -run * 0.16 - low * 0.5;
 
   // Legs
   for (const side of [-1, 1]) {
-    const swing = side * s * stride + low * 2.1 + wob(side);
-    const bend = Math.max(0, -side * Math.cos(p.walk)) * stride * 1.3 + low * 4.1 + 0.05 + Math.abs(wob(side + 3));
+    const swing = sits ? 1.52 : side * s * stride + low * 2.1 + wob(side);
+    const bend = sits ? 0.62 : Math.max(0, -side * Math.cos(p.walk)) * stride * 1.3 + low * 4.1 + 0.05 + Math.abs(wob(side + 3));
     const leg = rotX(move(copy(root), side * 0.095 * W, 0.87 + bob, 0), swing);
     part(r, leg, 'soft', 0, -0.2, 0, 0.165 * W, 0.5, 0.19, L.pants);
     rotX(move(leg, 0, -0.41, 0), -bend);
@@ -98,13 +100,15 @@ export function drawPerson(r, p) {
     part(r, leg, 'soft', 0, -0.015, -0.055, 0.125, 0.11, 0.29, '#1f1b1c');
   }
 
-  const up = rotX(move(copy(root), 0, 0.87 + bob, 0), lean);
+  const aiming = p.pose === 'gun' || p.pose === 'taser';
+  const twist = !sits || down ? 0 : aiming ? Math.max(-2.2, Math.min(2.2, p.turn)) : Math.max(-1, Math.min(1, p.turn)) * 0.2;
+  const up = rotX(rotY(move(copy(root), 0, 0.87 + bob, 0), twist), lean);
   // Body
   part(r, up, 'soft', 0, 0.02, 0, 0.36 * W, 0.24, 0.25 * W, L.pants);
   part(r, up, 'box', 0, 0.115, 0, 0.35 * W, 0.045, 0.235 * W, '#1c1715');
   part(r, up, 'box', 0, 0.115, -0.12 * W, 0.05, 0.036, 0.02, '#c9a54a');
   part(r, up, 'soft', 0, 0.35, 0, 0.42 * W, 0.56, 0.265 * W, L.shirt);
-  part(r, up, 'cyl', 0, 0.63, 0, 0.11, 0.12, 0.11, L.skin);
+  if (!p.headless) part(r, up, 'cyl', 0, 0.63, 0, 0.11, 0.12, 0.11, L.skin);
   if (L.style === 'police') {
     part(r, up, 'soft', -0.1, 0.47, -0.125 * W, 0.055, 0.07, 0.02, '#ffd34d', { glow: 0.25 });
     part(r, up, 'box', 0, 0.42, -0.128 * W, 0.045, 0.3, 0.02, '#121829');
@@ -114,10 +118,14 @@ export function drawPerson(r, p) {
     part(r, up, 'box', 0, 0.6, -0.055, 0.1, 0.03, 0.06, '#efe9dd');
   }
 
-  // Head
-  const scared = p.pose === 'flee' || p.pose === 'stun' || p.pose === 'call';
-  const head = move(copy(up), 0, 0.77, -0.005);
-  rotX(head, down ? 0 : (p.pitch || 0) * 0.6 - lean);
+  if (!p.headless) drawHead(r, p, up, down, lean, wob, sits && !down ? Math.max(-1.3, Math.min(1.3, p.turn - twist)) : 0);
+  drawArms(r, p, up, { down, lean, s, stride, run, wob, sits, aiming });
+}
+
+function drawHead(r, p, up, down, lean, wob, turn) {
+  const L = p.look, scared = p.pose === 'flee' || p.pose === 'stun' || p.pose === 'call';
+  const head = rotY(move(copy(up), 0, 0.77, -0.005), turn);
+  rotX(head, down ? (p.base ? -0.5 : 0) : (p.pitch || 0) * 0.6 - lean);
   rotZ(head, wob(5));
   part(r, head, 'soft', 0, 0, 0, 0.265, 0.31, 0.275, L.skin);
   part(r, head, 'soft', 0, -0.022, -0.142, 0.042, 0.062, 0.05, L.skin);
@@ -136,12 +144,17 @@ export function drawPerson(r, p) {
   if (scared) part(r, head, 'sphere', 0, -0.088, -0.128, 0.06, 0.075, 0.03, '#4a1518');
   else part(r, head, 'soft', 0, -0.088, -0.133, 0.085, 0.016, 0.02, '#7c3b35');
   hat(r, head, L);
+}
 
-  // Arms. `lift` swings the whole arm forward, `bend` folds the elbow.
-  const pitch = p.pitch || 0, breathe = Math.sin(p.t * 1.7 + p.id) * 0.03;
+// `lift` swings the whole arm forward, `bend` folds the elbow.
+function drawArms(r, p, up, { down, lean, s, stride, run, wob, sits, aiming }) {
+  const L = p.look, W = L.wide, pitch = p.pitch || 0, breathe = Math.sin(p.t * 1.7 + p.id) * 0.03;
   for (const side of p.hideArms ? [] : [-1, 1]) {
     let lift = -side * s * stride * 0.9 + breathe, bend = 0.25 + run * 1.1, out = side * 0.1, inward = 0, item = null;
-    if (p.pose === 'gun' || p.pose === 'taser') {
+    if (sits && p.seat === 0 && !down && !(p.pose === 'call' && side > 0)) {
+      // Hands on the wheel
+      lift = 1.33 - lean + side * Math.sin(p.wheel || 0) * 0.2; bend = 0.34; out = 0; inward = side * 0.12 + Math.cos(p.wheel || 0) * side * 0.02;
+    } else if (aiming) {
       lift = Math.PI / 2 - 0.06 + pitch - lean; bend = 0.05; out = 0; inward = side > 0 ? 0.18 : -0.48;
       if (side > 0) item = p.pose;
     } else if (p.pose === 'cuffed') {
@@ -150,8 +163,10 @@ export function drawPerson(r, p) {
       lift = 0.45; bend = 1.25; item = p.pose;
     } else if (p.pose === 'call' && side > 0) {
       lift = 0.85; bend = 2.15; out = 0.5; item = 'walkie';
-    } else if (p.pose === 'flee') {
+    } else if (p.pose === 'flee' && !sits) {
       lift = 2.7 + Math.sin(p.walk * 1.3 + side) * 0.35; bend = 0.3; out = side * 0.3;
+    } else if (sits) {
+      lift = down ? 0.5 + wob(side) : 0.62; bend = down ? 0.3 : 1.05; out = side * 0.04; inward = side * 0.2;
     } else if (down) {
       lift = wob(side + 7) * 2; bend = 0.3 + wob(side); out = side * 0.75;
     }

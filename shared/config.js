@@ -88,6 +88,7 @@ export const CUFFS = {
 export const JAIL = {
   sentence: 180, // how long until they let you go on their own
   doorOpen: 12, // the cell door swings shut again after this
+  rebuild: 100, // how long the hole in the wall stays after someone drives through it
   pins: 4,
 };
 
@@ -96,6 +97,45 @@ export const TALK = {
   bribe: 20,
   retry: 20, // how long a cop ignores you after a bad attempt from the cell
   shoveTime: 1.8,
+};
+
+export const CAR = {
+  long: 4.4,
+  wide: 1.9,
+  axle: 1.35, // the wheels are this far in front of and behind the middle
+  top: 21, // meters per second, before the style below changes it
+  reverse: 7,
+  accel: 8,
+  brake: 14,
+  handbrake: 5,
+  roll: 3.5, // how quickly a car with nobody driving slows down
+  steer: 0.6, // how far the front wheels turn, in radians
+  grip: 16, // how hard you can corner before the tires let go
+  slide: 0.72, // how much of that is left once they have
+  drift: 0.22, // back tires with the handbrake on
+  bounce: 0.18,
+  squirm: 6, // how eagerly a car that's caught on a corner slides off it
+  hp: 100,
+  hurt: 4, // crashes harder than this damage the car
+  hurtPeople: 9, // ...and harder than this, the people in it
+  runOver: 2.5, // getting hit slower than this is just a shove
+  smash: 8, // how fast you have to hit the back of the jail
+  knock: 1.8, // how fast you have to hit a trash can
+  reach: 1.7, // how close you have to be to get in
+  bail: 4.5, // jump out faster than this and it hurts
+  traffic: 6, // cars with townsfolk driving them
+  cruise: 8.5, // how fast they go
+  tow: 120, // an abandoned car nobody can see goes home after this
+};
+
+// What kinds of cars there are. The numbers multiply the ones above, and `roof` is how high it is
+// and where it starts and ends, front to back.
+export const CAR_STYLES = {
+  sedan: { top: 1, accel: 1, grip: 1, mass: 1, roof: [1.5, -0.42, 1.18] },
+  taxi: { top: 0.96, accel: 0.95, grip: 1, mass: 1, roof: [1.5, -0.42, 1.18] },
+  police: { top: 1.14, accel: 1.2, grip: 1.06, mass: 1.1, roof: [1.5, -0.42, 1.18] },
+  sport: { top: 1.24, accel: 1.35, grip: 1.08, mass: 0.9, roof: [1.48, -0.3, 1.05] },
+  van: { top: 0.84, accel: 0.8, grip: 0.9, mass: 1.45, roof: [1.78, -0.6, 2.08] },
 };
 
 export const INVENTORY = { hotbar: 3, bag: 9 };

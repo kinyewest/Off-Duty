@@ -41,7 +41,7 @@ export const cuffMethods = {
   startCuffing(p, c) {
     if (p.lost) return this.note(p, 'You need two hands for that');
     if (this.cuffOf(p)) return this.note(p, 'You\'re a little tied up yourself');
-    if (c.dead || c.heldBy || c.jail || c.talk || dist(p, c) > CUFFS.reach) return;
+    if (c.dead || c.heldBy || c.jail || c.talk || p.car || c.car || dist(p, c) > CUFFS.reach) return;
     if (c.kind === 'dale') return this.say(c, 'Put those away. This is a classy place.');
     const mine = this.cuffOf(c);
     if (mine && (mine.a !== c.id || mine.hands === 2 || mine.b)) return this.note(p, `${c.name} is already cuffed`);
@@ -104,7 +104,7 @@ export const cuffMethods = {
     const c = this.char(k.a);
     if (!c) return;
     if (to.id) {
-      if (to.dead || to.jail || to.talk || this.cuffOf(to) || dist(c, to) > 3.5) return this.note(p, 'That won\'t work');
+      if (to.dead || to.jail || to.talk || to.car || this.cuffOf(to) || dist(c, to) > 3.5) return this.note(p, 'That won\'t work');
       if (to.kind === 'dale') return this.say(to, 'Leave me out of it.');
       if (to.kind === 'cop' && to.stun <= this.t) { this.say(to, 'Hands OFF!'); return this.crime(p, 1, to); }
       k.b = { id: to.id };

@@ -27,6 +27,14 @@ export const TOWNSFOLK = [
   ['Zed', 'street magician', 'weird'],
   ['Carla Finn', 'news reporter', 'nervous'],
   ['Uncle Ray', 'somebody\'s uncle', 'friendly'],
+  ['Marv Stone', 'taxi driver', 'grumpy'],
+  ['Gloria Fig', 'driving instructor', 'nervous'],
+  ['Pudge', 'food blogger', 'loud'],
+  ['Agnes Bloom', 'knitting champion', 'friendly'],
+  ['Rico Salt', 'used car salesman', 'shady'],
+  ['Wendy Cho', 'bread delivery', 'tired'],
+  ['Bart Lowe', 'wedding DJ', 'cool'],
+  ['Neville', 'owns 40 clocks', 'weird'],
 ];
 
 export const COPS = ['Officer Dunn', 'Officer Mills', 'Sgt. Kowalski', 'Officer Park', 'Officer Boone', 'Officer Tate', 'Cpl. Ortiz', 'Officer Nash'];
@@ -42,6 +50,17 @@ export const LINES = {
   weird: ['The pigeons know.', 'I dreamed about you. You were a boat.', 'Smell that? Thursday.'],
   cop: ['Enjoy your night off.', 'Stay out of trouble. For once.', 'Cap says hi. He\'s still mad.', 'Don\'t make me do paperwork.'],
   dale: ['Usual? Taps are busted tonight. Come back soon.', 'Rough shift, huh?', 'Whatever you did, I didn\'t see it.', 'Back room\'s open if you need it.'],
+};
+
+// Things people say about cars, usually yours
+export const CAR_LINES = {
+  honk: ['MOVE IT!', 'The light is GREEN!', 'Some of us have places to be!', 'Hey! Road! Me! Driving!'],
+  crash: ['MY CAR!', 'Did you even LOOK?!', 'This is a rental!', 'Oh, my insurance...', 'WHO TAUGHT YOU TO DRIVE?!'],
+  stolen: ['HEY! MY CAR!', 'You can\'t just TAKE it!', 'My groceries are in there!', 'POLICE! Oh wait. You ARE police.'],
+  oops: ['Oh no. Oh no no no.', 'They came out of NOWHERE!', 'I barely touched them!'],
+  quit: ['Forget it. I\'m walking.', 'I\'m done. Keep the car.', 'Bus. Next time, the bus.'],
+  dodge: ['WHOA!', 'WATCH IT!', 'I\'M WALKING HERE!', 'MANIAC!'],
+  out: ['OUT OF THE CAR!', 'Step out of the vehicle!', 'License and registration. And your HANDS.'],
 };
 
 export const SHOUTS = {

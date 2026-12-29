@@ -121,6 +121,21 @@ export function drawStatus(me, item, tazeLeft, inv, strain) {
   if (['key', 'paperclip', 'hand'].includes(item?.type)) ammo = `<small>${ITEMS[item.type].name}</small>`;
   if ($('ammo').innerHTML !== ammo) $('ammo').innerHTML = ammo;
 }
+const KEYS = {
+  walk: 'WASD move · Shift run · Space jump · C crouch · E interact · Q drop · I inventory · R reload',
+  drive: 'W gas · S brake and reverse · A/D steer · Space handbrake · H horn · E get out',
+  ride: 'Mouse to look and shoot out the window · 1-3 pick an item · R reload · E get out',
+};
+export function drawRide(car) {
+  show('ride', !!car);
+  show('hotbar', !car?.driving); // you need both hands, and it's in front of the wheel
+  const keys = KEYS[!car ? 'walk' : car.driving ? 'drive' : 'ride'];
+  if ($('keys').textContent !== keys) $('keys').textContent = keys;
+  if (!car) return;
+  $('mph').textContent = car.mph;
+  $('carHp').style.width = `${car.hp}%`;
+  $('ride').classList.toggle('low', car.hp <= 35);
+}
 export function prompt(text) {
   show('prompt', !!text);
   if (text && $('promptText').textContent !== text) $('promptText').textContent = text;

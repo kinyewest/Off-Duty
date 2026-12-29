@@ -3,6 +3,8 @@
 //
 // x goes east, z goes south, y is up. Everything is in meters.
 
+import { CAR } from './config.js';
+
 const hex = (h) => [((h >> 16) & 255) / 255, ((h >> 8) & 255) / 255, (h & 255) / 255];
 
 // Same "random" numbers every time, so everyone gets the same city.
@@ -28,14 +30,57 @@ export const BAR = { x0: -12, x1: 8, z0: 5, z1: 21, h: 4.4 };
 export const DALE = { x: -9.9, z: 15.5, yaw: -Math.PI / 2 };
 export const POLICE = { x0: -27, x1: -5, z0: -21, z1: 1, h: 4.4 };
 // The holding cell. Its door is in the bars along z0, centered on `door`.
-export const CELL = { x0: -13, x1: -5.3, z0: -5, z1: 0.7, door: -9.4, doorWidth: 1.4 };
+export const CELL = { x0: -18.2, x1: -9.8, z0: -5, z1: 0.7, door: -14, doorWidth: 1.4 };
+// The bit of the cell's back wall that a car can go through. It's at the end of the alley next to Dale's.
+// It's wider than the alley, so you can back out again even if you came in crooked.
+export const WEAK = { x0: -17.3, x1: -10.7, z0: 0.7, z1: 1, h: 2.7 };
+// Where prisoners go: off to the sides, so a rescue doesn't flatten anyone who stays put.
 export const CELL_SPOTS = [
-  { x: -9.4, z: -2.2 }, { x: -11, z: -2.2 }, { x: -7.9, z: -2.2 },
-  { x: -9.4, z: -0.8 }, { x: -11, z: -0.8 }, { x: -7.9, z: -0.8 },
+  { x: -16.9, z: -2.4 }, { x: -11.6, z: -2.4 }, { x: -16.9, z: -3.7 },
+  { x: -11.6, z: -3.9 }, { x: -16.9, z: -1.1 }, { x: -11.6, z: -0.9 },
 ];
 // Where the jailer hangs around. The first three are right by the cell.
-export const JAILER_POSTS = [{ x: -9.4, z: -6.1 }, { x: -11.4, z: -6.1 }, { x: -7.4, z: -6.4 }, { x: -18, z: -7.5 }, { x: -20, z: -16.5 }];
+export const JAILER_POSTS = [{ x: -14, z: -6.1 }, { x: -16, z: -6.1 }, { x: -12, z: -6.2 }, { x: -8, z: -3 }, { x: -20, z: -16.5 }];
 export const POLICE_DOOR = { x: -16, z: -22.6 };
+
+// Cars waiting at the curb, facing the way traffic goes on their side of the street.
+const N = 0, S = Math.PI, E = -Math.PI / 2, W = Math.PI / 2;
+export const PARKED = [
+  { x: 6, z: 25.2, yaw: W, style: 'sedan', color: '#3f6f9e', name: 'Blue Goose' },
+  { x: -20, z: 25.2, yaw: W, style: 'sedan', color: '#b5443c', name: 'Rusty Comet' },
+  { x: 18, z: 32.8, yaw: E, style: 'taxi', color: '#e8b02e', name: 'taxi' },
+  { x: -9, z: 32.8, yaw: E, style: 'van', color: '#7f8a70', name: 'Grocery Getter' },
+  { x: -10, z: -25.2, yaw: E, style: 'police', color: '#22252f', name: 'police cruiser' },
+  { x: -21, z: -25.2, yaw: E, style: 'police', color: '#22252f', name: 'police cruiser' },
+  { x: 8, z: -32.8, yaw: W, style: 'sedan', color: '#c9c4bc', name: 'Sunday Cruiser' },
+  { x: -31.2, z: -3, yaw: N, style: 'sport', color: '#7a4aa8', name: 'Purple Problem' },
+  { x: 31.2, z: 3, yaw: S, style: 'sedan', color: '#3c8a72', name: 'Minty' },
+  { x: 38.8, z: -8, yaw: N, style: 'van', color: '#b8603a', name: 'Moving Violation' },
+  { x: -38.8, z: 9, yaw: S, style: 'sport', color: '#46536b', name: 'Midnight Refund' },
+];
+
+// The two lanes that go all the way around the block, as a point every meter or so.
+// The outside lane runs counterclockwise and the inside one clockwise: everyone keeps right.
+function lane(x, z, r) {
+  const out = [];
+  const line = (ax, az, bx, bz) => {
+    const n = Math.round(Math.hypot(bx - ax, bz - az));
+    for (let i = 0; i < n; i++) out.push({ x: ax + ((bx - ax) * i) / n, z: az + ((bz - az) * i) / n, bend: false });
+  };
+  const curve = (cx, cz, from) => {
+    const n = Math.round((r * Math.PI) / 2);
+    for (let i = 0; i < n; i++) {
+      const a = from - (i / n) * (Math.PI / 2);
+      out.push({ x: cx + Math.cos(a) * r, z: cz + Math.sin(a) * r, bend: true });
+    }
+  };
+  line(-x + r, z, x - r, z); curve(x - r, z - r, Math.PI / 2);
+  line(x, z - r, x, -z + r); curve(x - r, -z + r, 0);
+  line(x - r, -z, -x + r, -z); curve(-x + r, -z + r, -Math.PI / 2);
+  line(-x, -z + r, -x, z - r); curve(-x + r, z - r, -Math.PI);
+  return out;
+}
+export const LANES = [lane(36.4, 30.4, 6.5), lane(33.6, 27.6, 5).reverse()];
 
 // Where players appear: inside the bar.
 export const SPAWNS = [
@@ -60,12 +105,12 @@ export function isCrosswalk(x, z) {
 
 export const inBar = (x, z) => x > BAR.x0 && x < BAR.x1 && z > BAR.z0 && z < BAR.z1;
 export const inStation = (x, z) => x > POLICE.x0 && x < POLICE.x1 && z > POLICE.z0 && z < POLICE.z1;
-export const inCell = (x, z) => x > CELL.x0 && x < CELL.x1 + 0.3 && z > CELL.z0 && z < CELL.z1 + 0.3;
-// An open door is parked underground, where nobody can bump into it.
-export function setCellDoor(city, open) {
-  city.cellDoor.y0 = open ? -100 : 0;
-  city.cellDoor.y1 = open ? -99 : 3;
-}
+export const inCell = (x, z) => x > CELL.x0 && x < CELL.x1 && z > CELL.z0 && z < CELL.z1 + 0.3;
+// Things that are out of the way get parked underground, where nobody can bump into them.
+const hide = (solid, gone, top) => { solid.y0 = gone ? -100 : 0; solid.y1 = gone ? -99 : top; };
+export const setCellDoor = (city, open) => hide(city.cellDoor, open, 3);
+export const setCellWall = (city, down) => hide(city.cellWall.solid, down, WEAK.h);
+export const setProp = (city, id, down) => hide(city.props[id].solid, down, city.props[id].top);
 export const groundHeight = (x, z) => (isRoad(x, z) ? 0 : CURB);
 
 export function buildCity() {
@@ -75,6 +120,7 @@ export function buildCity() {
   const signs = []; // text on walls
   const lights = [];
   const spots = []; // things you can press E on
+  const props = []; // things a car can send flying
 
   const show = (shape, x, y, z, sx, sy, sz, color, o = {}) => {
     visuals.push({
@@ -85,6 +131,12 @@ export function buildCity() {
   };
   const solid = (x0, y0, z0, x1, y1, z1, o = {}) => {
     solids.push({ x0, y0, z0, x1, y1, z1, glass: !!o.glass });
+  };
+  // Whatever `build` makes comes back as a separate piece, so it can break or move later.
+  const piece = (x, z, build) => {
+    const from = visuals.length;
+    build();
+    return { x, z, parts: visuals.splice(from).map((v) => ({ ...v, x: v.x - x, z: v.z - z })), solid: solids.at(-1) };
   };
   // A box from corner to corner that you can both see and bump into.
   const box = (x0, y0, z0, x1, y1, z1, color, o = {}) => {
@@ -231,6 +283,7 @@ export function buildCity() {
   closed(46.5, -37, -21, 'w');
 
   // ---- Dale's bar ---------------------------------------------------------------------
+  let cellWall;
   const { x0: bx0, x1: bx1, z0: bz0, z1: bz1, h: bh } = BAR;
   const brick = 0x7b3f35, inner = 0x5a3b2e, t = 0.3;
   const wall = (x0, y0, z0, x1, y1, z1) => box(x0, y0, z0, x1, y1, z1, brick, { mat: MAT.brick });
@@ -352,7 +405,17 @@ export function buildCity() {
       solid(a, 1, z0, b, 2.7, z0 + t, { glass: true });
       for (let x = a; x <= b + 0.01; x += (b - a) / 4) deco(x - 0.05, 1, z0 + 0.1, x + 0.05, 2.7, z0 + 0.2, 0x24407a);
     }
-    pwall(x0, 0, z1 - t, x1, h, z1, 0x7d7f8c); // the back wall, behind the cell
+    // The back wall, behind the cell. The city went with the cheapest offer on the middle bit.
+    pwall(x0, 0, z1 - t, WEAK.x0, h, z1, 0x7d7f8c); pwall(WEAK.x1, 0, z1 - t, x1, h, z1, 0x7d7f8c);
+    pwall(WEAK.x0, WEAK.h, z1 - t, WEAK.x1, h, z1, 0x7d7f8c);
+    cellWall = piece(0, 0, () => {
+      for (const [a, b, y, l, turn] of [[-15.2, 1.1, 0.9, 0.9, 0.9], [-14.7, 1.55, 1.0, 0.7, -0.6], [-14.2, 1.2, 1.0, 0.8, 0.8], [-13.6, 1.75, 1.0, 0.8, 0.5], [-13.2, 1.3, 1.0, 0.7, -1.0], [-14.9, 0.55, 1.0, 0.6, -0.4], [-16.3, 1.5, 1.0, 0.8, 0.7], [-16.8, 0.8, 1.0, 0.6, -0.8], [-12, 1.1, 1.0, 0.9, -0.5], [-11.4, 1.7, 1.0, 0.6, 0.9]]) {
+        show('box', a, b, z1 + 0.005, l, 0.035, 0.02, 0x3a3b44, { rot: [0, 0, turn] });
+      }
+      pwall(WEAK.x0, 0, z1 - t, WEAK.x1, WEAK.h, z1, 0x90887c);
+    });
+    Object.assign(cellWall.solid, { breaks: CAR.smash, slows: 0.62 });
+    signs.push({ text: 'BUILT BY THE LOWEST BIDDER', w: 3.3, h: 0.34, face: 's', color: '#ffd166', x: -14, y: 3.1, z: z1 + 0.03 });
     pwall(x0, 0, z0 + t, x0 + t, h, z1 - t);
     // East side, with a side door onto the alley
     pwall(x1 - t, 0, z0 + t, x1, h, -14.2); pwall(x1 - t, 2.5, -14.2, x1, h, -12.6); pwall(x1 - t, 0, -12.6, x1, h, z1 - t);
@@ -369,13 +432,13 @@ export function buildCity() {
       solid(x - 0.35, 0, -20.2, x + 0.35, 0.57, -19.5);
     }
     // Office desks and cabinets: good cover if you're sneaking a friend out
-    for (const [x, z] of [[-24, -8.2], [-18.4, -4.2], [-23.6, -2.4]]) {
+    for (const [x, z] of [[-24, -8.2], [-20.7, -4.4], [-23.6, -2.4]]) {
       box(x - 0.9, CURB, z - 0.45, x + 0.9, 0.88, z + 0.45, 0x77614a, { mat: MAT.wood });
       deco(x - 0.3, 0.88, z - 0.05, x + 0.3, 1.3, z + 0.03, 0x20222b);
       deco(x + 0.45, 0.88, z - 0.25, x + 0.75, 0.95, z + 0.15, 0xe9e4d6);
       show('cyl', x - 0.6, 0.94, z + 0.1, 0.09, 0.12, 0.09, 0xd8553f);
     }
-    for (const [x, z] of [[-15.4, -9], [-15.4, -8.2], [-14.4, -0.2], [-15.2, -0.2]]) {
+    for (const [x, z] of [[-15.4, -10], [-14.6, -10], [-6, 0.1], [-6.8, 0.1]]) {
       box(x - 0.36, CURB, z - 0.36, x + 0.36, 1.75, z + 0.36, 0x59607a);
       for (let y = 0.5; y < 1.7; y += 0.4) deco(x - 0.1, y, z - 0.38, x + 0.1, y + 0.05, z - 0.36, 0xc3c8d4);
     }
@@ -390,23 +453,26 @@ export function buildCity() {
     const rail = (ax, az, bx, bz) => { for (const y of [0.35, 1.5, 2.9]) deco(ax - 0.04, y, az - 0.04, bx + 0.04, y + 0.07, bz + 0.04, 0x7d8390); };
     const dl = c.door - c.doorWidth / 2, dr = c.door + c.doorWidth / 2;
     for (let x = c.x0; x <= c.x1; x += 0.19) if (x < dl || x > dr) bar(x, c.z0);
-    for (let z = c.z0 + 0.19; z < c.z1; z += 0.19) bar(c.x0, z);
-    rail(c.x0, c.z0, dl, c.z0); rail(dr, c.z0, c.x1, c.z0); rail(c.x0, c.z0, c.x0, c.z1);
-    deco(c.x0 - 0.06, 2.97, c.z0 - 0.06, c.x1, h, c.z0 + 0.06, 0x5d6b8c);
-    deco(c.x0 - 0.06, 2.97, c.z0, c.x0 + 0.06, h, c.z1, 0x5d6b8c);
+    rail(c.x0, c.z0, dl, c.z0); rail(dr, c.z0, c.x1, c.z0);
+    deco(c.x0 - 0.06, 2.97, c.z0 - 0.06, c.x1 + 0.06, h, c.z0 + 0.06, 0x5d6b8c);
+    for (const x of [c.x0, c.x1]) {
+      for (let z = c.z0 + 0.19; z < c.z1; z += 0.19) bar(x, z);
+      rail(x, c.z0, x, c.z1);
+      deco(x - 0.06, 2.97, c.z0, x + 0.06, h, c.z1, 0x5d6b8c);
+      solid(x - 0.06, 0, c.z0, x + 0.06, 3, c.z1, { glass: true });
+    }
     // You can see, talk and shoot through bars, just not walk through them.
     solid(c.x0 - 0.06, 0, c.z0 - 0.06, dl, 3, c.z0 + 0.06, { glass: true });
     solid(dr, 0, c.z0 - 0.06, c.x1, 3, c.z0 + 0.06, { glass: true });
-    solid(c.x0 - 0.06, 0, c.z0, c.x0 + 0.06, 3, c.z1, { glass: true });
     solid(dl, 0, c.z0 - 0.06, dr, 3, c.z0 + 0.06, { glass: true });
     spots.push({ id: 'cell', kind: 'cell', x: c.door, y: 1.3, z: c.z0 });
     // Bunk, toilet, and the thoughts of previous guests
-    box(-6.4, 0.45, -3.6, -5.3, 0.55, -1.4, 0x59607a);
-    deco(-6.35, 0.55, -3.55, -5.35, 0.7, -1.45, 0xb9b4a4); show('soft', -5.85, 0.76, -1.8, 0.8, 0.16, 0.5, 0xe9e4d6);
-    show('cyl', -12.4, 0.35, 0.2, 0.42, 0.46, 0.42, 0xe9ecf2); show('soft', -12.4, 0.8, 0.52, 0.5, 0.5, 0.2, 0xe9ecf2);
-    solid(-12.6, 0, -0.02, -12.2, 0.58, 0.7);
-    signs.push({ text: 'DALE WAS HERE', w: 1.8, h: 0.34, face: 'n', color: '#4a4c58', x: -8.6, y: 1.8, z: c.z1 - 0.02 });
-    for (const [x, z] of [[-21, -17.5], [-10, -16.5], [-21, -6.5], [-14.5, -7.5], [-7.5, -8], [-9.2, -2]]) {
+    box(-10.96, 0.45, -3.6, -9.86, 0.55, -1.4, 0x59607a);
+    deco(-10.91, 0.55, -3.55, -9.91, 0.7, -1.45, 0xb9b4a4); show('soft', -10.41, 0.76, -1.8, 0.8, 0.16, 0.5, 0xe9e4d6);
+    show('cyl', -17.7, 0.35, 0.2, 0.42, 0.46, 0.42, 0xe9ecf2); show('soft', -17.7, 0.8, 0.52, 0.5, 0.5, 0.2, 0xe9ecf2);
+    solid(-17.9, 0, -0.02, -17.5, 0.58, 0.7);
+    signs.push({ text: 'DALE WAS HERE', w: 1.8, h: 0.34, face: 'n', color: '#4a4c58', x: -12.6, y: 3.15, z: c.z1 - 0.02 }); // nobody knows how he got up there
+    for (const [x, z] of [[-21, -17.5], [-10, -16.5], [-21.5, -6.5], [-14, -8], [-7.4, -6.5], [-14, -2]]) {
       deco(x - 0.9, h - 0.12, z - 0.15, x + 0.9, h - 0.04, z + 0.15, 0xe8f3ff, { glow: 1.5 });
       lights.push({ x, y: h - 0.5, z, color: [0.72, 0.86, 1.0], power: 1.7, radius: 9, inside: true });
     }
@@ -440,59 +506,65 @@ export function buildCity() {
   show('soft', 7.9, 3.4, 3.2, 0.3, 0.2, 0.3, 0xcfffe0, { glow: 1.6 });
   lights.push({ x: 5, y: 3.2, z: 3.2, color: [0.6, 1.0, 0.75], power: 1.4, radius: 9 });
 
-  const car = (x, z, along, color, cop = false) => {
-    const L = 4.4, W = 1.9, ax = along === 'x';
-    const part = (shape, a, y, b, la, h, lb, c, o = {}) =>
-      show(shape, x + (ax ? a : b), y, z + (ax ? b : a), ax ? la : lb, h, ax ? lb : la, c, o);
-    part('soft', 0, 0.62, 0, L, 0.66, W, color);
-    part('soft', -0.15, 1.1, 0, 2.5, 0.82, W * 0.86, 0x232936);
-    part('soft', -0.15, 1.43, 0, 1.9, 0.18, W * 0.82, color);
-    for (const a of [-1.4, 1.4]) for (const b of [-0.86, 0.86]) {
-      show('cyl', x + (ax ? a : b), 0.34, z + (ax ? b : a), 0.68, 0.24, 0.68, 0x17171c,
-        { rot: ax ? [Math.PI / 2, 0, 0] : [0, 0, Math.PI / 2] });
-      show('cyl', x + (ax ? a : b), 0.34, z + (ax ? b : a), 0.36, 0.26, 0.36, 0xa7a9b2,
-        { rot: ax ? [Math.PI / 2, 0, 0] : [0, 0, Math.PI / 2] });
-    }
-    for (const b of [-0.62, 0.62]) {
-      part('soft', 2.12, 0.68, b, 0.16, 0.2, 0.36, 0xfff3cf, { glow: 0.7 });
-      part('soft', -2.12, 0.7, b, 0.16, 0.18, 0.36, 0xd8323a, { glow: 0.6 });
-    }
-    if (cop) {
-      part('soft', 0.05, 0.64, 0, 1.7, 0.6, W + 0.04, 0xf0f0f4);
-      part('box', -0.15, 1.56, -0.35, 0.26, 0.12, 0.6, 0xff3b45, { glow: 1.5 });
-      part('box', -0.15, 1.56, 0.35, 0.26, 0.12, 0.6, 0x3b6bff, { glow: 1.5 });
-    }
-    const hx = (ax ? L : W) / 2 - 0.05, hz = (ax ? W : L) / 2 - 0.05;
-    solid(x - hx, 0, z - hz, x + hx, 1.45, z + hz);
-  };
-  car(-20, 25.2, 'x', 0xb5443c); car(6, 25.2, 'x', 0x3f6f9e); car(18, 32.8, 'x', 0xd8a83c);
-  car(-9, 32.8, 'x', 0x7f8a70); car(-10, -25.2, 'x', 0x22252f, true); car(-21, -25.2, 'x', 0x22252f, true);
-  car(8, -32.8, 'x', 0xc9c4bc); car(-31.2, -3, 'z', 0x6b4a8a); car(31.2, 3, 'z', 0x3c8a72);
-  car(38.8, -8, 'z', 0xa8503a); car(-38.8, 9, 'z', 0x4b5568);
-
   const dumpster = (x, z) => {
     box(x - 0.9, 0.12, z - 0.55, x + 0.9, 1.25, z + 0.55, 0x2f6b4a);
     deco(x - 0.95, 1.25, z - 0.6, x + 0.95, 1.35, z + 0.6, 0x234d37);
   };
-  dumpster(0.5, 3.9); dumpster(-14.9, 8.2); dumpster(14.7, -6);
-  const trash = (x, z) => {
+  dumpster(0.5, 3.9); dumpster(-22.5, 4.2); dumpster(14.7, -6);
+
+  // Everything from here to the trees goes flying when a car hits it. `slows` is how much of its
+  // speed the car keeps.
+  const loose = (kind, slows, make) => (x, z) => {
+    const p = piece(x, z, () => make(x, z));
+    Object.assign(p.solid, { breaks: CAR.knock, slows, prop: props.length });
+    props.push({ ...p, id: props.length, kind, top: p.solid.y1 });
+  };
+  const trash = loose('trash', 0.96, (x, z) => {
     show('cyl', x, 0.55, z, 0.55, 0.86, 0.55, 0x4a4f5c);
     show('cyl', x, 1.0, z, 0.6, 0.08, 0.6, 0x32353f);
     solid(x - 0.24, 0, z - 0.24, x + 0.24, 1.02, z + 0.24);
-  };
+  });
   trash(9.3, 22.2); trash(-24, -22.4); trash(28.4, 16); trash(-28.4, -16);
-  const hydrant = (x, z) => {
+  const hydrant = loose('hydrant', 0.86, (x, z) => {
     show('cyl', x, 0.42, z, 0.24, 0.6, 0.24, 0xc93a33);
     show('sphere', x, 0.74, z, 0.27, 0.24, 0.27, 0xc93a33);
     show('cyl', x, 0.5, z, 0.12, 0.42, 0.12, 0xd9b340, { rot: [0, 0, Math.PI / 2] });
     solid(x - 0.14, 0, z - 0.14, x + 0.14, 0.86, z + 0.14);
-  };
-  hydrant(-13.8, 23.4); hydrant(24, -23.4);
-  const bench = (x, z) => {
+  });
+  hydrant(3.4, 23.4); hydrant(24, -23.4); hydrant(-29.2, 17);
+  const bench = loose('bench', 0.9, (x, z) => {
     box(x - 0.9, 0.5, z - 0.22, x + 0.9, 0.58, z + 0.22, 0x8a5a34, { mat: MAT.wood });
     for (const s of [-0.7, 0.7]) deco(x + s - 0.05, CURB, z - 0.18, x + s + 0.05, 0.5, z + 0.18, 0x2c2d36);
-  };
+  });
   bench(20, 22); bench(-20, 22); bench(6, -22);
+  const carton = loose('carton', 0.99, (x, z) => {
+    const h = 0.5 + rnd() * 0.25, w = 0.3 + rnd() * 0.08;
+    deco(x - w, CURB, z - w, x + w, CURB + h, z + w, 0xb98d5a);
+    deco(x - w - 0.005, CURB + h * 0.4, z - 0.05, x + w + 0.005, CURB + h + 0.005, z + 0.05, 0xd9bd8c);
+    solid(x - w, 0, z - w, x + w, CURB + h, z + w);
+  });
+  carton(-15.3, 7); carton(-15.4, 7.9); carton(-12.7, 9.6); carton(-12.6, 6.3); carton(-15.4, 13.4); carton(10.9, 8.4);
+  const news = loose('news', 0.95, (x, z) => {
+    deco(x - 0.24, 0.35, z - 0.2, x + 0.24, 1.15, z + 0.2, 0xd8453a);
+    deco(x - 0.19, 0.72, z + 0.2, x + 0.19, 1.05, z + 0.21, 0xf3efe2, { glow: 0.1 });
+    for (const a of [-0.17, 0.17]) deco(x + a - 0.03, CURB, z - 0.14, x + a + 0.03, 0.35, z + 0.14, 0x32353f);
+    solid(x - 0.24, 0, z - 0.2, x + 0.24, 1.15, z + 0.2);
+  });
+  news(-11, 21.6); news(28.3, 22.4); news(-28.3, -22.4); news(13.6, -21.5);
+  const mailbox = loose('mailbox', 0.9, (x, z) => {
+    deco(x - 0.25, 0.3, z - 0.25, x + 0.25, 1.05, z + 0.25, 0x2f5fb0);
+    show('cyl', x, 1.05, z, 0.5, 0.5, 0.5, 0x2f5fb0, { rot: [Math.PI / 2, 0, 0] });
+    for (const a of [-0.19, 0.19]) for (const b of [-0.19, 0.19]) deco(x + a - 0.03, CURB, z + b - 0.03, x + a + 0.03, 0.3, z + b + 0.03, 0x24324f);
+    solid(x - 0.25, 0, z - 0.25, x + 0.25, 1.3, z + 0.25);
+  });
+  mailbox(-8, 23); mailbox(17.6, -23.2);
+  const cone = loose('cone', 0.995, (x, z) => {
+    deco(x - 0.2, 0, z - 0.2, x + 0.2, 0.05, z + 0.2, 0xd9622b);
+    for (const [y, w, c] of [[0.17, 0.26, 0xe8722f], [0.35, 0.2, 0xf4efe6], [0.5, 0.14, 0xe8722f], [0.62, 0.09, 0xe8722f]]) show('cyl', x, y, z, w, 0.17, w, c);
+    solid(x - 0.14, 0, z - 0.14, x + 0.14, 0.7, z + 0.14);
+  });
+  for (const z of [26, 28, 30, 32]) { cone(-44.6, z); cone(44.6, -z); }
+
   const tree = (x, z) => {
     show('cyl', x, 1.2, z, 0.26, 2.3, 0.26, 0x5b4030);
     show('soft', x, 3.1, z, 2.2, 1.9, 2.2, 0x4d7a4b);
@@ -503,5 +575,5 @@ export function buildCity() {
   tree(-29.2, 2); tree(29.2, -3); tree(-12, 35.2); tree(12, 35.2); tree(-15, -35.2); tree(15, -35.2);
 
   const cellDoor = solids.find((s) => s.glass && s.z0 === CELL.z0 - 0.06 && s.x0 === CELL.door - CELL.doorWidth / 2);
-  return { solids, visuals, signs, lights, spots, cellDoor };
+  return { solids, visuals, signs, lights, spots, props, cellDoor, cellWall };
 }

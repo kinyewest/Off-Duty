@@ -1,12 +1,13 @@
 // The game window: reads your keyboard and mouse, talks to the host, and draws what's going on.
-import { PLAYER, GUN, TASER, TICK_RATE, CUFFS } from '../shared/config.js';
+import { PLAYER, GUN, TASER, TICK_RATE, CUFFS, CAR } from '../shared/config.js';
 import { buildCity, inBar, groundHeight, setCellDoor, CELL } from '../shared/city.js';
 import { moveActor, rayCity, rayPerson, canSee } from '../shared/physics.js';
 import { Renderer } from './gl.js';
 import { drawPerson, drawHands, drawItem } from './models.js';
 import { mat, copy, move, rotX, rotY, rotZ, scale, perspective, lerp, lerpAngle, clamp } from './math.js';
 import { startSound, setVolume, play, ambience } from './sound.js';
-import { $, setupBag, drawSlots, resetBag, feed, big, drawStatus, prompt, hitMark, pain, drawTags } from './ui.js';
+import { setupCars, showroom, startCars, setRide, riding, driving, stopDriving, sitDown, tilt, seated, carOf, placeCars, driveCar, bumped, pushOut, aimAtCar, carMessages, poseCars, drawCars, hearCars, carHud, peekCars } from './cars.js';
+import { $, setupBag, drawSlots, resetBag, feed, big, drawStatus, drawRide, prompt, hitMark, pain, drawTags } from './ui.js';
 import { ITEMS } from '../shared/config.js';
 import { busy, cuffing, cuffTarget, talkingTo, stopGames, startCuff, endCuff, drawCuffing, aimCuff, startPick, pressPick, startTalk, gameKey, stepGames, peek } from './games.js';
 
@@ -46,7 +47,8 @@ let snaps = [], clockGap = null, items = [];
 let inv = { slots: [], sel: 0, cash: 0, card: 0 }, status = null;
 let effects = [], bubbles = new Map(), aimed = null, left = false;
 const keys = new Set();
-let shake = 0, links = [], strain = 0, cellOpen = false, doorSlide = 0;
+let shake = 0, links = [], strain = 0, cellOpen = false, doorSlide = 0, lookedAt = 0;
+setupCars({ city, send: (m) => send(m), burst: (...a) => burst(...a), hear: (x, z) => (me ? hear(x, z) : { d: 999, pan: 0 }), jolt: (hard) => { shake = Math.max(shake, Math.min(2, hard * 0.11)); } });
 
 function newMe(id) {
   return {
@@ -132,6 +134,7 @@ function enter(m) {
   links = []; strain = 0;
   stopGames();
   on.cell({ open: m.cell });
+  startCars(m);
   $('menu').hidden = true;
   $('hud').hidden = false;
   $('feed').replaceChildren();
@@ -141,6 +144,7 @@ function toMenu(text) {
   ws = null; me = null; status = null;
   keys.clear();
   stopGames();
+  showroom();
   big(null);
   setScreen('menu');
   $('menu').hidden = false;
@@ -171,7 +175,7 @@ const on = {
     const gap = m.at - now();
     // Trust the quickest messages; slow ones just had a bad trip.
     clockGap = clockGap === null || Math.abs(gap - clockGap) > 0.5 ? gap : gap > clockGap ? lerp(clockGap, gap, 0.3) : lerp(clockGap, gap, 0.01);
-    snaps.push({ at: m.at, people: new Map(m.people.map((p) => [p[0], p])) });
+    snaps.push({ at: m.at, people: new Map(m.people.map((p) => [p[0], p])), cars: new Map(m.cars.map((c) => [c[0], c])) });
     if (snaps.length > 30) snaps.shift();
     items = m.items;
     links = m.links;
@@ -187,6 +191,10 @@ const on = {
     Object.assign(me, { x: m.x, y: m.y, z: m.z, vx: 0, vy: 0, vz: 0, tp: m.n, grounded: true });
     if (m.yaw !== undefined) me.yaw = m.yaw;
   },
+  ride(m) { setRide(m, me); closeBag(); if (!m.car) me.reloadAt = 0; },
+  bump(m) { bumped(m, now()); },
+  // A car sent you flying
+  fling(m) { Object.assign(me, { vx: m.vx, vy: m.vy, vz: m.vz, grounded: false, flying: true }); shake = 1.6; pain(); },
   note(m) { feed(m.text); if (m.text.startsWith('Picked up')) play('pickup'); },
   say(m) {
     const p = people.get(m.id);
@@ -231,7 +239,7 @@ const on = {
   talk(m) { closeBag(); startTalk(m, send); },
   talkEnd() { stopGames(); },
   rip(m) { burst([m.x, m.y, m.z], '#b3202c', 26); play('hit', hear(m.x, m.z)); play('scream', hear(m.x, m.z)); if (m.id === me.id) { pain(); shake = 2; } },
-  died(m) { stopGames();  status = { ...status, hp: 0, dead: PLAYER.respawn }; big('WASTED', `${m.by} got you. Dale will patch you up.`); closeBag(); },
+  died(m) { stopGames(); stopDriving(); status = { ...status, hp: 0, dead: PLAYER.respawn }; big('WASTED', `${m.by} got you. Dale will patch you up.`); closeBag(); },
   busted(m) {
     play('cuffs'); play('busted');
     stopGames();
@@ -240,6 +248,8 @@ const on = {
     setTimeout(() => { if (!status?.dead) big(null); }, 2600);
   },
 };
+
+for (const [k, fn] of Object.entries(carMessages)) on[k] = (m) => fn(m, now());
 
 function muzzle(p, mine) {
   const yaw = p.yaw, pitch = p.pitch || 0, eye = p.y + (mine ? eyeHeight() : 1.38);
@@ -250,11 +260,11 @@ function muzzle(p, mine) {
 function muzzleFlash(p, weapon) {
   effects.push({ kind: 'flash', at: p, color: weapon === 'gun' ? '#ffd27a' : '#9fe8ff', t: 0, life: 0.05, big: weapon === 'gun' ? 1 : 0.5 });
 }
-function burst(p, color, n) {
+function burst(p, color, n, push = [0, 0, 0], big = 0) {
   for (let i = 0; i < n; i++) {
     effects.push({
-      kind: 'bit', x: p[0], y: p[1], z: p[2], vx: (Math.random() - 0.5) * 3.5, vy: Math.random() * 3, vz: (Math.random() - 0.5) * 3.5,
-      color, size: 0.025 + Math.random() * 0.04, t: 0, life: 0.5 + Math.random() * 0.4,
+      kind: 'bit', x: p[0], y: p[1], z: p[2], vx: push[0] + (Math.random() - 0.5) * 3.5, vy: push[1] + Math.random() * 3, vz: push[2] + (Math.random() - 0.5) * 3.5,
+      color, size: 0.025 + Math.random() * (0.04 + big), t: 0, life: (0.5 + Math.random() * 0.4) * (big ? 2 : 1),
     });
   }
 }
@@ -301,7 +311,8 @@ addEventListener('keydown', (e) => {
   if (/^Digit[123]$/.test(e.code)) pick(Number(e.code[5]) - 1);
   if (e.code === 'KeyR') reload();
   if (e.code === 'KeyQ' && inv.slots[me.sel]) { send({ t: 'drop' }); play('drop'); }
-  if (e.code === 'KeyE' && aimed) send({ t: 'use', id: aimed.id });
+  if (e.code === 'KeyE' && riding()) send({ t: 'exit' });
+  else if (e.code === 'KeyE' && aimed) send({ t: 'use', id: aimed.id });
   if (e.code === 'KeyF' && status?.cuff) send({ t: 'pick' });
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
@@ -317,6 +328,7 @@ addEventListener('mousemove', (e) => {
   if (screen !== 'play' || !locked() || !me || status?.dead || talkingTo()) return;
   if (cuffing()) { aimCuff(e.movementX * settings.sens, e.movementY * settings.sens); return; }
   const k = 0.0022 * settings.sens * (1 - me.ads * 0.4);
+  lookedAt = now();
   me.yaw -= e.movementX * k;
   me.pitch = clamp(me.pitch - e.movementY * k, -1.5, 1.5);
   me.swayX = clamp(me.swayX - e.movementX * 0.00012, -0.03, 0.03);
@@ -348,7 +360,7 @@ function tryFire(t) {
   const it = inv.slots[me.sel], fresh = mouse.fresh;
   mouse.fresh = false;
   if (!mouse.fire && !fresh) return;
-  if (!it || stopped() || me.reloadAt || status.cuff?.hands === 2) return;
+  if (!it || stopped() || me.reloadAt || status.cuff?.hands === 2 || driving()) return;
   if (it.type === 'gun') {
     if (!fresh || t < me.fireAt) return;
     if (it.ammo <= 0) { play('dry'); reload(); return; }
@@ -375,18 +387,36 @@ function control(dt) {
   let fx = k('KeyD') - k('KeyA'), fz = k('KeyS') - k('KeyW');
   const l = Math.hypot(fx, fz) || 1;
   fx /= l; fz /= l;
-  const crouching = k('KeyC') || k('ControlLeft');
+  const crouching = !riding() && (k('KeyC') || k('ControlLeft'));
+  if (riding()) {
+    if (driving()) {
+      const input = status?.dead || status?.stun > 0 ? null : { gas: k('KeyW') - k('KeyS'), steer: k('KeyA') - k('KeyD'), hand: !!k('Space') };
+      driveCar(input, !!k('KeyH'), dt, t, t + (clockGap || 0));
+    }
+    poseCars(dt, t);
+    sitDown(me);
+    // Eyes back on the road
+    const c = carOf(riding().car);
+    if (driving() && t - lookedAt > 1.4 && Math.hypot(c.vx, c.vz) > 3 && !busy()) {
+      me.yaw = lerpAngle(me.yaw, c.yaw, 1 - Math.exp(-3.5 * dt));
+      me.pitch = lerp(me.pitch, -0.04, 1 - Math.exp(-3.5 * dt));
+    }
+    finishMove(dt, t, free, 0);
+    return;
+  }
+  poseCars(dt, t);
   me.crouch = lerp(me.crouch, crouching, 1 - Math.exp(-14 * dt));
+  if (me.flying && me.grounded && me.vy <= 0 && Math.hypot(me.vx, me.vz) < 1) me.flying = false;
   const speed = crouching ? PLAYER.crouch : k('ShiftLeft') && fz < 0 && !mouse.aim ? PLAYER.sprint : PLAYER.walk;
-  const s = Math.sin(me.yaw), c = Math.cos(me.yaw), grip = 1 - Math.exp(-(me.grounded ? 14 : 3) * dt);
+  const s = Math.sin(me.yaw), c = Math.cos(me.yaw), grip = 1 - Math.exp(-(me.flying ? (me.grounded ? 5 : 0.3) : me.grounded ? 14 : 3) * dt);
   me.vx = lerp(me.vx, (fx * c + fz * s) * speed, grip);
   me.vz = lerp(me.vz, (fz * c - fx * s) * speed, grip);
   if (k('Space') && me.grounded) { me.vy = PLAYER.jump; me.grounded = false; }
-  if (!status?.dead) moveActor(me, dt, city.solids);
+  if (!status?.dead) { moveActor(me, dt, city.solids); pushOut(me, dt); }
   tugOnCuffs(dt, speed);
   // Don't stand inside people
   for (const p of people.values()) {
-    if (p.pose === 'dead' || p.pose === 'stun' || !p.shown) continue;
+    if (p.pose === 'dead' || p.pose === 'stun' || !p.shown || p.car) continue;
     const dx = me.x - p.x, dz = me.z - p.z, d = Math.hypot(dx, dz);
     if (d > 0.02 && d < 0.5 && Math.abs(p.y - me.y) < 1.5) {
       const push = Math.min(0.5 - d, 2.5 * dt);
@@ -400,7 +430,11 @@ function control(dt) {
     me.walk += pace * dt * 2.1;
     if (Math.floor(before / Math.PI) !== Math.floor(me.walk / Math.PI)) play('step', null, crouching ? 0.06 : 0.16 + pace * 0.03);
   }
+  finishMove(dt, t, free, crouching);
+}
 
+// The part that's the same on foot and in a car: shooting, whatever's in your hands, and telling the host.
+function finishMove(dt, t, free, crouching) {
   if (free) tryFire(t); else mouse.fresh = false;
   const it = inv.slots[me.sel];
   if (me.reloadAt && t > me.reloadAt + reloadTime()) me.reloadAt = 0;
@@ -442,14 +476,16 @@ function tugOnCuffs(dt, speed) {
   if (strain >= 1) { strain = 0; send({ t: 'rip' }); }
 }
 
-// Works out where everyone is between two messages from the host.
-function interpolate(dt) {
-  if (clockGap === null || !snaps.length) return;
+// The two messages from the host on either side of what's on screen now, and how far along we are.
+function between() {
+  if (clockGap === null || !snaps.length) return null;
   const t = now() + clockGap - DELAY;
   let i = snaps.length - 1;
   while (i > 0 && snaps[i].at > t) i--;
   const a = snaps[i], b = snaps[Math.min(i + 1, snaps.length - 1)];
-  const k = b.at > a.at ? clamp((t - a.at) / (b.at - a.at), 0, 1) : 0;
+  return { a, b, k: b.at > a.at ? clamp((t - a.at) / (b.at - a.at), 0, 1) : 0 };
+}
+function placePeople({ a, b, k }, dt) {
   for (const [id, p] of people) {
     const A = a.people.get(id) || b.people.get(id), B = b.people.get(id) || A;
     p.shown = !!A;
@@ -458,7 +494,14 @@ function interpolate(dt) {
     p.x = lerp(A[1], B[1], jump); p.y = lerp(A[2], B[2], jump); p.z = lerp(A[3], B[3], jump);
     p.yaw = lerpAngle(A[4], B[4], k); p.pitch = lerp(A[5], B[5], k);
     p.speed = lerp(p.speed, B[6], 1 - Math.exp(-12 * dt));
-    p.pose = A[7]; p.crouch = A[8]; p.flags = A[9]; p.cuff = A[10];
+    p.pose = A[7]; p.crouch = A[8]; p.flags = A[9]; p.cuff = A[10]; p.car = A[11]; p.seat = A[12];
+    const seat = p.car && seated(p);
+    p.base = seat ? seat.base : null;
+    if (seat) {
+      p.x = seat.x; p.y = seat.y; p.z = seat.z; p.speed = 0;
+      p.turn = Math.atan2(Math.sin(p.yaw - seat.car.yaw), Math.cos(p.yaw - seat.car.yaw));
+      p.wheel = seat.car.steer * 2.6;
+    }
     const down = p.pose === 'dead' || p.pose === 'stun';
     p.downFor = down ? p.downFor + dt : 0;
     const before = p.walk;
@@ -476,6 +519,16 @@ function spotText(s) {
   if (!status.jail) return 'Open the cell';
   return inv.slots.some((i) => i?.type === 'paperclip') ? 'Pick the cell lock' : 'Try the cell door';
 }
+function carText(c) {
+  const inside = [...people.values()].filter((p) => p.shown && p.car === c.id && p.pose !== 'dead');
+  const driver = inside.find((p) => p.seat === 0), what = `the ${c.name}`, cuffed = status.cuff?.hands === 2;
+  if (status.leash) return '';
+  if (inside.length > 3) return 'No seats left';
+  if (driver?.card.kind === 'player') return `Get in with ${driver.card.name}`;
+  if (cuffed) return `Get in ${what}`;
+  if (driver) return `Take ${what} from ${driver.card.name}`;
+  return c.hp > 0 ? `Drive ${what}` : `Get in ${what} (it's wrecked)`;
+}
 function personText(id, p) {
   const name = p.card.name;
   if (status.cuff?.hands !== 2) {
@@ -488,7 +541,7 @@ function personText(id, p) {
 
 // What are you looking at that E would do something to?
 function look() {
-  if (screen !== 'play' || stopped()) { aimed = null; prompt(null); return; }
+  if (screen !== 'play' || stopped() || riding()) { aimed = null; prompt(null); return; }
   const o = [me.x, me.y + eyeHeight(), me.z], d = facing();
   const wall = rayCity(...o, ...d, PLAYER.reach, city.solids);
   let best = null, bestScore = 0.9;
@@ -509,13 +562,17 @@ function look() {
   if (!best || status.leash) {
     let near = wall + 0.4; // reach over the bar to talk to Dale
     for (const [id, p] of people) {
-      if (!p.shown || p.pose === 'dead') continue;
+      if (!p.shown || p.pose === 'dead' || p.car) continue;
       const text = personText(id, p);
       if (!text) continue;
       const h = rayPerson(...o, ...d, p, p.pose === 'stun');
       const counter = p.card.kind === 'dale' ? PLAYER.reach + 0.6 : near;
       if (h && h.t < Math.min(counter, PLAYER.reach + 0.6)) { near = h.t; best = { id, text }; }
     }
+  }
+  if (!best) {
+    const c = aimAtCar(o, d, me, Math.min(wall + 0.1, PLAYER.reach + 0.8)), text = c && carText(c);
+    if (text) best = { id: c.id, text };
   }
   aimed = best;
   prompt(best?.text);
@@ -601,11 +658,16 @@ function frame(ms) {
     spinner += dt;
     const camera = rotX(rotY(move(mat(), 3.5 + Math.sin(spinner * 0.12) * 4, 2.5, 34), 0.28 + Math.sin(spinner * 0.12) * 0.1), 0.05);
     ambience({ playing: false });
+    poseCars(dt, t);
+    drawCars(gfx, t, dt, [camera[12], camera[13], camera[14]]);
+    hearCars(t);
     gfx.draw({ camera, projection: perspective(0.95, aspect, 0.08, 220) });
     return;
   }
+  const moment = between();
+  if (moment) placeCars(moment.a, moment.b, moment.k, dt, t);
   control(dt);
-  interpolate(dt);
+  if (moment) placePeople(moment, dt);
   stepGames(dt);
   const cop = people.get(talkingTo());
   if (cop?.shown) {
@@ -616,16 +678,23 @@ function frame(ms) {
   }
   look();
 
-  const dead = status.dead > 0;
+  const dead = status.dead > 0, inCar = riding();
   if (!dead && $('bigTitle').textContent === 'WASTED' && !$('big').hidden) big(null);
   shake = Math.max(0, shake - dt * 1.3);
-  const pace = Math.hypot(me.vx, me.vz), bob = me.grounded ? Math.min(1, pace / 5) : 0;
-  const eye = dead ? 0.35 : status.stun > 0 ? lerp(0.5, eyeHeight(), clamp(1 - status.stun / 0.5, 0, 1)) : eyeHeight();
+  const pace = Math.hypot(me.vx, me.vz), bob = me.grounded && !inCar ? Math.min(1, pace / 5) : 0;
+  const eye = inCar ? PLAYER.eye - (dead ? 0.25 : 0) : dead ? 0.35 : status.stun > 0 ? lerp(0.5, eyeHeight(), clamp(1 - status.stun / 0.5, 0, 1)) : eyeHeight();
   me.eyeNow = lerp(me.eyeNow ?? eye, eye, 1 - Math.exp(-13 * dt));
+  const lean = inCar ? tilt(me.yaw) : { pitch: 0, roll: 0 };
   const camera = move(mat(), me.x, me.y + me.eyeNow + Math.abs(Math.sin(me.walk)) * 0.045 * bob, me.z);
   rotY(camera, me.yaw + Math.sin(t * 41) * 0.012 * shake);
-  rotX(camera, me.pitch + Math.sin(t * 53) * 0.012 * shake);
-  rotZ(camera, (dead ? 1.1 : 0) + Math.sin(t * 37) * 0.02 * shake);
+  rotX(camera, me.pitch + lean.pitch + Math.sin(t * 53) * 0.012 * shake);
+  rotZ(camera, (dead ? (inCar ? 0.5 : 1.1) : 0) + lean.roll + Math.sin(t * 37) * 0.02 * shake);
+  drawCars(gfx, t, dt, [camera[12], camera[13], camera[14]]);
+  if (inCar) {
+    // Your own arms and legs
+    const c = carOf(inCar.car), at = seated({ car: inCar.car, seat: inCar.seat });
+    drawPerson(gfx, { look: { wide: 1, size: 1, pants: '#2b3350', ...me.look }, base: at.base, seat: inCar.seat, turn: 0, wheel: c.steer * 2.6, headless: true, hideArms: inCar.seat !== 0, pose: dead ? 'dead' : status.stun > 0 ? 'stun' : '', speed: 0, walk: 0, pitch: 0, flags: 0, t, id: me.id });
+  }
 
   const tags = [];
   for (const [id, p] of people) {
@@ -646,7 +715,7 @@ function frame(ms) {
   drawEffects(dt);
   drawCuffs(dt);
 
-  const hands = !dead && status.stun <= 0 && (cuffing() || (status.cuff?.hands !== 2 && status.hold !== 'cuff'));
+  const hands = !dead && status.stun <= 0 && !(inCar && inCar.seat === 0) && (cuffing() || (status.cuff?.hands !== 2 && status.hold !== 'cuff'));
   if (hands && cuffing()) {
     gfx.target = gfx.hands;
     drawCuffing(gfx, camera, t, dt, mouse.fire);
@@ -661,14 +730,18 @@ function frame(ms) {
     });
     gfx.target = gfx.moving;
   }
-  const fov = lerp(1.22, 0.85, me.ads);
+  const hud = carHud();
+  me.wide = lerp(me.wide || 0, inCar ? Math.min(1, hud.mph / 55) : 0, 1 - Math.exp(-4 * dt)); // speed makes everything look wider
+  const fov = lerp(1.22 + me.wide * 0.2, 0.85, me.ads);
   const vp = gfx.draw({
     camera, projection: perspective(fov, aspect, 0.06, 220),
     handProjection: hands ? perspective(lerp(0.96, 0.8, me.ads), aspect, 0.01, 5) : null,
   });
   drawTags(tags, vp);
-  drawStatus(status, inv.slots[me.sel], me.tazeAt - t, inv, strain);
-  const aimer = me.item === 'gun' || me.item === 'taser';
+  drawStatus(status, inCar?.seat === 0 ? null : inv.slots[me.sel], me.tazeAt - t, inv, strain);
+  drawRide(hud);
+  hearCars(t);
+  const aimer = (me.item === 'gun' || me.item === 'taser') && inCar?.seat !== 0;
   $('cross').className = aimer ? '' : 'dot';
   $('cross').style.setProperty('--gap', `${4 + pace * 1.6 + me.kick * 8}px`);
   $('cross').style.opacity = me.ads > 0.6 || dead || busy() ? 0 : 0.9;
@@ -676,4 +749,4 @@ function frame(ms) {
 }
 requestAnimationFrame(frame);
 
-if (debug) window.offduty = { get me() { return me; }, get status() { return status; }, get inv() { return inv; }, get items() { return items; }, people: () => people, get aimed() { return aimed; }, get code() { return $('code').querySelector('b')?.textContent; }, copy, gfx, peek, get strain() { return strain; }, get links() { return links; } };
+if (debug) window.offduty = { get me() { return me; }, get status() { return status; }, get inv() { return inv; }, get items() { return items; }, people: () => people, get aimed() { return aimed; }, get code() { return $('code').querySelector('b')?.textContent; }, copy, gfx, peek, get strain() { return strain; }, get links() { return links; }, cars: peekCars };

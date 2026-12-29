@@ -1,5 +1,5 @@
 // Every sound in the game is made up on the spot out of noise and beeps. No sound files needed.
-let ctx, master, noiseBuf, siren, music;
+let ctx, master, noiseBuf, siren, music, motors = [];
 let volume = 0.7;
 
 export function startSound() {
@@ -26,6 +26,43 @@ export function startSound() {
   music.tone.type = 'lowpass';
   music.out.connect(music.tone).connect(master);
   setInterval(playMusic, 200);
+  motors = [0, 1, 2, 3].map(newMotor);
+}
+
+// One car's worth of noise: an engine, squealing tires, and a horn. Always running, usually silent.
+function newMotor() {
+  const gain = (v, to) => { const g = ctx.createGain(); g.gain.value = v; g.connect(to); return g; };
+  const filter = (type, f, q, to) => { const b = ctx.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; b.connect(to); return b; };
+  const osc = (type, f, to) => { const o = ctx.createOscillator(); o.type = type; o.frequency.value = f; o.connect(to); o.start(); return o; };
+  const pan = ctx.createStereoPanner();
+  pan.connect(master);
+  const engine = gain(0, pan), tone = filter('lowpass', 300, 1, engine), low = gain(0.6, tone), rough = gain(0.35, tone);
+  const tires = gain(0, pan), squeal = filter('bandpass', 1100, 5, tires), hiss = ctx.createBufferSource();
+  hiss.buffer = noiseBuf; hiss.loop = true; hiss.connect(squeal); hiss.start(0, Math.random() * 0.5);
+  const horn = gain(0, pan), brass = filter('lowpass', 1500, 1, horn);
+  return { id: 0, pan, engine, tone, saw: osc('sawtooth', 50, low), sub: osc('square', 25, rough), tires, squeal, horn, a: osc('sawtooth', 370, brass), b: osc('sawtooth', 466, brass) };
+}
+const PITCH = { sedan: 1, taxi: 0.94, police: 0.9, sport: 1.22, van: 0.78 };
+// Call every frame with the closest few cars.
+export function engines(list, t = 0) {
+  if (!ctx) return;
+  const now = ctx.currentTime, to = (param, v, quick = 0.05) => param.setTargetAtTime(v, now, quick);
+  const free = motors.filter((m) => !list.some((c) => c.id === m.id));
+  for (const m of free) { to(m.engine.gain, 0, 0.1); to(m.tires.gain, 0); to(m.horn.gain, 0, 0.02); m.id = 0; }
+  for (const c of list) {
+    const m = motors.find((x) => x.id === c.id) || free.pop();
+    if (!m) continue;
+    m.id = c.id;
+    const k = PITCH[c.style], f = (34 + c.rpm * 92) * k;
+    to(m.pan.pan, Math.max(-0.8, Math.min(0.8, c.pan)));
+    to(m.saw.frequency, f); to(m.sub.frequency, f / 2);
+    to(m.tone.frequency, (160 + c.rpm * 520 + c.push * 420) * (c.mine ? 0.8 : 1));
+    to(m.engine.gain, c.on ? c.near * (0.05 + c.rpm * 0.04 + c.push * 0.045) * (c.mine ? 1.2 : 1) : 0, 0.08);
+    to(m.squeal.frequency, 850 + c.skid * 500); to(m.tires.gain, c.skid * c.near * 0.6);
+    const siren = c.style === 'police' ? 620 + 330 * Math.abs(((t * 2.6) % 2) - 1) : 0;
+    to(m.a.frequency, siren || 370 * k, 0.02); to(m.b.frequency, siren ? siren * 1.01 : 466 * k, 0.02);
+    to(m.horn.gain, c.horn ? c.near * (siren ? 0.13 : 0.17) : 0, 0.02);
+  }
 }
 
 export function setVolume(v) { volume = v; if (master) master.gain.value = v; }
@@ -110,6 +147,18 @@ const SOUNDS = {
   scream(o) { beep(o, { type: 'sawtooth', from: 620 + Math.random() * 300, end: 380, len: 0.45, vol: 0.3 }); },
   busted(o) { for (const [i, f] of [392, 349, 311, 196].entries()) beep(o, { type: 'sawtooth', from: f, len: i === 3 ? 0.9 : 0.24, vol: 0.35, at: i * 0.26 }); },
   wanted(o) { for (const [i, f] of [440, 440, 659].entries()) beep(o, { type: 'square', from: f, len: 0.13, vol: 0.25, at: i * 0.14 }); },
+  crash(o) {
+    noise(o, { from: 3200, end: 110, len: 0.5 }); beep(o, { type: 'triangle', from: 130, end: 34, len: 0.3 });
+    for (let i = 0; i < 5; i++) noise(o, { type: 'bandpass', from: 2000 + Math.random() * 3500, end: 1500, len: 0.06 + Math.random() * 0.08, vol: 0.7, at: 0.03 + Math.random() * 0.35 });
+  },
+  smash(o) {
+    noise(o, { from: 5000, end: 60, len: 1.3 }); beep(o, { type: 'triangle', from: 90, end: 24, len: 0.9 });
+    for (let i = 0; i < 14; i++) noise(o, { from: 500 + Math.random() * 1500, end: 120, len: 0.09, vol: 0.7, at: 0.15 + Math.random() * 1.1 });
+  },
+  thud(o) { beep(o, { type: 'triangle', from: 190, end: 42, len: 0.24 }); noise(o, { from: 2600, end: 120, len: 0.2 }); },
+  clank(o) { for (const f of [620, 1130, 1710]) beep(o, { type: 'square', from: f * (0.9 + Math.random() * 0.2), end: f * 0.8, len: 0.14, vol: 0.2 }); noise(o, { from: 3200, end: 300, len: 0.14 }); },
+  door(o) { noise(o, { from: 3000, end: 160, len: 0.11 }); beep(o, { type: 'triangle', from: 170, end: 62, len: 0.12, vol: 0.8 }); },
+  splash(o) { noise(o, { type: 'highpass', from: 2200, end: 3400, len: 0.35, vol: 0.5 }); },
   cuffs(o) { for (let i = 0; i < 6; i++) beep(o, { type: 'square', from: 2300, end: 1500, len: 0.02, vol: 0.25, at: i * 0.045 }); },
 };
 export function play(name, where = null, vol = 1, reach) {

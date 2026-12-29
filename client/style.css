@@ -79,6 +79,12 @@ label input, label select { color: var(--ink); }
 #health.low i { background: #ff5a4f; }
 #ammo { position: absolute; right: 28px; bottom: 22px; font: 900 1.7rem "Arial Black", sans-serif; text-align: right; }
 #ammo small { font: 700 0.9rem "Segoe UI", sans-serif; color: var(--dim); display: block; }
+#ride { position: absolute; right: 28px; bottom: 104px; width: 150px; text-align: right; }
+#ride b { font: 900 2.6rem/1 "Arial Black", sans-serif; }
+#ride span { margin-left: 6px; color: var(--dim); }
+#ride div { height: 9px; margin-top: 6px; border-radius: 5px; background: rgb(0 0 0 / 0.5); overflow: hidden; }
+#ride i { display: block; height: 100%; margin-left: auto; background: var(--gold); transition: width 0.15s; }
+#ride.low i { background: #ff5a4f; }
 #hotbar { position: absolute; left: 50%; bottom: 40px; transform: translateX(-50%); display: flex; gap: 10px; }
 #keys { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); font-size: 0.78rem; color: var(--dim); white-space: nowrap; }
 #stuck { position: absolute; left: 50%; bottom: 150px; transform: translateX(-50%); text-align: center; padding: 8px 18px; border-radius: 12px; background: rgb(23 18 42 / 0.75); }

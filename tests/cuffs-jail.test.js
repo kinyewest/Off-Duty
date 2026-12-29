@@ -8,7 +8,7 @@ import { inCell, CELL, POLICE_DOOR } from '../shared/city.js';
 const DT = 1 / 20, Z = 22.3;
 function setup(players = 1) {
   const log = [];
-  const sim = new Sim({ seed: 11, peds: 0, cops: 0, jailer: false, send: (id, m) => log.push({ to: id, ...m }) });
+  const sim = new Sim({ seed: 11, peds: 0, cops: 0, jailer: false, traffic: 0, send: (id, m) => log.push({ to: id, ...m }) });
   const ps = Array.from({ length: players }, (_, i) => sim.players.get(sim.addPlayer(`P${i + 1}`)));
   const run = (s) => { for (let i = 0; i < Math.round(s / DT); i++) sim.step(DT); };
   const put = (c, x, z) => { Object.assign(c, { x, z, y: 0.12, history: [], path: null }); };

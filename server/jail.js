@@ -1,7 +1,7 @@
 // Getting caught, talking your way out of it, and the holding cell.
 import { INVENTORY, JAIL, TALK, CUFFS, PLAYER, WANTED } from '../shared/config.js';
 import { CELL, CELL_SPOTS, POLICE_DOOR, setCellDoor, inCell } from '../shared/city.js';
-import { COP_TYPES, TALK_LINES } from './people.js';
+import { COP_TYPES, TALK_LINES, CAR_LINES } from './people.js';
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
@@ -11,6 +11,7 @@ export const jailMethods = {
   // ---- Talking ------------------------------------------------------------------------
   // A cop has you by the collar. You get a chance to talk, unless you broke out of jail.
   confront(p, cop) {
+    if (p.car) { this.getOut(p, true); this.say(cop, this.of(CAR_LINES.out)); }
     if (p.wanted >= 3) return this.bust(p, cop);
     p.stun = 0;
     for (const n of this.npcs.values()) if (n.target === p.id) Object.assign(n, { target: null, grab: 0, state: 'walk', path: null, waitUntil: this.t + 2 });
@@ -126,6 +127,7 @@ export const jailMethods = {
 
   // ---- The cell -----------------------------------------------------------------------
   bust(p, cop) {
+    this.fixWall(true); // no walking straight back out
     if (p.talk) this.endTalk(p);
     if (p.cuffing) this.endCuffing(p);
     const k = this.cuffOf(p);
@@ -151,6 +153,7 @@ export const jailMethods = {
   },
 
   stepJail() {
+    this.fixWall();
     if (this.cellOpen && this.t > this.cellShutsAt) {
       this.cellOpen = false;
       setCellDoor(this.city, false);

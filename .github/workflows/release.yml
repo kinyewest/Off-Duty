@@ -41,6 +41,8 @@ jobs:
           sleep 5
           curl -fsS http://localhost:47499/ | grep "<title>Off Duty</title>"
           curl -fsS -X POST http://localhost:47499/api/solo
+          # Close it again, so it doesn't slow down the upload.
+          taskkill //F //IM msedge.exe > /dev/null || true
 
       - name: Publish
         env:
