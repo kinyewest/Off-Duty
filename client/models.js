@@ -14,6 +14,27 @@ const DARK = '#1b1b21', STEEL = '#8b8f9a';
 const LONG = ['gun', 'taser', 'shotgun']; // things you point at people
 const POSES_WITH_ITEMS = ['wallet', 'walkie', 'cuffs', 'key', 'paperclip', 'hand', 'coffee', 'hotdog', 'donuts', 'scanner', 'cutters'];
 
+// Deterministic 0..1 hash from person id + salt so townsfolk look varied and identical for everyone.
+function pick(id, salt) {
+  let h = Math.imul(((id || 0) ^ (salt * 0x45d9f3b)) >>> 0, 0x27d4eb2d);
+  h = Math.imul(h ^ (h >>> 15), 0x165667b1);
+  return ((h ^ (h >>> 15)) >>> 0) / 4294967296;
+}
+
+const tinted = {};
+function tint(hex, k) {
+  if (typeof hex !== 'string' || hex[0] !== '#' || hex.length !== 7) return hex;
+  const key = hex + k;
+  if (!tinted[key]) {
+    const n = parseInt(hex.slice(1), 16);
+    const ch = (s) => Math.max(0, Math.min(255, Math.round(((n >> s) & 255) * k)));
+    tinted[key] = '#' + ((ch(16) << 16) | (ch(8) << 8) | ch(0)).toString(16).padStart(6, '0');
+  }
+  return tinted[key];
+}
+
+const SHOE_COLORS = ['#222026', '#4a3123', '#27364f', '#34363e', '#69342b'];
+
 // The origin is where your palm goes.
 export function drawItem(r, m, type, { slide = 0, mag = 0, ready = true } = {}) {
   if (type === 'gun') {
@@ -123,22 +144,32 @@ export function drawItem(r, m, type, { slide = 0, mag = 0, ready = true } = {}) 
 
 // A police uniform on a hanger, facing -z. The origin is the middle of the shirt.
 export function drawUniform(r, m, { shirt, pants }) {
-  part(r, m, 'box', 0, 0.33, 0, 0.018, 0.12, 0.018, STEEL);
-  part(r, m, 'soft', 0, 0.27, 0, 0.44, 0.04, 0.04, '#6b4329');
+  // Hanger hook & wooden bar
+  part(r, m, 'torus', 0, 0.36, 0, 0.06, 0.06, 0.04, STEEL);
+  part(r, m, 'cyl', 0, 0.31, 0, 0.016, 0.06, 0.016, STEEL);
+  part(r, m, 'soft', 0, 0.27, 0, 0.46, 0.036, 0.038, '#7a4d2f');
   for (const s of [-1, 1]) {
-    part(r, m, 'soft', s * 0.095, -0.55, 0.02, 0.175, 0.68, 0.1, pants);
-    part(r, m, 'soft', s * 0.25, -0.04, 0, 0.13, 0.52, 0.12, shirt, { rz: s * 0.13 });
+    part(r, m, 'limb', s * 0.095, -0.55, 0.02, 0.17, 0.68, 0.11, pants);
+    part(r, m, 'limb', s * 0.24, -0.04, 0, 0.125, 0.52, 0.12, shirt, { rz: s * 0.13 });
+    part(r, m, 'box', s * 0.17, 0.25, 0, 0.08, 0.024, 0.045, '#18223d', { rz: s * -0.1 }); // epaulets
   }
-  part(r, m, 'soft', 0, 0, 0, 0.45, 0.58, 0.15, shirt);
-  part(r, m, 'box', 0, 0.02, -0.074, 0.045, 0.36, 0.02, '#121829');
-  part(r, m, 'soft', -0.11, 0.12, -0.075, 0.06, 0.075, 0.02, '#ffd34d', { glow: 0.3 });
-  part(r, m, 'box', 0, -0.26, 0, 0.36, 0.045, 0.14, '#1c1715');
-  part(r, m, 'box', 0, -0.26, -0.075, 0.05, 0.036, 0.02, '#c9a54a');
+  part(r, m, 'torso', 0, 0, 0, 0.45, 0.58, 0.17, shirt);
+  // Collar, tie, badge, chest pockets
+  for (const s of [-1, 1]) {
+    part(r, m, 'wedge', s * 0.055, 0.24, -0.078, 0.07, 0.06, 0.024, tint(shirt, 1.15), { rz: s * -0.35, rx: 0.2 });
+    part(r, m, 'box', s * 0.11, 0.09, -0.082, 0.085, 0.085, 0.016, tint(shirt, 0.85));
+  }
+  part(r, m, 'box', 0, 0.04, -0.082, 0.04, 0.34, 0.018, '#121829');
+  part(r, m, 'wedge', 0, -0.145, -0.082, 0.042, 0.05, 0.018, '#121829', { rx: Math.PI });
+  part(r, m, 'soft', -0.11, 0.12, -0.09, 0.055, 0.068, 0.018, '#ffd34d', { glow: 0.3 });
+  part(r, m, 'soft', 0, -0.25, 0, 0.37, 0.05, 0.16, '#1c1715');
+  part(r, m, 'box', 0, -0.25, -0.082, 0.055, 0.042, 0.022, '#d4af4a');
   const hat = move(copy(m), 0, 0.42, -0.03);
-  part(r, hat, 'cyl', 0, 0, 0, 0.285, 0.07, 0.3, '#141a2c');
-  part(r, hat, 'soft', 0, 0.057, 0, 0.36, 0.08, 0.37, '#22315c');
-  part(r, hat, 'soft', 0, -0.025, -0.165, 0.23, 0.022, 0.13, '#0d0f16');
-  part(r, hat, 'soft', 0, 0.04, -0.17, 0.055, 0.06, 0.03, '#ffd34d', { glow: 0.3 });
+  part(r, hat, 'cyl', 0, 0, 0, 0.275, 0.065, 0.285, '#141a2c');
+  part(r, hat, 'peaked', 0, 0.065, 0, 0.36, 0.105, 0.37, '#22315c');
+  part(r, hat, 'visor', 0, -0.018, -0.155, 0.24, 0.026, 0.14, '#0d0f16', { rx: 0.16 });
+  part(r, hat, 'box', 0, 0.01, -0.145, 0.22, 0.012, 0.014, '#d4af4a');
+  part(r, hat, 'soft', 0, 0.055, -0.165, 0.054, 0.062, 0.026, '#ffd34d', { glow: 0.3 });
 }
 
 // p: { x, y, z, yaw, pitch, speed, walk (step cycle), pose, crouch, look, t, id }
@@ -161,44 +192,86 @@ export function drawPerson(r, p) {
   const s = Math.sin(p.walk), low = p.crouch && !down ? 0.42 : 0;
   const bob = Math.abs(Math.cos(p.walk)) * 0.045 * go - low;
   const lean = sits ? (p.pose === 'dead' ? -0.5 : 0.1) : down ? 0 : -run * 0.16 - low * 0.5;
+  const civ = L.style !== 'police' && L.style !== 'dale' && !L.vest;
+  const shoeCol = L.style === 'police' ? '#17171c' : L.style === 'clown' ? '#d83838' : SHOE_COLORS[Math.floor(pick(p.id, 11) * SHOE_COLORS.length)];
+  const soleCol = L.style === 'police' ? '#2c2d36' : '#e9e5dc';
+  const pantsDark = tint(L.pants, 0.84);
 
   // Legs
   for (const side of [-1, 1]) {
     const swing = sits ? 1.52 : side * s * stride + low * 2.1 + wob(side);
     const bend = sits ? 0.62 : Math.max(0, -side * Math.cos(p.walk)) * stride * 1.3 + low * 4.1 + 0.05 + Math.abs(wob(side + 3));
-    const leg = rotX(move(copy(root), side * 0.095 * W, 0.87 + bob, 0), swing);
-    part(r, leg, 'soft', 0, -0.2, 0, 0.165 * W, 0.5, 0.19, L.pants);
+    const leg = rotX(move(copy(root), side * 0.098 * W, 0.87 + bob, 0), swing);
+    part(r, leg, 'limb', 0, -0.2, 0, 0.175 * W, 0.49, 0.195, L.pants);
     rotX(move(leg, 0, -0.41, 0), -bend);
-    part(r, leg, 'soft', 0, -0.18, 0, 0.135, 0.44, 0.15, L.pants);
+    part(r, leg, 'limb', 0, -0.18, 0, 0.142, 0.44, 0.155, L.pants);
+    part(r, leg, 'cyl', 0, -0.355, 0, 0.125, 0.035, 0.135, pantsDark); // pant cuff
     rotX(move(leg, 0, -0.4, 0), bend - swing);
-    part(r, leg, 'soft', 0, -0.015, -0.055, 0.125, 0.11, 0.29, '#1f1b1c');
+    part(r, leg, 'shoe', 0, -0.005, -0.052, 0.13, 0.105, 0.285, shoeCol);
+    part(r, leg, 'soft', 0, -0.05, -0.052, 0.134, 0.028, 0.292, soleCol); // chunky sole
   }
 
   const aiming = LONG.includes(p.pose);
   const twist = !sits || down ? 0 : aiming ? Math.max(-2.2, Math.min(2.2, p.turn)) : Math.max(-1, Math.min(1, p.turn)) * 0.2;
   const up = rotX(rotY(move(copy(root), 0, 0.87 + bob, 0), twist), lean);
+  const shirtDark = tint(L.shirt, 0.82);
+  const shirtLight = tint(L.shirt, 1.14);
+  const jacket = civ && pick(p.id, 23) < 0.32;
+  const hoodie = civ && !jacket && pick(p.id, 29) < 0.28;
+
   // Body
-  part(r, up, 'soft', 0, 0.02, 0, 0.36 * W, 0.24, 0.25 * W, L.pants);
-  part(r, up, 'box', 0, 0.115, 0, 0.35 * W, 0.045, 0.235 * W, '#1c1715');
-  part(r, up, 'box', 0, 0.115, -0.12 * W, 0.05, 0.036, 0.02, '#c9a54a');
-  part(r, up, 'soft', 0, 0.35, 0, 0.42 * W, 0.56, 0.265 * W, L.shirt);
-  if (!p.headless) part(r, up, 'cyl', 0, 0.63, 0, 0.11, 0.12, 0.11, L.skin);
+  part(r, up, 'pelvis', 0, 0.025, 0, 0.365 * W, 0.24, 0.255 * W, L.pants);
+  part(r, up, 'soft', 0, 0.115, 0, 0.355 * W, 0.052, 0.245 * W, '#1e1918'); // belt
+  part(r, up, 'box', 0, 0.115, -0.124 * W, 0.058, 0.044, 0.022, '#d4af4a'); // buckle
+  part(r, up, 'torso', 0, 0.355, 0, 0.44 * W, 0.56, 0.28 * W, L.shirt);
+  if (!p.headless) part(r, up, 'cyl', 0, 0.63, 0, 0.112, 0.13, 0.112, L.skin);
+
   if (L.style === 'police') {
-    part(r, up, 'soft', -0.1, 0.47, -0.125 * W, 0.055, 0.07, 0.02, '#ffd34d', { glow: 0.25 });
-    part(r, up, 'box', 0, 0.42, -0.128 * W, 0.045, 0.3, 0.02, '#121829');
+    // Police uniform details: collar, tie, badge, chest pockets, epaulets, utility pouches
+    for (const side of [-1, 1]) {
+      part(r, up, 'wedge', side * 0.062, 0.59, -0.11 * W, 0.072, 0.056, 0.028, shirtLight, { rz: side * -0.35, rx: 0.25 });
+      part(r, up, 'box', side * 0.105 * W, 0.44, -0.134 * W, 0.082, 0.075, 0.018, shirtDark);
+      part(r, up, 'box', side * 0.17 * W, 0.595, 0, 0.085, 0.024, 0.055, '#18223d', { rz: side * -0.14 });
+      part(r, up, 'soft', side * 0.155 * W, 0.115, -0.05 * W, 0.06, 0.07, 0.065, '#16161c'); // belt pouches
+    }
+    part(r, up, 'box', 0, 0.43, -0.136 * W, 0.042, 0.29, 0.018, '#121829');
+    part(r, up, 'wedge', 0, 0.27, -0.134 * W, 0.044, 0.052, 0.018, '#121829', { rx: Math.PI });
+    part(r, up, 'soft', -0.105 * W, 0.465, -0.143 * W, 0.054, 0.068, 0.02, '#ffd34d', { glow: 0.28 });
   } else if (L.style === 'dale') {
-    part(r, up, 'soft', 0, 0.22, -0.05, 0.4 * W, 0.62, 0.22 * W, '#e6e0d2');
+    // Dale's bartender apron + neck strap + front pocket
+    part(r, up, 'torso', 0, 0.24, -0.055, 0.415 * W, 0.62, 0.22 * W, '#ece6d8');
+    part(r, up, 'soft', 0, 0.21, -0.172, 0.23 * W, 0.13, 0.025, '#dcd5c5');
+    part(r, up, 'cyl', 0, 0.59, -0.01, 0.16, 0.032, 0.16, '#ece6d8');
+  } else if (L.style === 'clown') {
+    // Colorful clown bow-tie & pom-pom buttons
+    for (const side of [-1, 1]) part(r, up, 'wedge', side * 0.055, 0.57, -0.132 * W, 0.065, 0.075, 0.03, '#ffcf38', { rz: side * Math.PI / 2 });
+    part(r, up, 'sphere', 0, 0.57, -0.138 * W, 0.04, 0.04, 0.032, '#ff3b3b');
+    for (const y of [0.43, 0.31]) part(r, up, 'sphere', 0, y, -0.142 * W, 0.042, 0.042, 0.028, y > 0.38 ? '#38b6ff' : '#ffcf38');
+  } else if (jacket) {
+    // Open jacket with contrasting undershirt & lapels (follows chest curve cleanly)
+    part(r, up, 'soft', 0, 0.36, -0.138 * W, 0.125 * W, 0.46, 0.045, '#ece7dc');
+    for (const side of [-1, 1]) part(r, up, 'wedge', side * 0.078 * W, 0.50, -0.148 * W, 0.062, 0.15, 0.028, shirtDark, { rz: side * -0.16 });
+  } else if (hoodie) {
+    // Hoodie hood rolled behind neck + front kangaroo pocket
+    part(r, up, 'soft', 0, 0.58, 0.095 * W, 0.28 * W, 0.11, 0.14, shirtDark);
+    part(r, up, 'soft', 0, 0.22, -0.135 * W, 0.25 * W, 0.12, 0.035, shirtDark);
+    for (const side of [-1, 1]) part(r, up, 'cyl', side * 0.045, 0.5, -0.14 * W, 0.012, 0.13, 0.012, '#f2eee4');
   } else {
-    part(r, up, 'box', 0, 0.6, -0.055, 0.1, 0.03, 0.06, '#efe9dd');
+    // Clean crew/polo collar
+    part(r, up, 'torus', 0, 0.6, -0.01, 0.17, 0.17, 0.065, '#f0eae0', { rx: Math.PI / 2 });
   }
+
   if (L.vest) {
-    part(r, up, 'soft', 0, 0.35, 0, 0.455 * W, 0.44, 0.305 * W, '#23252e');
-    for (const s of [-1, 1]) { part(r, up, 'box', s * 0.12 * W, 0.58, 0, 0.055, 0.06, 0.2 * W, '#23252e'); part(r, up, 'box', s * 0.1 * W, 0.24, -0.152 * W, 0.11, 0.085, 0.03, '#343745'); }
-    part(r, up, 'box', 0, 0.45, -0.154 * W, 0.2 * W, 0.05, 0.012, '#e9edf5');
+    part(r, up, 'torso', 0, 0.36, 0, 0.48 * W, 0.45, 0.32 * W, '#232630');
+    for (const side of [-1, 1]) {
+      part(r, up, 'soft', side * 0.125 * W, 0.58, 0, 0.065, 0.07, 0.22 * W, '#232630');
+      part(r, up, 'soft', side * 0.105 * W, 0.24, -0.16 * W, 0.115, 0.095, 0.04, '#343848');
+    }
+    part(r, up, 'box', 0, 0.45, -0.162 * W, 0.21 * W, 0.055, 0.015, '#e9edf5');
   }
 
   if (!p.headless) drawHead(r, p, up, down, lean, wob, sits && !down ? Math.max(-1.3, Math.min(1.3, p.turn - twist)) : 0);
-  drawArms(r, p, up, { down, lean, s, stride, run, wob, sits, aiming });
+  drawArms(r, p, up, { down, lean, s, stride, run, wob, sits, aiming, longSleeve: L.style === 'police' || jacket || hoodie });
 }
 
 function drawHead(r, p, up, down, lean, wob, turn) {
@@ -206,29 +279,73 @@ function drawHead(r, p, up, down, lean, wob, turn) {
   const head = rotY(move(copy(up), 0, 0.77, -0.005), turn);
   rotX(head, down ? (p.base ? -0.5 : 0) : (p.pitch || 0) * 0.6 - lean);
   rotZ(head, wob(5));
-  part(r, head, 'soft', 0, 0, 0, 0.265, 0.31, 0.275, L.skin);
-  part(r, head, 'soft', 0, -0.022, -0.142, 0.042, 0.062, 0.05, L.skin);
+  const skinDark = tint(L.skin, 0.9);
+  const cheekCol = tint(L.skin, 0.96);
+
+  // Sculpted chunky head, nose, and ears
+  part(r, head, 'head', 0, 0, 0, 0.275, 0.315, 0.28, L.skin);
+  if (L.style !== 'clown') {
+    part(r, head, 'wedge', 0, -0.015, -0.145, 0.044, 0.068, 0.048, skinDark, { rx: -0.25 });
+  }
   for (const side of [-1, 1]) {
-    part(r, head, 'soft', side * 0.136, -0.01, 0.01, 0.035, 0.075, 0.055, L.skin);
+    part(r, head, 'dome', side * 0.136, -0.008, 0.01, 0.058, 0.042, 0.072, skinDark, { rz: side * -Math.PI / 2 });
     if (p.pose === 'dead') {
-      for (const a of [-0.8, 0.8]) part(r, head, 'box', side * 0.058, 0.03, -0.138, 0.052, 0.012, 0.012, DARK, { rz: a });
+      for (const a of [-0.8, 0.8]) part(r, head, 'box', side * 0.058, 0.032, -0.138, 0.054, 0.013, 0.013, DARK, { rz: a });
       continue;
     }
-    const big = scared ? 1.35 : 1, blink = p.pose === 'sleep' || ((p.t * 0.7 + p.id * 0.37) % 3 < 0.09 && !scared);
-    part(r, head, 'sphere', side * 0.058, 0.03, -0.122, 0.062 * big, blink ? 0.01 : 0.066 * big, 0.04, '#f7f5ef');
-    if (!blink) part(r, head, 'sphere', side * 0.056, 0.028, -0.141, 0.025, 0.028, 0.014, '#17130f');
-    part(r, head, 'soft', side * 0.058, 0.085 + (scared ? 0.02 : 0), -0.132, 0.068, 0.017, 0.03,
-      L.style === 'bald' ? '#5a3a22' : L.hair, { rz: side * (scared ? -0.3 : 0.1) });
+    const big = scared ? 1.32 : 1, blink = p.pose === 'sleep' || ((p.t * 0.7 + p.id * 0.37) % 3 < 0.09 && !scared);
+    // Expressive chunky eyes
+    part(r, head, 'sphere', side * 0.057, 0.032, -0.124, 0.064 * big, blink ? 0.011 : 0.07 * big, 0.038, '#f8f6f0');
+    if (!blink) {
+      part(r, head, 'sphere', side * 0.055, 0.03, -0.142, 0.029, 0.033, 0.014, '#181412');
+      part(r, head, 'sphere', side * 0.055 + 0.008, 0.038, -0.148, 0.009, 0.009, 0.006, '#ffffff', { glow: 0.2 });
+    }
+    // Thick expressive eyebrows
+    part(r, head, 'soft', side * 0.056, 0.088 + (scared ? 0.022 : 0), -0.134, 0.064, 0.02, 0.026,
+      L.style === 'bald' ? '#5a3a22' : L.hair, { rz: side * (scared ? -0.32 : 0.12) });
   }
-  if (scared) part(r, head, 'sphere', 0, -0.088, -0.128, 0.06, 0.075, 0.03, '#4a1518');
-  else if (p.pose === 'sleep') { const s = 0.7 + Math.sin(p.t * 1.6 + p.id) * 0.4; part(r, head, 'sphere', 0, -0.088, -0.128, 0.05, 0.05 * s, 0.03, '#4a1518'); }
-  else part(r, head, 'soft', 0, -0.088, -0.133, 0.085, 0.016, 0.02, '#7c3b35');
+
+  // Mouth
+  if (scared) {
+    part(r, head, 'sphere', 0, -0.084, -0.126, 0.064, 0.078, 0.032, '#4a1518');
+  } else if (p.pose === 'sleep') {
+    const s = 0.7 + Math.sin(p.t * 1.6 + p.id) * 0.4;
+    part(r, head, 'sphere', 0, -0.084, -0.126, 0.052, 0.052 * s, 0.032, '#4a1518');
+  } else if (L.style === 'clown') {
+    part(r, head, 'soft', 0, -0.084, -0.132, 0.115, 0.028, 0.024, '#e03434');
+  } else {
+    part(r, head, 'soft', 0, -0.084, -0.133, 0.086, 0.018, 0.022, '#7c3b35');
+  }
+
+  // Deterministic civilian glasses & facial hair (skip police/dale/clown)
+  if (!['police', 'dale', 'clown'].includes(L.style)) {
+    const hasGlasses = pick(p.id, 41) < 0.24;
+    if (hasGlasses) {
+      const frameCol = pick(p.id, 43) < 0.5 ? '#1c1b22' : '#5e3c24';
+      for (const side of [-1, 1]) {
+        part(r, head, 'torus', side * 0.058, 0.032, -0.148, 0.076, 0.068, 0.018, frameCol);
+        part(r, head, 'box', side * 0.12, 0.034, -0.07, 0.01, 0.012, 0.16, frameCol);
+      }
+      part(r, head, 'box', 0, 0.034, -0.148, 0.044, 0.012, 0.012, frameCol);
+    }
+    const beardRoll = !['long', 'bun'].includes(L.style) ? pick(p.id, 53) : 1;
+    if (beardRoll < 0.14) {
+      // Chunky mustache
+      part(r, head, 'soft', 0, -0.058, -0.144, 0.115, 0.028, 0.03, L.hair);
+    } else if (beardRoll < 0.26) {
+      // Goatee / trimmed beard
+      part(r, head, 'soft', 0, -0.115, -0.115, 0.15, 0.085, 0.08, L.hair);
+      part(r, head, 'soft', 0, -0.058, -0.142, 0.105, 0.024, 0.028, L.hair);
+    }
+  }
+  void cheekCol;
   hat(r, head, L);
 }
 
 // `lift` swings the whole arm forward, `bend` folds the elbow.
-function drawArms(r, p, up, { down, lean, s, stride, run, wob, sits, aiming }) {
+function drawArms(r, p, up, { down, lean, s, stride, run, wob, sits, aiming, longSleeve }) {
   const L = p.look, W = L.wide, pitch = p.pitch || 0, breathe = Math.sin(p.t * 1.7 + p.id) * 0.03;
+  const sleeveDark = tint(L.shirt, 0.85);
   for (const side of p.hideArms ? [] : [-1, 1]) {
     let lift = -side * s * stride * 0.9 + breathe, bend = 0.25 + run * 1.1, out = side * 0.1, inward = 0, item = null;
     if (sits && p.seat === 0 && !down && !(p.pose === 'call' && side > 0)) {
@@ -261,12 +378,22 @@ function drawArms(r, p, up, { down, lean, s, stride, run, wob, sits, aiming }) {
     rotZ(arm, out);
     rotY(arm, inward);
     rotX(arm, lift);
-    part(r, arm, 'soft', 0, -0.13, 0, 0.125, 0.33, 0.135, L.shirt);
+    // Rounded shoulder cap so arms blend into torso cleanly
+    part(r, arm, 'sphere', 0, -0.01, 0, 0.135, 0.135, 0.14, L.shirt);
+    part(r, arm, 'limb', 0, -0.14, 0, 0.132, 0.31, 0.138, L.shirt);
+    if (!longSleeve) part(r, arm, 'cyl', 0, -0.255, 0, 0.118, 0.032, 0.122, sleeveDark); // sleeve cuff
     rotX(move(arm, 0, -0.27, 0), bend);
-    part(r, arm, 'soft', 0, -0.12, 0, 0.088, 0.29, 0.095, L.style === 'police' ? L.shirt : L.skin);
-    if (side < 0 && p.flags & 4) part(r, arm, 'soft', 0, -0.255, 0, 0.082, 0.04, 0.09, '#b3202c');
-    else part(r, arm, 'soft', 0, -0.275, 0, 0.088, 0.1, 0.1, L.skin);
-    if ((p.flags & 3) === 2 || ((p.flags & 3) === 1 && side < 0)) part(r, arm, 'cyl', 0, -0.225, 0, 0.115, 0.028, 0.12, '#d3d8e4', { glow: 0.15 });
+    part(r, arm, 'limb', 0, -0.12, 0, 0.095, 0.285, 0.1, longSleeve ? L.shirt : L.skin);
+    if (longSleeve) part(r, arm, 'cyl', 0, -0.22, 0, 0.085, 0.028, 0.09, sleeveDark);
+    if (side < 0 && p.flags & 4) {
+      part(r, arm, 'dome', 0, -0.25, 0, 0.082, 0.05, 0.086, '#b3202c', { rx: Math.PI });
+    } else {
+      part(r, arm, 'hand', 0, -0.275, 0, 0.088, 0.105, 0.098, L.skin);
+      part(r, arm, 'soft', -side * 0.035, -0.265, -0.028, 0.032, 0.048, 0.036, L.skin, { rz: side * 0.45 }); // thumb
+    }
+    if ((p.flags & 3) === 2 || ((p.flags & 3) === 1 && side < 0)) {
+      part(r, arm, 'torus', 0, -0.225, 0, 0.125, 0.125, 0.042, '#d3d8e4', { rx: Math.PI / 2, glow: 0.15 });
+    }
     if (item) {
       const hand = rotX(move(copy(arm), 0, -0.3, -0.02), -Math.PI / 2);
       if (!LONG.includes(item)) rotX(hand, item === 'donuts' ? 0.15 : 0.5);
@@ -276,31 +403,67 @@ function drawArms(r, p, up, { down, lean, s, stride, run, wob, sits, aiming }) {
 }
 
 function hat(r, m, L) {
-  const h = L.hair;
-  const cap = () => part(r, m, 'soft', 0, 0.098, 0.03, 0.29, 0.17, 0.275, h);
-  if (L.style === 'short') { cap(); part(r, m, 'soft', 0, 0.02, 0.105, 0.27, 0.2, 0.1, h); }
-  if (L.style === 'long') { cap(); part(r, m, 'soft', 0, -0.07, 0.115, 0.29, 0.42, 0.11, h); }
-  if (L.style === 'bun') { cap(); part(r, m, 'sphere', 0, 0.2, 0.08, 0.14, 0.14, 0.14, h); }
-  if (L.style === 'mohawk') part(r, m, 'soft', 0, 0.17, 0.02, 0.055, 0.2, 0.3, h);
-  if (L.style === 'afro') { part(r, m, 'sphere', 0, 0.13, 0.06, 0.5, 0.44, 0.46, h); part(r, m, 'soft', 0, 0.115, -0.115, 0.27, 0.05, 0.05, '#ff7a45'); }
+  const h = L.hair, hDark = tint(h, 0.8);
+  const cap = () => part(r, m, 'haircap', 0, 0.085, 0.022, 0.298, 0.21, 0.295, h);
+  if (L.style === 'short') {
+    cap();
+    part(r, m, 'soft', 0, 0.015, 0.112, 0.275, 0.2, 0.1, h);
+    // Chunky swept front quiff
+    part(r, m, 'wedge', 0.02, 0.155, -0.105, 0.21, 0.085, 0.14, h, { rx: 0.35, rz: -0.18 });
+    for (const s of [-1, 1]) part(r, m, 'soft', s * 0.135, 0.025, -0.015, 0.034, 0.095, 0.055, hDark); // sideburns
+  }
+  if (L.style === 'long') {
+    cap();
+    part(r, m, 'limb', 0, -0.08, 0.12, 0.3, 0.44, 0.125, h);
+    for (const s of [-1, 1]) part(r, m, 'limb', s * 0.135, -0.04, 0.015, 0.07, 0.28, 0.095, h, { rz: s * 0.08 });
+    part(r, m, 'soft', -0.035, 0.135, -0.095, 0.17, 0.065, 0.09, h, { rx: 0.25, rz: 0.18 });
+    part(r, m, 'soft', 0.07, 0.13, -0.095, 0.11, 0.06, 0.085, hDark, { rx: 0.25, rz: -0.22 });
+  }
+  if (L.style === 'bun') {
+    cap();
+    part(r, m, 'soft', 0, 0.015, 0.11, 0.27, 0.18, 0.09, h);
+    part(r, m, 'sphere', 0, 0.225, 0.075, 0.145, 0.135, 0.145, h);
+    part(r, m, 'torus', 0, 0.175, 0.07, 0.125, 0.125, 0.038, '#e85d75', { rx: Math.PI / 2 }); // hair tie
+  }
+  if (L.style === 'mohawk') {
+    part(r, m, 'soft', 0, 0.14, 0.01, 0.068, 0.07, 0.29, hDark);
+    for (let i = 0; i < 4; i++) {
+      part(r, m, 'wedge', 0, 0.215 - i * 0.008, -0.105 + i * 0.078, 0.062, 0.15, 0.09, h, { rx: -0.25 + i * 0.14 });
+    }
+  }
+  if (L.style === 'afro') {
+    part(r, m, 'sphere', 0, 0.21, 0.065, 0.48, 0.42, 0.45, h);
+    for (const [x, y, z, s] of [[-0.17, 0.21, 0.04, 0.24], [0.17, 0.21, 0.04, 0.24], [0, 0.31, 0.06, 0.25], [0, 0.16, 0.18, 0.26]]) {
+      part(r, m, 'sphere', x, y, z, s, s, s, h);
+    }
+    part(r, m, 'torus', 0, 0.11, 0.0, 0.315, 0.315, 0.055, '#ff7a45', { rx: Math.PI / 2 - 0.14 }); // headband
+  }
   if (L.style === 'clown') {
-    for (const s of [-1, 1]) for (const [y, z, big] of [[0.07, 0.03, 0.2], [-0.03, 0.07, 0.16], [0.13, 0.08, 0.16]]) part(r, m, 'sphere', s * 0.17, y, z, big, big, big, h);
-    part(r, m, 'sphere', 0, -0.022, -0.17, 0.066, 0.066, 0.066, '#ff3b3b', { glow: 0.2 });
+    for (const s of [-1, 1]) {
+      for (const [y, z, big] of [[0.08, 0.02, 0.19], [-0.02, 0.065, 0.165], [0.14, 0.075, 0.16]]) {
+        part(r, m, 'sphere', s * 0.175, y, z, big, big, big, h);
+      }
+    }
+    part(r, m, 'sphere', 0, -0.015, -0.165, 0.072, 0.072, 0.072, '#ff3535', { glow: 0.22 });
   }
   if (L.style === 'cap') {
-    part(r, m, 'soft', 0, 0.115, 0.01, 0.295, 0.15, 0.3, L.pants);
-    part(r, m, 'soft', 0, 0.075, -0.19, 0.22, 0.025, 0.17, L.pants);
+    part(r, m, 'dome', 0, 0.125, 0.008, 0.305, 0.165, 0.315, L.pants);
+    part(r, m, 'visor', 0, 0.075, -0.175, 0.255, 0.028, 0.18, tint(L.pants, 0.82), { rx: 0.14 });
+    part(r, m, 'sphere', 0, 0.21, 0.01, 0.032, 0.024, 0.032, tint(L.pants, 1.2)); // top button
   }
   if (L.style === 'police') {
-    part(r, m, 'cyl', 0, 0.115, 0.005, 0.285, 0.07, 0.3, '#141a2c');
-    part(r, m, 'soft', 0, 0.172, 0, 0.36, 0.08, 0.37, '#22315c');
-    part(r, m, 'soft', 0, 0.09, -0.165, 0.23, 0.022, 0.13, '#0d0f16');
-    part(r, m, 'soft', 0, 0.155, -0.17, 0.055, 0.06, 0.03, '#ffd34d', { glow: 0.3 });
+    part(r, m, 'cyl', 0, 0.115, 0.005, 0.285, 0.068, 0.295, '#141a2c');
+    part(r, m, 'peaked', 0, 0.178, 0, 0.365, 0.11, 0.375, '#22315c');
+    part(r, m, 'visor', 0, 0.095, -0.158, 0.245, 0.026, 0.14, '#0d0f16', { rx: 0.16 });
+    part(r, m, 'box', 0, 0.122, -0.145, 0.22, 0.012, 0.014, '#d4af4a'); // gold cord
+    part(r, m, 'soft', 0, 0.165, -0.172, 0.055, 0.064, 0.026, '#ffd34d', { glow: 0.3 });
   }
   if (L.style === 'dale') {
-    part(r, m, 'soft', 0, 0.0, 0.075, 0.292, 0.17, 0.17, h);
-    part(r, m, 'soft', 0, -0.12, -0.085, 0.22, 0.15, 0.16, h);
-    part(r, m, 'soft', 0, -0.058, -0.148, 0.13, 0.03, 0.035, h);
+    // Receding side/back hair + thick chunky bartender beard & mustache
+    part(r, m, 'soft', 0, 0.01, 0.085, 0.296, 0.16, 0.16, h);
+    for (const s of [-1, 1]) part(r, m, 'soft', s * 0.132, 0.015, 0.03, 0.045, 0.13, 0.12, h);
+    part(r, m, 'head', 0, -0.115, -0.065, 0.245, 0.15, 0.18, h);
+    part(r, m, 'soft', 0, -0.055, -0.15, 0.15, 0.038, 0.04, hDark);
   }
 }
 
