@@ -146,55 +146,55 @@ function shapes() {
     { y: -0.5, rx: 0.5, rz: 0.5 },
     { y: 0.5, rx: 0.08, rz: 0.08 },
   ], 16);
-  // Tapered rounded limb (wider top, narrower bottom, subtle organic curve)
+  // Tapered stylized limb (wider upper muscle swell, tapered wrist/ankle)
   const limb = loft([
     { y: -0.5, rx: 0, rz: 0 },
-    { y: -0.45, rx: 0.34, rz: 0.34, sq: 2.3 },
-    { y: -0.25, rx: 0.39, rz: 0.4, sq: 2.3 },
-    { y: 0.15, rx: 0.48, rz: 0.48, sq: 2.4 },
-    { y: 0.42, rx: 0.46, rz: 0.46, sq: 2.3 },
+    { y: -0.46, rx: 0.31, rz: 0.32, sq: 2.2 },
+    { y: -0.22, rx: 0.38, rz: 0.4, sq: 2.3 },
+    { y: 0.14, rx: 0.5, rz: 0.49, oz: -0.02, sq: 2.5 },
+    { y: 0.42, rx: 0.47, rz: 0.46, sq: 2.4 },
     { y: 0.5, rx: 0, rz: 0 },
   ], 14);
-  // Chunky broad-shouldered torso (tapers gently to waist, subtle chest puff toward -z)
+  // Chunky stylized V-taper torso (broad shoulders, puffier chest, tapered waist)
   const torso = loft([
-    { y: -0.5, rx: 0.37, rz: 0.39, sq: 2.6 },
-    { y: -0.22, rx: 0.41, rz: 0.43, oz: -0.02, sq: 2.7 },
-    { y: 0.12, rx: 0.48, rz: 0.49, oz: -0.04, sq: 2.8 },
-    { y: 0.38, rx: 0.5, rz: 0.46, oz: -0.01, sq: 2.9 },
-    { y: 0.48, rx: 0.36, rz: 0.35, sq: 2.4 },
+    { y: -0.5, rx: 0.34, rz: 0.36, sq: 2.7 },
+    { y: -0.22, rx: 0.39, rz: 0.42, oz: -0.02, sq: 2.8 },
+    { y: 0.14, rx: 0.49, rz: 0.5, oz: -0.05, sq: 3.0 },
+    { y: 0.4, rx: 0.5, rz: 0.45, oz: -0.01, sq: 3.1 },
+    { y: 0.48, rx: 0.36, rz: 0.34, sq: 2.5 },
     { y: 0.5, rx: 0, rz: 0 },
   ], 16);
   // Chunky hips / pelvis
   const pelvis = loft([
-    { y: -0.5, rx: 0.42, rz: 0.42, sq: 2.5 },
-    { y: -0.1, rx: 0.49, rz: 0.49, sq: 2.8 },
-    { y: 0.4, rx: 0.47, rz: 0.46, sq: 2.8 },
-    { y: 0.5, rx: 0.44, rz: 0.44, sq: 2.6 },
+    { y: -0.5, rx: 0.43, rz: 0.43, sq: 2.6 },
+    { y: -0.08, rx: 0.5, rz: 0.5, sq: 3.0 },
+    { y: 0.4, rx: 0.46, rz: 0.46, sq: 2.9 },
+    { y: 0.5, rx: 0.43, rz: 0.43, sq: 2.7 },
   ], 14);
-  // Stylized chunky head: softer chin, full cheeks, rounded cranium
+  // Expressive chunky cartoon head: defined jaw/chin, fuller cheeks, rounded cranium
   const head = loft([
-    { y: -0.5, rx: 0, rz: 0 },
-    { y: -0.45, rx: 0.3, rz: 0.31, oz: -0.03, sq: 2.4 },
-    { y: -0.28, rx: 0.44, rz: 0.44, oz: -0.02, sq: 2.6 },
-    { y: 0.0, rx: 0.5, rz: 0.49, oz: 0, sq: 2.7 },
-    { y: 0.28, rx: 0.48, rz: 0.48, oz: 0.01, sq: 2.5 },
-    { y: 0.44, rx: 0.34, rz: 0.35, oz: 0.01, sq: 2.2 },
+    { y: -0.5, rx: 0, rz: 0, oz: -0.04 },
+    { y: -0.44, rx: 0.27, rz: 0.28, oz: -0.04, sq: 2.4 },
+    { y: -0.26, rx: 0.43, rz: 0.43, oz: -0.03, sq: 2.9 },
+    { y: -0.04, rx: 0.5, rz: 0.48, oz: -0.01, sq: 2.8 },
+    { y: 0.22, rx: 0.49, rz: 0.49, oz: 0.01, sq: 2.5 },
+    { y: 0.42, rx: 0.36, rz: 0.37, oz: 0.01, sq: 2.2 },
     { y: 0.5, rx: 0, rz: 0 },
   ], 18);
-  // Chunky shoe/sneaker facing -z (flat sole at -0.5, toe forward -z, ankle collar back +z)
+  // Chunky stylized sneaker/boot facing -z (bulky rounded toe, sculpted collar)
   const shoe = loft([
-    { y: -0.5, rx: 0.48, rz: 0.5, oz: 0, sq: 2.8 },
-    { y: -0.2, rx: 0.49, rz: 0.5, oz: 0, sq: 2.8 },
-    { y: 0.08, rx: 0.45, rz: 0.44, oz: 0.05, sq: 2.5 },
-    { y: 0.34, rx: 0.39, rz: 0.3, oz: 0.17, sq: 2.3 },
-    { y: 0.5, rx: 0.36, rz: 0.25, oz: 0.2, sq: 2.2 },
+    { y: -0.5, rx: 0.49, rz: 0.5, oz: 0, sq: 3.0 },
+    { y: -0.15, rx: 0.5, rz: 0.5, oz: -0.01, sq: 3.0 },
+    { y: 0.12, rx: 0.45, rz: 0.42, oz: 0.07, sq: 2.5 },
+    { y: 0.36, rx: 0.4, rz: 0.29, oz: 0.18, sq: 2.3 },
+    { y: 0.5, rx: 0.37, rz: 0.25, oz: 0.21, sq: 2.2 },
   ], 14);
-  // Chunky stylized hand/fist
+  // Chunky stylized hand/mitten
   const hand = loft([
     { y: -0.5, rx: 0, rz: 0 },
-    { y: -0.4, rx: 0.4, rz: 0.38, sq: 2.6 },
-    { y: 0.0, rx: 0.5, rz: 0.48, sq: 2.8 },
-    { y: 0.38, rx: 0.42, rz: 0.42, sq: 2.4 },
+    { y: -0.38, rx: 0.42, rz: 0.38, sq: 2.8 },
+    { y: 0.02, rx: 0.5, rz: 0.48, sq: 3.0 },
+    { y: 0.38, rx: 0.44, rz: 0.42, sq: 2.5 },
     { y: 0.5, rx: 0, rz: 0 },
   ], 12);
   // Sculpted hair cap / beanie dome that hugs the head nicely
@@ -207,10 +207,10 @@ function shapes() {
   ], 16);
   // Flared police peaked cap crown
   const peaked = loft([
-    { y: -0.5, rx: 0.39, rz: 0.4, sq: 2.2 },
-    { y: -0.1, rx: 0.42, rz: 0.43, sq: 2.2 },
-    { y: 0.28, rx: 0.5, rz: 0.5, oz: -0.03, sq: 2.6 },
-    { y: 0.46, rx: 0.46, rz: 0.47, oz: -0.02, sq: 2.5 },
+    { y: -0.5, rx: 0.38, rz: 0.39, sq: 2.2 },
+    { y: -0.1, rx: 0.41, rz: 0.42, sq: 2.2 },
+    { y: 0.28, rx: 0.5, rz: 0.5, oz: -0.04, sq: 2.7 },
+    { y: 0.46, rx: 0.47, rz: 0.48, oz: -0.03, sq: 2.6 },
     { y: 0.5, rx: 0, rz: 0 },
   ], 16);
   // Curved cap visor / bill pointing -z
@@ -226,9 +226,35 @@ function shapes() {
     { y: 0.42, rx: 0.14, rz: 0.34, oz: 0.08, sq: 2.2 },
     { y: 0.5, rx: 0, rz: 0, oz: 0.1 },
   ], 12);
+  // Curved tapered hair lock / chunk (sweeps forward as it goes down)
+  const lock = loft([
+    { y: -0.5, rx: 0, rz: 0, oz: -0.22 },
+    { y: -0.32, rx: 0.24, rz: 0.22, oz: -0.14, sq: 2.4 },
+    { y: 0.0, rx: 0.44, rz: 0.38, oz: -0.02, sq: 2.6 },
+    { y: 0.32, rx: 0.48, rz: 0.44, oz: 0.06, sq: 2.5 },
+    { y: 0.5, rx: 0, rz: 0, oz: 0.08 },
+  ], 12);
+  // Curved crescent / half-torus arc in XY plane (for eyelids, smiles, mustaches, collar rims)
+  const makeArc = (tube = 0.16, U = 12, V = 8) => {
+    const m = make(), R = 0.5 - tube;
+    for (let i = 0; i <= U; i++) {
+      const u = (i / U) * Math.PI, cu = Math.cos(u), su = Math.sin(u);
+      for (let j = 0; j <= V; j++) {
+        const v = (j / V) * Math.PI * 2, cv = Math.cos(v), sv = Math.sin(v);
+        const rad = R + tube * cv;
+        m.v.push(rad * cu, rad * su - 0.15, tube * sv, cv * cu, cv * su, sv);
+        if (i < U && j < V) {
+          const q = i * (V + 1) + j;
+          m.i.push(q, q + V + 1, q + V + 2, q, q + V + 2, q + 1);
+        }
+      }
+    }
+    return m;
+  };
   return {
     box, cyl, sphere: ball(1, 16, 10), soft: ball(0.42, 20, 12),
     torus: makeTorus(0.14, 20, 10), dome, cone, limb, torso, pelvis, head, shoe, hand, haircap, peaked, visor, wedge,
+    lock, arc: makeArc(0.16, 12, 8),
   };
 }
 
