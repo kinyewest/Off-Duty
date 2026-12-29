@@ -1,0 +1,49 @@
+# Builds the game and publishes it as a release whenever a version tag like V0.2.0 is pushed.
+# The tag's message becomes the release notes.
+name: Release
+
+on:
+  push:
+    tags: ['V*']
+
+permissions:
+  contents: write # so it can create the release
+
+jobs:
+  release:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24.19.0 # this node.exe goes inside the download
+
+      - name: Check that the tag matches package.json
+        run: test "$GITHUB_REF_NAME" = "V$(node -p "require('./package.json').version")"
+
+      - name: Test
+        run: npm test
+
+      - name: Build
+        run: npm run build
+
+      - name: Make sure the finished download starts
+        run: |
+          cd "dist/Off Duty"
+          ./runtime/node.exe game/server/main.js --no-window --port 47499 &
+          curl -fsS --retry 10 --retry-delay 1 --retry-connrefused http://localhost:47499/ | grep "<title>Off Duty</title>"
+          curl -fsS -X POST http://localhost:47499/api/solo
+          kill $!
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # The checkout step can drop the tag's message, so get the tag again.
+          git fetch --force origin "refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
+          gh release create "$GITHUB_REF_NAME" dist/OffDuty-*.zip --verify-tag --title "Off Duty $GITHUB_REF_NAME" --notes-from-tag
