@@ -282,10 +282,37 @@ function shapes() {
   ], 6, true);
   // Flat-shaded low-poly ring / torus (handcuffs, keys, donuts, steering wheels)
   const ring = flatShade(makeTorus(0.15, 12, 6));
+  // Sloped low-poly car hood / nose (faces -z, gently slopes down toward front)
+  const hood = loft([
+    { y: -0.5, rx: 0.48, rz: 0.5, sq: 5.5 },
+    { y: 0.1, rx: 0.5, rz: 0.5, sq: 5.5 },
+    { y: 0.42, rx: 0.46, rz: 0.44, oz: 0.05, sq: 5.0 },
+    { y: 0.5, rx: 0.41, rz: 0.36, oz: 0.11, sq: 4.5 },
+  ], 8, true);
+  // Sloped low-poly car rear trunk / deck (faces -z, tapers toward rear +z)
+  const trunk = loft([
+    { y: -0.5, rx: 0.48, rz: 0.5, sq: 5.5 },
+    { y: 0.15, rx: 0.5, rz: 0.5, sq: 5.5 },
+    { y: 0.45, rx: 0.46, rz: 0.45, oz: -0.04, sq: 5.0 },
+    { y: 0.5, rx: 0.42, rz: 0.4, oz: -0.07, sq: 4.5 },
+  ], 8, true);
+  // Beveled low-poly car roof cap
+  const roofcap = loft([
+    { y: -0.5, rx: 0.5, rz: 0.5, sq: 5.5 },
+    { y: 0.15, rx: 0.48, rz: 0.48, sq: 5.0 },
+    { y: 0.5, rx: 0.41, rz: 0.43, sq: 4.2 },
+  ], 8, true);
+  // Chunky beveled low-poly tire (Y-axis cylinder with chamfered tread shoulders)
+  const tire = loft([
+    { y: -0.5, rx: 0.41, rz: 0.41 },
+    { y: -0.36, rx: 0.5, rz: 0.5 },
+    { y: 0.36, rx: 0.5, rz: 0.5 },
+    { y: 0.5, rx: 0.41, rz: 0.41 },
+  ], 12, true);
   return {
     box, cyl, sphere: ball(1, 16, 10), soft: ball(0.42, 20, 12),
     torus: makeTorus(0.14, 16, 8), puff, dome, cone, limb, torso, pelvis, head, shoe, hand, haircap, peaked, visor, wedge,
-    lock, arc: makeArc(0.16, 10, 6), bevel, cup, hex, ring,
+    lock, arc: makeArc(0.16, 10, 6), bevel, cup, hex, ring, hood, trunk, roofcap, tire,
   };
 }
 
