@@ -787,23 +787,23 @@ function drawCuffs(dt) {
     const l = Math.hypot(to[0] - from[0], to[1] - from[1], to[2] - from[2]), n = Math.min(40, Math.max(4, Math.round(l / 0.07)));
     for (let i = 0; i <= n; i++) {
       const u = i / n, m = move(mat(), lerp(from[0], to[0], u), lerp(from[1], to[1], u) - Math.sin(u * Math.PI) * Math.max(0, 0.35 - l * 0.2), lerp(from[2], to[2], u));
-      gfx.add('soft', scale(rotY(m, i % 2), 0.045, 0.03, 0.03), '#c3c8d4', 0.1);
+      gfx.add('ring', scale(rotY(m, i % 2 ? 0 : Math.PI / 2), 0.048, 0.042, 0.016), '#cfd4e0', 0.1);
     }
-    if (!b) gfx.add('cyl', scale(move(mat(), x, 1.05, z), 0.17, 0.035, 0.17), '#d3d8e4', 0.15);
+    if (!b) gfx.add('ring', scale(rotX(move(mat(), x, 1.05, z), Math.PI / 2), 0.19, 0.19, 0.036), '#d3d8e4', 0.15);
   }
   doorSlide = lerp(doorSlide, cellOpen ? 1 : 0, 1 - Math.exp(-7 * dt));
   const x0 = CELL.door - CELL.doorWidth / 2 + doorSlide * (CELL.doorWidth - 0.05), z = CELL.z0 - 0.1;
-  for (let x = 0.06; x < CELL.doorWidth; x += 0.18) gfx.add('cyl', scale(move(mat(), x0 + x, 1.5, z), 0.055, 2.8, 0.055), '#c9a54a');
-  for (const y of [0.2, 1.3, 2.85]) gfx.add('box', scale(move(mat(), x0 + CELL.doorWidth / 2, y, z), CELL.doorWidth, 0.08, 0.07), '#a88a3c');
-  gfx.add('box', scale(move(mat(), x0 + 0.14, 1.3, z - 0.02), 0.2, 0.28, 0.1), '#59607a');
+  for (let x = 0.06; x < CELL.doorWidth; x += 0.18) gfx.add('hex', scale(move(mat(), x0 + x, 1.5, z), 0.055, 2.8, 0.055), '#c9a54a');
+  for (const y of [0.2, 1.3, 2.85]) gfx.add('bevel', scale(move(mat(), x0 + CELL.doorWidth / 2, y, z), CELL.doorWidth, 0.08, 0.07), '#a88a3c');
+  gfx.add('bevel', scale(move(mat(), x0 + 0.14, 1.3, z - 0.02), 0.2, 0.28, 0.1), '#59607a');
 }
 
 // The door to Dale's back room, and everybody's uniform waiting in their closet
 function drawPlaces(dt) {
   backSwing = lerp(backSwing, backOpen ? 1 : 0, 1 - Math.exp(-9 * dt));
   const { x, z, wide, h } = BACK_DOOR, door = rotY(move(mat(), x - wide / 2, 0, z), backSwing * 1.75);
-  gfx.add('box', scale(move(copy(door), wide / 2, h / 2 + 0.06, 0), wide - 0.03, h - 0.12, 0.07), '#47705c', 0, 3);
-  for (const s of [-1, 1]) gfx.add('sphere', scale(move(copy(door), wide - 0.14, 1.08, s * 0.07), 0.08, 0.08, 0.08), '#d8b45c', 0.1);
+  gfx.add('bevel', scale(move(copy(door), wide / 2, h / 2 + 0.06, 0), wide - 0.03, h - 0.12, 0.075), '#47705c', 0, 3);
+  for (const s of [-1, 1]) gfx.add('puff', scale(move(copy(door), wide - 0.14, 1.08, s * 0.072), 0.08, 0.08, 0.08), '#e0bc56', 0.1);
   if (!inHome(me.x, me.z) && Math.abs(me.z - FLATS[0].closet.z) > 14) return;
   FLATS.forEach((f, i) => {
     const wearing = [...roster.values()].some((p) => p.flat === i && p.uniform);

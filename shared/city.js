@@ -218,11 +218,16 @@ export function buildCity() {
       }
     }
     if (!o.open && !shop) {
-      front(mid - 0.75, CURB, mid + 0.75, 2.6, 0.1, o.door || 0x4b2f2a, { mat: MAT.wood });
-      front(mid + 0.45, 1.15, mid + 0.55, 1.35, 0.18, 0xd8b45c);
+      // Framed storefront door with transom pane & brass handle
+      front(mid - 0.82, CURB, mid + 0.82, 2.68, 0.08, 0x24212b);
+      front(mid - 0.72, CURB, mid + 0.72, 2.58, 0.12, o.door || 0x4b2f2a, { mat: MAT.wood });
+      front(mid - 0.52, 1.55, mid + 0.52, 2.38, 0.14, o.glass || 0xe0a050, { glow: 0.25, mat: MAT.lamp });
+      front(mid + 0.44, 1.12, mid + 0.54, 1.38, 0.19, 0xe0bc56);
     }
     if (shop) counter(shop, { lo, hi, door, plane, out, onX, deep: onX ? z1 - z0 : x1 - x0, color, skin });
-    front(lo + 0.2, 2.85, hi - 0.2, 3.1, 0.9, o.awning || 0x8c2f39);
+    // Chunky low-poly storefront awning with scalloped front lip
+    front(lo + 0.18, 2.92, hi - 0.18, 3.16, 0.88, o.awning || 0x8c2f39);
+    front(lo + 0.18, 2.78, hi - 0.18, 2.92, 0.94, o.trim || 0x24212b);
     if (name) {
       const width = Math.min(hi - lo - 1, name.length * 0.52 + 1);
       front(mid - width / 2, 3.25, mid + width / 2, 4.25, 0.16, 0x18161f);
@@ -242,13 +247,14 @@ export function buildCity() {
         front(a - 0.62, y - 0.08, a + 0.62, y + 1.58, 0.05, 0x211e29);
         front(a - 0.5, y, a + 0.5, y + 1.5, 0.08,
           lit ? (rnd() < 0.5 ? 0xffd890 : 0xffb870) : 0x39445e, { glow: lit ? 0.8 : 0.06, mat: lit ? MAT.lamp : MAT.plain });
-        front(a - 0.7, y - 0.2, a + 0.7, y - 0.08, 0.2, 0x6d6472);
+        front(a - 0.72, y - 0.2, a + 0.72, y - 0.08, 0.22, 0x6d6472);
       }
     }
-    // Roof clutter
+    // Roof clutter: detailed low-poly HVAC unit with top fan shroud
     if (rnd() < 0.7) {
       const rx = x0 + (x1 - x0) * (0.25 + rnd() * 0.5), rz = z0 + (z1 - z0) * (0.3 + rnd() * 0.4);
-      deco(rx - 0.8, h, rz - 0.8, rx + 0.8, h + 1.3, rz + 0.8, 0x7d8088);
+      show('bevel', rx, h + 0.62, rz, 1.55, 1.24, 1.55, 0x7d828c);
+      show('hex', rx, h + 1.28, rz, 0.92, 0.14, 0.92, 0x343844);
     }
   };
 
@@ -333,13 +339,16 @@ export function buildCity() {
   const closed = (x, z0, z1, face) => {
     solid(x - 0.5, 0, z0 - 1, x + 0.5, 30, z1 + 1, { glass: true });
     for (let z = z0 + 0.6; z < z1 - 1; z += 2.7) {
-      deco(x - 0.15, 0.55, z, x + 0.15, 0.95, z + 2.2, 0xe8e4dc);
-      for (let k = 0; k < 3; k++) deco(x - 0.17, 0.55, z + 0.15 + k * 0.75, x + 0.17, 0.95, z + 0.5 + k * 0.75, 0xe0632a);
-      deco(x - 0.25, 0, z + 0.2, x + 0.25, 0.55, z + 0.35, 0x55525c);
-      deco(x - 0.25, 0, z + 1.85, x + 0.25, 0.55, z + 2.0, 0x55525c);
+      show('bevel', x, 0.75, z + 1.1, 0.26, 0.42, 2.2, 0xf0ece4);
+      for (let k = 0; k < 3; k++) deco(x - 0.15, 0.56, z + 0.15 + k * 0.75, x + 0.15, 0.94, z + 0.5 + k * 0.75, 0xe86428);
+      for (const dz of [0.28, 1.92]) {
+        show('box', x - 0.12, 0.28, z + dz, 0.08, 0.6, 0.14, 0x4b4e58, { rot: [0, 0, -0.22] });
+        show('box', x + 0.12, 0.28, z + dz, 0.08, 0.6, 0.14, 0x4b4e58, { rot: [0, 0, 0.22] });
+      }
+      show('dome', x, 1.03, z + 1.1, 0.18, 0.16, 0.18, 0xffaa28, { glow: 1.4 }); // amber warning beacon
     }
     const out = face === 'e' ? 0.2 : -0.2;
-    deco(x - 0.12, 1.1, (z0 + z1) / 2 - 1.7, x + 0.12, 2.0, (z0 + z1) / 2 + 1.7, 0xe0832a);
+    show('bevel', x, 1.55, (z0 + z1) / 2, 0.24, 0.94, 3.4, 0xe88628);
     signs.push({ text: 'ROAD CLOSED', w: 3.1, h: 0.7, face, color: '#1b1820', x: x + out, y: 1.55, z: (z0 + z1) / 2 });
   };
   closed(-46.5, 21, 37, 'e');
@@ -571,11 +580,13 @@ export function buildCity() {
 
   // ---- Street stuff -------------------------------------------------------------------
   const lamp = (x, z, dx, dz) => {
-    show('cyl', x, 2.6, z, 0.14, 5.2, 0.14, 0x2c2d36);
-    show('cyl', x, 0.3, z, 0.32, 0.5, 0.32, 0x2c2d36);
-    deco(Math.min(x, x + dx * 1.4) - 0.05, 5.1, Math.min(z, z + dz * 1.4) - 0.05,
-      Math.max(x, x + dx * 1.4) + 0.05, 5.22, Math.max(z, z + dz * 1.4) + 0.05, 0x2c2d36);
-    show('soft', x + dx * 1.4, 5.05, z + dz * 1.4, 0.5, 0.16, 0.5, 0xffe2a8, { glow: 2, mat: MAT.lamp });
+    show('hex', x, 2.65, z, 0.13, 5.1, 0.13, 0x2a2c36);
+    show('cone', x, 0.42, z, 0.36, 0.65, 0.36, 0x23252e); // fluted cast-iron base
+    show('hex', x, 0.16, z, 0.42, 0.12, 0.42, 0x1d1f28);
+    deco(Math.min(x, x + dx * 1.4) - 0.05, 5.12, Math.min(z, z + dz * 1.4) - 0.05,
+      Math.max(x, x + dx * 1.4) + 0.05, 5.24, Math.max(z, z + dz * 1.4) + 0.05, 0x2a2c36);
+    show('hood', x + dx * 1.38, 5.18, z + dz * 1.38, 0.56, 0.18, 0.56, 0x22242d); // lantern hood
+    show('bevel', x + dx * 1.38, 5.04, z + dz * 1.38, 0.44, 0.12, 0.44, 0xffe4a8, { glow: 2, mat: MAT.lamp });
     solid(x - 0.1, 0, z - 0.1, x + 0.1, 5, z + 0.1);
     pipeSpot(x, z);
     lights.push({ x: x + dx * 1.4, y: 4.8, z: z + dz * 1.4, color: [1.0, 0.78, 0.48], power: 2.6, radius: 13 });
@@ -585,12 +596,14 @@ export function buildCity() {
   lamp(-2, 34.5, 0, -1); lamp(-28, 34.5, 0, -1); lamp(28, 34.5, 0, -1);
   lamp(-2, -34.5, 0, 1); lamp(28, -34.5, 0, 1); lamp(-28, -34.5, 0, 1);
   // One sad light in the alley
-  show('soft', 7.9, 3.4, 3.2, 0.3, 0.2, 0.3, 0xcfffe0, { glow: 1.6 });
+  show('bevel', 7.9, 3.4, 3.2, 0.32, 0.22, 0.32, 0xcfffe0, { glow: 1.6 });
   lights.push({ x: 5, y: 3.2, z: 3.2, color: [0.6, 1.0, 0.75], power: 1.4, radius: 9 });
 
   const dumpster = (x, z) => {
-    box(x - 0.9, 0.12, z - 0.55, x + 0.9, 1.25, z + 0.55, 0x2f6b4a);
-    deco(x - 0.95, 1.25, z - 0.6, x + 0.95, 1.35, z + 0.6, 0x234d37);
+    show('bevel', x, 0.68, z, 1.8, 1.12, 1.1, 0x2c6e49);
+    for (const s of [-0.45, 0.45]) show('bevel', x + s, 1.3, z, 0.88, 0.14, 1.16, 0x1f232b, { rot: [0.06, 0, 0] }); // twin black lids
+    for (const s of [-0.94, 0.94]) show('box', x + s, 0.78, z, 0.08, 0.18, 0.38, 0x1e4a32); // fork pockets
+    solid(x - 0.9, 0.12, z - 0.55, x + 0.9, 1.25, z + 0.55);
   };
   dumpster(0.5, 3.9); dumpster(-22.5, 4.2); dumpster(14.7, -6);
 
@@ -602,55 +615,71 @@ export function buildCity() {
     props.push({ ...p, id: props.length, kind, top: p.solid.y1 });
   };
   const trash = loose('trash', 0.96, (x, z) => {
-    show('cyl', x, 0.55, z, 0.55, 0.86, 0.55, 0x4a4f5c);
-    show('cyl', x, 1.0, z, 0.6, 0.08, 0.6, 0x32353f);
+    show('cup', x, 0.54, z, 0.56, 0.84, 0.56, 0x4b5262); // tapered ribbed bin
+    show('ring', x, 0.96, z, 0.62, 0.62, 0.09, 0x323642, { rot: [Math.PI / 2, 0, 0] });
+    show('dome', x, 1.04, z, 0.58, 0.2, 0.58, 0x3a3f4d); // domed lid
     solid(x - 0.24, 0, z - 0.24, x + 0.24, 1.02, z + 0.24);
   });
   trash(9.3, 22.2); trash(-24, -22.4); trash(28.4, 16); trash(-28.4, -16);
   const hydrant = loose('hydrant', 0.86, (x, z) => {
-    show('cyl', x, 0.42, z, 0.24, 0.6, 0.24, 0xc93a33);
-    show('sphere', x, 0.74, z, 0.27, 0.24, 0.27, 0xc93a33);
-    show('cyl', x, 0.5, z, 0.12, 0.42, 0.12, 0xd9b340, { rot: [0, 0, Math.PI / 2] });
+    show('hex', x, 0.17, z, 0.34, 0.1, 0.34, 0xa82e28); // base flange
+    show('hex', x, 0.45, z, 0.25, 0.56, 0.25, 0xd43b34); // body
+    show('dome', x, 0.78, z, 0.3, 0.18, 0.3, 0xd43b34); // domed cap
+    show('hex', x, 0.88, z, 0.09, 0.07, 0.09, 0xe0bc56); // top nut
+    show('hex', x, 0.54, z, 0.12, 0.44, 0.12, 0xe0bc56, { rot: [0, 0, Math.PI / 2] }); // side nozzles
     solid(x - 0.14, 0, z - 0.14, x + 0.14, 0.86, z + 0.14);
   });
   hydrant(3.4, 23.4); hydrant(24, -23.4); hydrant(-29.2, 17);
   const bench = loose('bench', 0.9, (x, z) => {
-    box(x - 0.9, 0.5, z - 0.22, x + 0.9, 0.58, z + 0.22, 0x8a5a34, { mat: MAT.wood });
-    for (const s of [-0.7, 0.7]) deco(x + s - 0.05, CURB, z - 0.18, x + s + 0.05, 0.5, z + 0.18, 0x2c2d36);
+    // Low-poly slatted wood bench with backrest & cast-iron legs
+    for (const dz of [-0.14, 0, 0.14]) show('bevel', x, 0.53, z + dz, 1.82, 0.06, 0.12, 0x946238, { mat: MAT.wood });
+    for (const dy of [0.74, 0.92]) show('bevel', x, dy, z - 0.22, 1.82, 0.12, 0.055, 0x855630, { mat: MAT.wood, rot: [-0.18, 0, 0] });
+    for (const s of [-0.72, 0.72]) {
+      deco(x + s - 0.05, CURB, z - 0.2, x + s + 0.05, 0.52, z + 0.2, 0x262832);
+      show('box', x + s, 0.76, z - 0.2, 0.08, 0.48, 0.08, 0x262832, { rot: [-0.18, 0, 0] });
+    }
+    solid(x - 0.9, 0.5, z - 0.22, x + 0.9, 0.58, z + 0.22);
   });
   bench(15.4, 22); bench(-17.6, 22); bench(9.4, -22);
   const carton = loose('carton', 0.99, (x, z) => {
     const h = 0.5 + rnd() * 0.25, w = 0.3 + rnd() * 0.08;
-    deco(x - w, CURB, z - w, x + w, CURB + h, z + w, 0xb98d5a);
-    deco(x - w - 0.005, CURB + h * 0.4, z - 0.05, x + w + 0.005, CURB + h + 0.005, z + 0.05, 0xd9bd8c);
+    show('bevel', x, CURB + h / 2, z, w * 2, h, w * 2, 0xbe905a);
+    deco(x - w - 0.006, CURB + h * 0.45, z - 0.05, x + w + 0.006, CURB + h + 0.008, z + 0.05, 0xe0c492);
     solid(x - w, 0, z - w, x + w, CURB + h, z + w);
   });
   carton(-15.3, 7); carton(-15.4, 7.9); carton(-12.7, 9.6); carton(-12.6, 6.3); carton(-15.4, 13.4); carton(10.9, 8.4);
   const news = loose('news', 0.95, (x, z) => {
-    deco(x - 0.24, 0.35, z - 0.2, x + 0.24, 1.15, z + 0.2, 0xd8453a);
-    deco(x - 0.19, 0.72, z + 0.2, x + 0.19, 1.05, z + 0.21, 0xf3efe2, { glow: 0.1 });
-    for (const a of [-0.17, 0.17]) deco(x + a - 0.03, CURB, z - 0.14, x + a + 0.03, 0.35, z + 0.14, 0x32353f);
+    show('bevel', x, 0.75, z, 0.48, 0.8, 0.42, 0xdc4438);
+    show('wedge', x, 1.2, z, 0.5, 0.14, 0.44, 0xb8352b); // sloped hood
+    deco(x - 0.19, 0.72, z + 0.21, x + 0.19, 1.06, z + 0.225, 0xf4f0e4, { glow: 0.1 });
+    for (const a of [-0.17, 0.17]) deco(x + a - 0.035, CURB, z - 0.14, x + a + 0.035, 0.38, z + 0.14, 0x2c303a);
     solid(x - 0.24, 0, z - 0.2, x + 0.24, 1.15, z + 0.2);
   });
   news(-11, 21.6); news(28.3, 22.4); news(-28.3, -22.4); news(13.6, -21.5);
   const mailbox = loose('mailbox', 0.9, (x, z) => {
-    deco(x - 0.25, 0.3, z - 0.25, x + 0.25, 1.05, z + 0.25, 0x2f5fb0);
-    show('cyl', x, 1.05, z, 0.5, 0.5, 0.5, 0x2f5fb0, { rot: [Math.PI / 2, 0, 0] });
-    for (const a of [-0.19, 0.19]) for (const b of [-0.19, 0.19]) deco(x + a - 0.03, CURB, z + b - 0.03, x + a + 0.03, 0.3, z + b + 0.03, 0x24324f);
+    show('bevel', x, 0.68, z, 0.52, 0.76, 0.52, 0x2d5eb2);
+    show('dome', x, 1.16, z, 0.54, 0.26, 0.54, 0x2d5eb2); // vaulted hood
+    show('box', x, 0.88, z + 0.26, 0.38, 0.1, 0.06, 0x1d3f7a); // mail slot
+    show('box', x, 0.64, z, 0.54, 0.08, 0.54, 0xf0ece4); // stripe
+    for (const a of [-0.19, 0.19]) for (const b of [-0.19, 0.19]) deco(x + a - 0.035, CURB, z + b - 0.035, x + a + 0.035, 0.32, z + b + 0.035, 0x22304d);
     solid(x - 0.25, 0, z - 0.25, x + 0.25, 1.3, z + 0.25);
   });
   mailbox(-8, 23); mailbox(17.6, -23.2);
   const cone = loose('cone', 0.995, (x, z) => {
-    deco(x - 0.2, 0, z - 0.2, x + 0.2, 0.05, z + 0.2, 0xd9622b);
-    for (const [y, w, c] of [[0.17, 0.26, 0xe8722f], [0.35, 0.2, 0xf4efe6], [0.5, 0.14, 0xe8722f], [0.62, 0.09, 0xe8722f]]) show('cyl', x, y, z, w, 0.17, w, c);
+    show('bevel', x, 0.03, z, 0.42, 0.06, 0.42, 0xd85c24);
+    show('cone', x, 0.38, z, 0.3, 0.64, 0.3, 0xee742c);
+    show('cone', x, 0.42, z, 0.22, 0.14, 0.22, 0xf6f2e8, { glow: 0.15 }); // reflective band
     solid(x - 0.14, 0, z - 0.14, x + 0.14, 0.7, z + 0.14);
   });
   for (const z of [26, 28, 30, 32]) { cone(-44.6, z); cone(44.6, -z); }
 
   const tree = (x, z) => {
-    show('cyl', x, 1.2, z, 0.26, 2.3, 0.26, 0x5b4030);
-    show('soft', x, 3.1, z, 2.2, 1.9, 2.2, 0x4d7a4b);
-    show('soft', x + 0.35, 3.95, z - 0.2, 1.5, 1.3, 1.5, 0x5c8b55);
+    // Low-poly stylized tree: planter curb, tapered hex trunk, multi-cluster faceted puff canopy
+    show('hex', x, 0.19, z, 0.95, 0.14, 0.95, 0x6c6e78); // planter ring
+    show('cone', x, 1.25, z, 0.38, 2.25, 0.38, 0x61422e); // tapered trunk
+    show('puff', x, 3.0, z, 2.3, 1.85, 2.3, 0x457d46);
+    show('puff', x + 0.55, 3.7, z - 0.35, 1.55, 1.35, 1.55, 0x589452);
+    show('puff', x - 0.52, 3.45, z + 0.4, 1.45, 1.25, 1.45, 0x3b6e3d);
     solid(x - 0.14, 0, z - 0.14, x + 0.14, 2.3, z + 0.14);
   };
   tree(23.5, 23.2); tree(-9.5, 23.3); tree(-24.5, 23.2); tree(0.5, -23.3); tree(19, -23.3);
