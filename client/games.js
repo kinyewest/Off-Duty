@@ -57,23 +57,28 @@ export function drawCuffing(r, camera, t, dt, holding) {
   at.forEach(([x, y], i) => {
     const lean = i ? -0.38 : 0.38;
     const along = (d) => [x - Math.sin(lean) * d, y + Math.cos(lean) * d];
-    put('soft', ...along(0.36), Z - 0.01, 0.12, 0.46, 0.12, g.look.shirt, { rz: lean });
-    put('soft', ...along(0.08), Z, 0.068, 0.27, 0.066, g.look.skin, { rz: lean });
-    put('soft', x, y - 0.06, Z, 0.085, 0.11, 0.052, g.look.skin);
-    for (let f = 0; f < 4; f++) put('soft', x - 0.03 + f * 0.02, y - 0.135, Z + 0.003, 0.018, 0.075 - Math.abs(f - 1.4) * 0.008, 0.024, g.look.skin);
-    put('soft', x + (i ? -1 : 1) * 0.05, y - 0.075, Z + 0.012, 0.022, 0.07, 0.026, g.look.skin, { rz: (i ? -1 : 1) * 0.45 });
+    put('limb', ...along(0.36), Z - 0.01, 0.125, 0.46, 0.125, g.look.shirt, { rz: lean });
+    put('limb', ...along(0.08), Z, 0.072, 0.27, 0.07, g.look.skin, { rz: lean });
+    put('hand', x, y - 0.06, Z, 0.088, 0.112, 0.054, g.look.skin);
+    for (let f = 0; f < 4; f++) put('limb', x - 0.03 + f * 0.02, y - 0.135, Z + 0.003, 0.019, 0.075 - Math.abs(f - 1.4) * 0.008, 0.024, g.look.skin);
+    put('limb', x + (i ? -1 : 1) * 0.05, y - 0.075, Z + 0.012, 0.022, 0.07, 0.026, g.look.skin, { rz: (i ? -1 : 1) * 0.45 });
   });
   const ring = (x, y, shut) => {
-    for (let k = 0; k < 16; k++) {
-      const a = (k / 16) * Math.PI * 2;
-      if (!shut && k > 2 && k < 6) continue; // open at the top until it clicks
-      put('soft', x + Math.cos(a) * 0.047, y + Math.sin(a) * 0.02, Z + Math.sin(a) * -0.044, 0.02, 0.016, 0.02, '#d3d8e4', { glow: 0.12 });
+    if (shut) {
+      put('ring', x, y, Z, 0.105, 0.105, 0.024, '#d3d8e4', { rx: Math.PI / 2 - 0.42, glow: 0.12 });
+      put('box', x, y - 0.02, Z + 0.044, 0.024, 0.022, 0.02, '#9aa0ae');
+      return;
+    }
+    for (let k = 0; k < 12; k++) {
+      const a = (k / 12) * Math.PI * 2;
+      if (k > 1 && k < 5) continue; // open at the top until it clicks
+      put('box', x + Math.cos(a) * 0.047, y + Math.sin(a) * 0.02, Z + Math.sin(a) * -0.044, 0.02, 0.016, 0.02, '#d3d8e4', { glow: 0.12 });
     }
   };
   const chain = (a, b) => {
     for (let k = 1; k < 9; k++) {
       const u = k / 9;
-      put('soft', lerp(a[0], b[0], u), lerp(a[1], b[1], u) - Math.sin(u * Math.PI) * 0.03, Z + 0.045, 0.016, 0.01, 0.01, '#8b8f9a', { rz: k % 2 });
+      put('ring', lerp(a[0], b[0], u), lerp(a[1], b[1], u) - Math.sin(u * Math.PI) * 0.03, Z + 0.045, 0.018, 0.018, 0.01, '#8b8f9a', { rz: k % 2 });
     }
   };
   const me = [g.x, g.y], on = at.filter((_, i) => g.done[i]);
@@ -82,8 +87,8 @@ export function drawCuffing(r, camera, t, dt, holding) {
     ring(me[0], me[1], false);
     chain(on[0] || [g.x + 0.12, g.y - 0.09], me);
     if (!on.length) ring(g.x + 0.12, g.y - 0.09, false);
-    put('soft', g.x - 0.01, g.y - 0.075, Z + 0.05, 0.085, 0.1, 0.07, '#e0ac7e');
-    put('soft', g.x + 0.03, g.y - 0.21, Z + 0.09, 0.075, 0.24, 0.075, '#e0ac7e', { rz: 0.15 });
+    put('hand', g.x - 0.01, g.y - 0.075, Z + 0.05, 0.088, 0.104, 0.072, '#e0ac7e');
+    put('limb', g.x + 0.03, g.y - 0.21, Z + 0.09, 0.078, 0.24, 0.078, '#e0ac7e', { rz: 0.15 });
   }
 
   // Did it go on? You have to be holding it, right at the wrist.

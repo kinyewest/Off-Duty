@@ -263,10 +263,29 @@ function shapes() {
     }
     return flatShade(m);
   };
+  // Beveled / chamfered low-poly box (crisp angled edges for guns, gadgets, boxes, cars)
+  const bevel = loft([
+    { y: -0.5, rx: 0.43, rz: 0.43, sq: 5 },
+    { y: -0.38, rx: 0.5, rz: 0.5, sq: 5 },
+    { y: 0.38, rx: 0.5, rz: 0.5, sq: 5 },
+    { y: 0.5, rx: 0.43, rz: 0.43, sq: 5 },
+  ], 8, true);
+  // Tapered low-poly cup / bucket (narrow bottom, wide top)
+  const cup = loft([
+    { y: -0.5, rx: 0.35, rz: 0.35 },
+    { y: 0.5, rx: 0.5, rz: 0.5 },
+  ], 10, true);
+  // Flat-shaded 6-sided hexagonal prism (barrels, bolts, flashlights, pipes)
+  const hex = loft([
+    { y: -0.5, rx: 0.5, rz: 0.5 },
+    { y: 0.5, rx: 0.5, rz: 0.5 },
+  ], 6, true);
+  // Flat-shaded low-poly ring / torus (handcuffs, keys, donuts, steering wheels)
+  const ring = flatShade(makeTorus(0.15, 12, 6));
   return {
     box, cyl, sphere: ball(1, 16, 10), soft: ball(0.42, 20, 12),
     torus: makeTorus(0.14, 16, 8), puff, dome, cone, limb, torso, pelvis, head, shoe, hand, haircap, peaked, visor, wedge,
-    lock, arc: makeArc(0.16, 10, 6),
+    lock, arc: makeArc(0.16, 10, 6), bevel, cup, hex, ring,
   };
 }
 

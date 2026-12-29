@@ -39,107 +39,148 @@ const IRIS_COLORS = ['#3b2a1e', '#2c5c8f', '#3d7049', '#6e522d', '#242228'];
 // The origin is where your palm goes.
 export function drawItem(r, m, type, { slide = 0, mag = 0, ready = true } = {}) {
   if (type === 'gun') {
-    part(r, m, 'box', 0, 0.062, -0.075 + slide, 0.034, 0.042, 0.215, '#30323b');
-    part(r, m, 'box', 0, 0.031, -0.068, 0.03, 0.026, 0.19, DARK);
-    part(r, m, 'soft', 0, -0.028, 0.012, 0.034, 0.12, 0.052, '#25252c', { rx: 0.2 });
-    part(r, m, 'box', 0, -0.03 - mag, 0.014, 0.022, 0.105, 0.034, STEEL, { rx: 0.2 });
-    part(r, m, 'box', 0, -0.006, -0.062, 0.009, 0.007, 0.055, DARK);
-    part(r, m, 'box', 0, 0.01, -0.089, 0.009, 0.036, 0.007, DARK);
-    part(r, m, 'box', 0, 0.088, -0.172 + slide, 0.005, 0.011, 0.01, '#ff7a45', { glow: 0.8 });
-    for (const x of [-0.009, 0.009]) part(r, m, 'box', x, 0.088, 0.022 + slide, 0.007, 0.011, 0.01, DARK);
-    part(r, m, 'cyl', 0, 0.062, -0.184, 0.018, 0.01, 0.018, '#08080a', { rx: Math.PI / 2 });
+    // Low-poly tactical service pistol (muzzle at z=-0.184, sights at y=0.088)
+    part(r, m, 'bevel', 0, 0.062, -0.075 + slide, 0.035, 0.043, 0.215, '#343844'); // beveled slide
+    part(r, m, 'box', 0.011, 0.068, -0.055 + slide, 0.016, 0.02, 0.052, '#a8aebc'); // ejection port / silver chamber
+    for (let i = 0; i < 4; i++) part(r, m, 'box', 0, 0.062, -0.005 + i * 0.011 + slide, 0.037, 0.03, 0.004, '#20222b'); // slide serrations
+    part(r, m, 'bevel', 0, 0.03, -0.068, 0.031, 0.026, 0.194, '#1b1d24'); // lower polymer frame
+    part(r, m, 'box', 0, 0.016, -0.128, 0.022, 0.008, 0.06, '#282a34'); // under-rail
+    part(r, m, 'bevel', 0, -0.028, 0.012, 0.034, 0.122, 0.052, '#24262f', { rx: 0.2 }); // grip
+    part(r, m, 'box', 0, -0.026, 0.012, 0.037, 0.082, 0.034, '#181920', { rx: 0.2 }); // grip texture panel
+    part(r, m, 'box', 0, -0.03 - mag, 0.014, 0.022, 0.105, 0.034, STEEL, { rx: 0.2 }); // magazine
+    part(r, m, 'box', 0, -0.086 - mag, 0.024, 0.032, 0.014, 0.048, DARK, { rx: 0.2 }); // mag baseplate
+    part(r, m, 'box', 0, -0.006, -0.062, 0.009, 0.007, 0.056, DARK); // trigger guard bottom
+    part(r, m, 'box', 0, 0.01, -0.089, 0.009, 0.036, 0.007, DARK); // trigger guard front
+    part(r, m, 'box', 0, 0.008, -0.052, 0.006, 0.024, 0.008, STEEL, { rx: 0.35 }); // trigger
+    part(r, m, 'box', 0, 0.088, -0.172 + slide, 0.0055, 0.012, 0.01, '#ff7a45', { glow: 0.85 }); // front sight
+    for (const x of [-0.009, 0.009]) {
+      part(r, m, 'box', x, 0.088, 0.022 + slide, 0.007, 0.012, 0.012, DARK);
+      part(r, m, 'box', x, 0.089, 0.029 + slide, 0.004, 0.004, 0.002, '#eef2fa', { glow: 0.4 }); // rear white dots
+    }
+    part(r, m, 'hex', 0, 0.062, -0.184, 0.02, 0.012, 0.02, '#08080a', { rx: Math.PI / 2 }); // muzzle bore
   } else if (type === 'shotgun') {
-    const wood = '#7a4a28', pump = slide * 1.6;
-    part(r, m, 'box', 0, 0.045, -0.06, 0.036, 0.066, 0.24, '#30323b');
-    part(r, m, 'box', 0.0185, 0.056, -0.05, 0.002, 0.022, 0.07, '#16161b');
-    for (const [y, z, long, thick] of [[0.064, -0.42, 0.52, 0.025], [0.034, -0.385, 0.42, 0.023]]) part(r, m, 'cyl', 0, y, z, thick, long, thick, '#25262e', { rx: Math.PI / 2 });
-    part(r, m, 'cyl', 0, 0.064, -0.682, 0.018, 0.006, 0.018, '#08080a', { rx: Math.PI / 2 });
-    part(r, m, 'soft', 0, 0.034, -0.33 + pump, 0.05, 0.05, 0.15, wood);
-    for (let i = 0; i < 4; i++) part(r, m, 'box', 0, 0.034, -0.375 + i * 0.03 + pump, 0.052, 0.044, 0.004, '#5b3519');
-    part(r, m, 'box', 0, 0.082, -0.67, 0.006, 0.01, 0.01, '#ff7a45', { glow: 0.8 });
-    part(r, m, 'soft', 0, -0.02, 0.03, 0.036, 0.11, 0.055, wood, { rx: 0.5 });
-    part(r, m, 'soft', 0, 0.0, 0.16, 0.038, 0.075, 0.24, wood, { rx: 0.2 });
-    part(r, m, 'box', 0, -0.028, 0.272, 0.036, 0.1, 0.014, '#1b1b21', { rx: 0.2 });
-    part(r, m, 'box', 0, 0.0, -0.03, 0.008, 0.007, 0.06, DARK);
-    if (mag > 0.01) part(r, m, 'cyl', 0, 0.0 - mag * 0.4, -0.08, 0.02, 0.06, 0.02, '#c4303b', { rx: Math.PI / 2 });
+    // Low-poly pump-action shotgun (muzzle at z=-0.682, bead sight at y=0.082, z=-0.67)
+    const wood = '#8c542c', woodDark = '#62381a', pump = slide * 1.6;
+    part(r, m, 'bevel', 0, 0.045, -0.06, 0.04, 0.068, 0.245, '#323540'); // receiver
+    part(r, m, 'box', 0.02, 0.056, -0.05, 0.004, 0.022, 0.072, '#14151b'); // ejection port
+    part(r, m, 'box', 0.019, 0.056, -0.05, 0.003, 0.014, 0.042, '#b0b5c2'); // bolt carrier
+    part(r, m, 'hex', 0, 0.064, -0.42, 0.027, 0.52, 0.027, '#262832', { rx: Math.PI / 2 }); // main barrel
+    part(r, m, 'hex', 0, 0.034, -0.385, 0.024, 0.42, 0.024, '#20222b', { rx: Math.PI / 2 }); // mag tube
+    part(r, m, 'box', 0, 0.048, -0.57, 0.028, 0.046, 0.018, '#3d404d'); // barrel clamp
+    part(r, m, 'hex', 0, 0.064, -0.682, 0.02, 0.008, 0.02, '#08080a', { rx: Math.PI / 2 }); // muzzle bore
+    part(r, m, 'bevel', 0, 0.034, -0.33 + pump, 0.052, 0.052, 0.16, wood); // pump forend
+    for (let i = 0; i < 4; i++) part(r, m, 'box', 0, 0.034, -0.378 + i * 0.032 + pump, 0.055, 0.046, 0.006, woodDark);
+    part(r, m, 'box', 0, 0.082, -0.67, 0.006, 0.011, 0.01, '#ff7a45', { glow: 0.85 }); // front bead sight
+    part(r, m, 'bevel', 0, -0.02, 0.032, 0.038, 0.112, 0.058, wood, { rx: 0.5 }); // grip neck
+    part(r, m, 'bevel', 0, 0.0, 0.162, 0.04, 0.082, 0.245, wood, { rx: 0.2 }); // buttstock
+    part(r, m, 'bevel', 0, -0.028, 0.275, 0.04, 0.106, 0.018, '#1a1b22', { rx: 0.2 }); // recoil pad
+    part(r, m, 'box', 0, 0.0, -0.03, 0.009, 0.008, 0.062, DARK);
+    part(r, m, 'box', 0, 0.012, -0.058, 0.009, 0.026, 0.008, DARK);
+    if (mag > 0.01) {
+      part(r, m, 'hex', 0, 0.0 - mag * 0.4, -0.08, 0.022, 0.055, 0.022, '#cf323c', { rx: Math.PI / 2 });
+      part(r, m, 'hex', 0, 0.0 - mag * 0.4, -0.052, 0.023, 0.016, 0.023, '#e0bc56', { rx: Math.PI / 2 }); // brass shell rim
+    }
   } else if (type === 'cash') {
-    part(r, m, 'box', 0, 0.045, -0.02, 0.066, 0.13, 0.03, '#7fb069');
-    part(r, m, 'box', 0, 0.045, -0.0365, 0.05, 0.112, 0.003, '#a5cf8c');
-    part(r, m, 'cyl', 0, 0.045, -0.038, 0.034, 0.004, 0.034, '#5e8f4c', { rx: Math.PI / 2 });
-    part(r, m, 'box', 0, 0.045, -0.02, 0.07, 0.024, 0.034, '#f1ead8');
+    // Crisp low-poly wad of bills with paper currency band
+    part(r, m, 'bevel', 0, 0.045, -0.02, 0.072, 0.136, 0.032, '#78b05e');
+    part(r, m, 'box', 0, 0.045, -0.037, 0.056, 0.118, 0.003, '#a4d488');
+    part(r, m, 'box', 0, 0.045, -0.003, 0.056, 0.118, 0.003, '#a4d488');
+    part(r, m, 'hex', 0, 0.045, -0.039, 0.034, 0.004, 0.034, '#4e823d', { rx: Math.PI / 2 });
+    part(r, m, 'bevel', 0, 0.045, -0.02, 0.076, 0.028, 0.036, '#f4ede0');
   } else if (type === 'coffee') {
-    part(r, m, 'cyl', 0, 0.04, -0.025, 0.066, 0.12, 0.066, '#f7f3e8');
-    part(r, m, 'cyl', 0, 0.036, -0.025, 0.07, 0.05, 0.07, '#9a6b42');
-    part(r, m, 'cyl', 0, 0.106, -0.025, 0.074, 0.016, 0.074, '#33241d');
-    part(r, m, 'cyl', 0.012, 0.117, -0.045, 0.014, 0.008, 0.014, '#1b1310');
+    // Tapered low-poly paper coffee cup with cardboard sleeve & sip lid
+    part(r, m, 'cup', 0, 0.042, -0.025, 0.072, 0.124, 0.072, '#f7f3e8');
+    part(r, m, 'cup', 0, 0.038, -0.025, 0.076, 0.052, 0.076, '#a47044');
+    part(r, m, 'cyl', 0, 0.106, -0.025, 0.08, 0.014, 0.08, '#2f211a');
+    part(r, m, 'cup', 0, 0.116, -0.025, 0.074, 0.014, 0.074, '#3c2a21', { rx: Math.PI });
+    part(r, m, 'box', 0.012, 0.124, -0.048, 0.018, 0.008, 0.014, '#18110e');
   } else if (type === 'hotdog') {
-    for (const s of [-1, 1]) part(r, m, 'soft', s * 0.026, 0.055, -0.03, 0.034, 0.17, 0.05, '#e0aa62', { rz: s * 0.04 });
-    part(r, m, 'soft', 0, 0.055, -0.03, 0.036, 0.2, 0.066, '#b5482f');
-    // Mustard, on the side you see and the side everybody else sees
-    for (let i = 0; i < 14; i++) part(r, m, 'soft', (i % 2 ? 1 : -1) * 0.007, -0.014 + (i >> 1) * 0.023 + (i % 2) * 0.011, i % 4 < 2 ? -0.063 : 0.003, 0.02, 0.011, 0.008, '#ffd02e', { rz: (i % 2 ? 1 : -1) * 0.7, glow: 0.1 });
+    // Chunky low-poly split bun + plump sausage + zigzag mustard
+    for (const s of [-1, 1]) part(r, m, 'bevel', s * 0.027, 0.055, -0.03, 0.036, 0.175, 0.052, '#e4ae60', { rz: s * 0.06 });
+    part(r, m, 'limb', 0, 0.055, -0.03, 0.042, 0.21, 0.068, '#bd482c');
+    // Mustard squiggle on both sides
+    for (let i = 0; i < 12; i++) {
+      part(r, m, 'box', (i % 2 ? 1 : -1) * 0.007, -0.012 + (i >> 1) * 0.024 + (i % 2) * 0.011, i % 4 < 2 ? -0.064 : 0.004, 0.022, 0.011, 0.008, '#ffd42e', { rz: (i % 2 ? 1 : -1) * 0.65, glow: 0.12 });
+    }
   } else if (type === 'donuts') {
-    part(r, m, 'box', 0, 0.055, -0.1, 0.24, 0.07, 0.18, '#ff9fc4');
-    part(r, m, 'box', 0, 0.092, -0.1, 0.244, 0.006, 0.184, '#ffc3da');
-    part(r, m, 'box', 0, 0.0955, -0.1, 0.13, 0.002, 0.07, '#fff4e2');
-    part(r, m, 'cyl', 0, 0.097, -0.1, 0.05, 0.003, 0.05, '#ff7fae');
-    part(r, m, 'cyl', 0, 0.099, -0.1, 0.018, 0.003, 0.018, '#fff4e2');
+    // Crisp low-poly pink bakery box with lid overhang & frosted donut emblem
+    part(r, m, 'bevel', 0, 0.055, -0.1, 0.245, 0.072, 0.185, '#ff98c0');
+    part(r, m, 'box', 0, 0.092, -0.1, 0.252, 0.012, 0.192, '#ffb8d4'); // overhanging lid
+    part(r, m, 'box', 0, 0.099, -0.1, 0.135, 0.004, 0.078, '#fff4e2'); // bakery label
+    part(r, m, 'ring', 0, 0.104, -0.1, 0.062, 0.062, 0.016, '#ff6ea4', { rx: Math.PI / 2 }); // frosted donut logo
+    part(r, m, 'box', 0, 0.076, -0.007, 0.06, 0.02, 0.005, '#ff7fae'); // front tuck tab
   } else if (type === 'scanner') {
-    part(r, m, 'soft', 0, 0.05, -0.012, 0.085, 0.13, 0.04, '#2b3040');
-    part(r, m, 'box', 0, 0.076, 0.009, 0.062, 0.05, 0.004, '#0d2b1c');
-    for (const [x, y] of [[-0.016, 0.084], [0.018, 0.072], [0.004, 0.09]]) part(r, m, 'box', x, y, 0.012, 0.007, 0.007, 0.002, '#3dff86', { glow: 0.55 });
-    for (const [x, c] of [[-0.02, '#ff5a4f'], [0, '#ffc94d'], [0.02, '#63d471']]) part(r, m, 'cyl', x, 0.028, 0.009, 0.013, 0.006, 0.013, c, { rx: Math.PI / 2, glow: 0.4 });
-    part(r, m, 'cyl', -0.03, 0.15, -0.012, 0.007, 0.09, 0.007, STEEL);
+    // Chunky low-poly police radar scanner
+    part(r, m, 'bevel', 0, 0.05, -0.012, 0.09, 0.136, 0.044, '#2a3042');
+    part(r, m, 'box', 0, 0.078, 0.011, 0.068, 0.054, 0.006, '#0a2618'); // screen bezel
+    for (const [x, y] of [[-0.016, 0.086], [0.018, 0.074], [0.004, 0.092]]) part(r, m, 'box', x, y, 0.015, 0.008, 0.008, 0.003, '#44ff8e', { glow: 0.6 });
+    part(r, m, 'box', 0, 0.064, 0.015, 0.052, 0.004, 0.002, '#24a85a', { glow: 0.35 });
+    for (const [x, c] of [[-0.022, '#ff5a4f'], [0, '#ffc94d'], [0.022, '#63d471']]) part(r, m, 'box', x, 0.026, 0.012, 0.014, 0.012, 0.008, c, { glow: 0.4 });
+    part(r, m, 'cone', -0.032, 0.155, -0.012, 0.012, 0.1, 0.012, STEEL);
+    part(r, m, 'puff', -0.032, 0.205, -0.012, 0.015, 0.015, 0.015, '#d3d8e4');
   } else if (type === 'cutters') {
+    // Heavy-duty low-poly red-handled bolt cutters
     for (const s of [-1, 1]) {
-      part(r, m, 'soft', s * 0.022, -0.005, -0.03, 0.02, 0.2, 0.022, '#d8472f', { rz: s * -0.1 });
-      part(r, m, 'box', s * 0.012, 0.125, -0.03, 0.013, 0.08, 0.016, STEEL, { rz: s * 0.08 });
-      part(r, m, 'soft', s * 0.014, 0.185, -0.03, 0.02, 0.06, 0.018, '#3a3d48', { rz: s * 0.28 });
+      part(r, m, 'limb', s * 0.024, -0.005, -0.03, 0.024, 0.205, 0.024, '#de442c', { rz: s * -0.11 });
+      part(r, m, 'box', s * 0.018, 0.092, -0.03, 0.026, 0.018, 0.026, '#1f2028', { rz: s * -0.11 }); // handle guard
+      part(r, m, 'box', s * 0.012, 0.132, -0.03, 0.015, 0.075, 0.016, STEEL, { rz: s * 0.08 });
+      part(r, m, 'wedge', s * 0.015, 0.192, -0.03, 0.024, 0.068, 0.02, '#3a3e4c', { rz: s * 0.32 });
     }
-    part(r, m, 'cyl', 0, 0.115, -0.03, 0.022, 0.026, 0.022, '#c3c8d4', { rx: Math.PI / 2 });
+    part(r, m, 'hex', 0, 0.12, -0.03, 0.026, 0.028, 0.026, '#cdd2de', { rx: Math.PI / 2 });
   } else if (type === 'taser') {
-    part(r, m, 'soft', 0, 0.05, -0.06, 0.046, 0.066, 0.2, '#f2c521');
-    part(r, m, 'box', 0, 0.05, -0.165, 0.042, 0.052, 0.03, DARK);
-    part(r, m, 'soft', 0, -0.028, 0.012, 0.036, 0.12, 0.052, '#22222a', { rx: 0.2 });
-    part(r, m, 'box', 0, 0.086, 0.01, 0.018, 0.012, 0.03, ready ? '#59ff8c' : '#ff4a4a', { glow: 1.4 });
-    for (const x of [-0.011, 0.011]) part(r, m, 'box', x, 0.05, -0.183, 0.005, 0.005, 0.014, '#9fe8ff', { glow: ready ? 1.2 : 0.1 });
+    // Chunky low-poly yellow tactical taser (prongs at z=-0.183, LED at y=0.086)
+    part(r, m, 'bevel', 0, 0.05, -0.06, 0.048, 0.068, 0.202, '#f5c822');
+    part(r, m, 'box', 0, 0.052, -0.055, 0.051, 0.02, 0.135, '#1e2028'); // black side stripe
+    part(r, m, 'bevel', 0, 0.05, -0.165, 0.044, 0.054, 0.032, DARK); // cartridge nose
+    part(r, m, 'bevel', 0, -0.028, 0.012, 0.036, 0.122, 0.052, '#22242c', { rx: 0.2 }); // grip
+    part(r, m, 'box', 0, 0.086, 0.01, 0.02, 0.013, 0.03, ready ? '#59ff8c' : '#ff4a4a', { glow: 1.4 }); // status LED
+    for (const x of [-0.011, 0.011]) part(r, m, 'box', x, 0.05, -0.183, 0.0055, 0.0055, 0.015, '#9fe8ff', { glow: ready ? 1.2 : 0.1 });
   } else if (type === 'wallet') {
-    part(r, m, 'soft', 0, 0.03, -0.02, 0.12, 0.088, 0.022, '#6b3f22');
-    part(r, m, 'box', 0, 0.072, -0.02, 0.1, 0.03, 0.007, '#7fb069');
-    part(r, m, 'box', 0.018, 0.066, -0.027, 0.066, 0.034, 0.004, '#4f7fd6');
-    part(r, m, 'box', 0, 0.03, 0.0, 0.1, 0.004, 0.006, '#4a2a16');
+    // Crisp low-poly leather bifold wallet with cash & credit card peeking out
+    part(r, m, 'bevel', 0, 0.03, -0.02, 0.124, 0.09, 0.026, '#704122');
+    part(r, m, 'box', 0, 0.074, -0.02, 0.102, 0.032, 0.008, '#7fb069'); // cash bill
+    part(r, m, 'box', 0.018, 0.068, -0.028, 0.068, 0.036, 0.005, '#467cd6'); // credit card
+    part(r, m, 'box', 0.002, 0.072, -0.031, 0.014, 0.01, 0.002, '#e8c454'); // gold EMV chip
+    part(r, m, 'box', 0, 0.03, -0.005, 0.126, 0.016, 0.008, '#4e2c16'); // clasp strap
   } else if (type === 'walkie') {
-    part(r, m, 'soft', 0, 0.045, -0.01, 0.06, 0.16, 0.042, '#24262d');
-    part(r, m, 'cyl', 0.02, 0.165, -0.01, 0.012, 0.12, 0.012, DARK);
-    part(r, m, 'box', 0, 0.075, 0.012, 0.038, 0.03, 0.006, '#ffb347', { glow: 0.9 });
-    for (let i = 0; i < 3; i++) part(r, m, 'box', 0, 0.035 - i * 0.014, 0.012, 0.036, 0.005, 0.006, '#4a4d58');
+    // Chunky low-poly police walkie-talkie
+    part(r, m, 'bevel', 0, 0.045, -0.01, 0.064, 0.162, 0.044, '#242730');
+    part(r, m, 'cone', 0.02, 0.168, -0.01, 0.015, 0.125, 0.015, DARK);
+    part(r, m, 'hex', -0.014, 0.132, -0.01, 0.018, 0.018, 0.018, '#3d414e'); // volume knob
+    part(r, m, 'box', 0, 0.078, 0.014, 0.042, 0.032, 0.006, '#ffb347', { glow: 0.9 });
+    part(r, m, 'box', -0.034, 0.068, -0.01, 0.008, 0.038, 0.016, '#d8453a'); // PTT button
+    for (let i = 0; i < 3; i++) part(r, m, 'box', 0, 0.035 - i * 0.014, 0.014, 0.038, 0.005, 0.006, '#4a4e5c');
   } else if (type === 'torch') {
-    part(r, m, 'cyl', 0, 0.03, -0.06, 0.042, 0.2, 0.042, '#24262d', { rx: Math.PI / 2 });
-    part(r, m, 'cyl', 0, 0.03, -0.175, 0.066, 0.05, 0.066, '#3a3d48', { rx: Math.PI / 2 });
-    part(r, m, 'cyl', 0, 0.03, -0.203, 0.056, 0.008, 0.056, '#fff6d8', { rx: Math.PI / 2, glow: 2.5 });
+    // Heavy-duty low-poly police flashlight
+    part(r, m, 'hex', 0, 0.03, -0.06, 0.044, 0.2, 0.044, '#242730', { rx: Math.PI / 2 });
+    part(r, m, 'box', 0, 0.052, -0.09, 0.014, 0.01, 0.024, '#d8453a'); // switch
+    part(r, m, 'cup', 0, 0.03, -0.175, 0.072, 0.054, 0.072, '#3a3e4c', { rx: -Math.PI / 2 });
+    part(r, m, 'ring', 0, 0.03, -0.2, 0.07, 0.07, 0.014, STEEL);
+    part(r, m, 'hex', 0, 0.03, -0.203, 0.058, 0.008, 0.058, '#fff6d8', { rx: Math.PI / 2, glow: 2.5 });
   } else if (type === 'key') {
-    for (let i = 0; i < 10; i++) {
-      const a = (i / 10) * Math.PI * 2;
-      part(r, m, 'soft', Math.cos(a) * 0.022, 0.03 + Math.sin(a) * 0.022, -0.02, 0.01, 0.015, 0.01, '#ffd34d', { rz: a, glow: 0.2 });
-    }
-    part(r, m, 'box', 0, 0.082, -0.02, 0.009, 0.066, 0.008, '#ffd34d', { glow: 0.2 });
-    part(r, m, 'box', 0.012, 0.108, -0.02, 0.02, 0.01, 0.008, '#ffd34d', { glow: 0.2 });
+    // Crisp low-poly brass handcuff key
+    part(r, m, 'ring', 0, 0.03, -0.02, 0.052, 0.052, 0.012, '#ffd34d', { glow: 0.2 });
+    part(r, m, 'box', 0, 0.084, -0.02, 0.01, 0.068, 0.008, '#ffd34d', { glow: 0.2 });
+    part(r, m, 'box', 0.012, 0.106, -0.02, 0.022, 0.01, 0.008, '#ffd34d', { glow: 0.2 });
+    part(r, m, 'box', 0.009, 0.092, -0.02, 0.016, 0.008, 0.008, '#e6b835', { glow: 0.15 });
   } else if (type === 'paperclip') {
-    for (const [x, y, w, h] of [[-0.014, 0.05, 0.005, 0.09], [0.014, 0.05, 0.005, 0.09], [0, 0.095, 0.03, 0.005], [0, 0.005, 0.03, 0.005], [0.004, 0.045, 0.005, 0.06]]) {
-      part(r, m, 'box', x, y, -0.02, w, h, 0.005, '#dfe4ee', { glow: 0.2 });
+    for (const [x, y, w, h] of [[-0.014, 0.05, 0.006, 0.092], [0.014, 0.05, 0.006, 0.092], [0, 0.096, 0.034, 0.006], [0, 0.004, 0.034, 0.006], [0.004, 0.045, 0.006, 0.062]]) {
+      part(r, m, 'box', x, y, -0.02, w, h, 0.006, '#e2e7f2', { glow: 0.2 });
     }
   } else if (type === 'hand') {
-    part(r, m, 'soft', 0, 0.05, -0.02, 0.085, 0.095, 0.045, '#e0ac7e');
-    for (let f = 0; f < 4; f++) part(r, m, 'soft', -0.03 + f * 0.02, 0.12, -0.02, 0.018, 0.07, 0.022, '#e0ac7e');
-    part(r, m, 'soft', 0.05, 0.06, -0.02, 0.022, 0.065, 0.025, '#e0ac7e', { rz: -0.5 });
-    part(r, m, 'soft', 0, -0.005, -0.02, 0.06, 0.03, 0.042, '#b3202c');
+    // Chunky low-poly severed hand matching the new character hands
+    part(r, m, 'hand', 0, 0.05, -0.02, 0.088, 0.098, 0.048, '#e0ac7e');
+    for (let f = 0; f < 4; f++) part(r, m, 'limb', -0.03 + f * 0.02, 0.122, -0.02, 0.019, 0.072 - Math.abs(f - 1.5) * 0.007, 0.022, '#e0ac7e');
+    part(r, m, 'limb', 0.052, 0.062, -0.02, 0.022, 0.065, 0.024, '#e0ac7e', { rz: -0.52 });
+    part(r, m, 'dome', 0, -0.004, -0.02, 0.064, 0.034, 0.044, '#b3202c', { rx: Math.PI });
+    part(r, m, 'hex', 0, -0.016, -0.02, 0.022, 0.016, 0.022, '#f2eee4'); // bone tip
   } else if (type === 'cuffs') {
+    // Two crisp low-poly steel cuff rings + keyhole lock blocks + 3-link chain
     for (const s of [-1, 1]) {
-      for (let i = 0; i < 12; i++) {
-        const a = (i / 12) * Math.PI * 2;
-        part(r, m, 'soft', s * 0.052 + Math.cos(a) * 0.035, 0.035 + Math.sin(a) * 0.035, -0.03, 0.013, 0.022, 0.014, '#c3c8d4', { rz: a });
-      }
+      part(r, m, 'ring', s * 0.054, 0.035, -0.03, 0.082, 0.082, 0.018, '#cfd4e0');
+      part(r, m, 'box', s * 0.02, 0.035, -0.03, 0.018, 0.026, 0.018, '#9aa0ae'); // lock block
     }
-    part(r, m, 'soft', 0, 0.035, -0.03, 0.034, 0.012, 0.012, STEEL);
+    for (let i = -1; i <= 1; i++) part(r, m, 'ring', i * 0.012, 0.035, -0.03, 0.018, 0.018, 0.012, STEEL, { rx: i % 2 ? 0 : Math.PI / 2 });
   }
 }
 
@@ -535,22 +576,27 @@ export function drawHands(r, camera, v) {
   rotZ(m, v.reload > 0 ? Math.sin(v.reload * Math.PI) * 0.5 : 0);
   if (!v.item) move(m, 0.07, -0.13, 0.08);
   else if (!aiming) { move(m, -0.03 + (v.use || 0) * -0.1, -0.02 + (v.use || 0) * 0.07, (v.use || 0) * 0.16); rotX(m, 0.15 + (v.use || 0) * 0.5); rotY(m, 0.15); }
-  const sleeve = v.look.shirt, skin = v.look.skin;
+  const sleeve = v.look.shirt, skin = v.look.skin, cuff = tint(sleeve, 0.82);
   const drop = v.reload > 0.12 && v.reload < 0.72 ? (v.reload < 0.42 ? (v.reload - 0.12) / 0.3 : (0.72 - v.reload) / 0.3) : 0;
   if (v.item) drawItem(r, m, v.item, { slide: v.kick * 0.045, mag: drop * 0.24, ready: v.ready });
-  part(r, m, 'soft', 0.004, -0.035, 0.03, 0.062, 0.09, 0.078, skin);
+  // Crisp flat-shaded low-poly right hand & arm
+  part(r, m, 'hand', 0.004, -0.035, 0.03, 0.064, 0.092, 0.078, skin);
   if (aiming) {
-    for (let i = 0; i < 3; i++) part(r, m, 'soft', -0.003, -0.012 - i * 0.021, -0.016 + i * 0.005, 0.055, 0.021, 0.034, skin);
-    part(r, m, 'soft', -0.02, 0.012, -0.012, 0.018, 0.022, 0.066, skin);
-  } else if (v.item) part(r, m, 'soft', -0.022, 0.02, 0.016, 0.022, 0.066, 0.026, skin);
+    for (let i = 0; i < 3; i++) part(r, m, 'bevel', -0.003, -0.012 - i * 0.021, -0.016 + i * 0.005, 0.056, 0.02, 0.034, skin);
+    part(r, m, 'bevel', -0.02, 0.012, -0.012, 0.018, 0.022, 0.066, skin);
+  } else if (v.item) part(r, m, 'bevel', -0.022, 0.02, 0.016, 0.022, 0.066, 0.026, skin);
   const arm = rotX(rotY(move(copy(m), 0.01, -0.06, 0.08), 0.16), 0.5);
-  part(r, arm, 'soft', 0, 0, 0.1, 0.07, 0.075, 0.26, skin);
-  part(r, arm, 'soft', 0, 0, 0.31, 0.11, 0.115, 0.32, sleeve);
+  part(r, arm, 'limb', 0, 0, 0.1, 0.074, 0.26, 0.078, skin, { rx: Math.PI / 2 });
+  part(r, arm, 'cyl', 0, 0, 0.175, 0.088, 0.026, 0.092, cuff, { rx: Math.PI / 2 });
+  part(r, arm, 'limb', 0, 0, 0.31, 0.116, 0.32, 0.12, sleeve, { rx: Math.PI / 2 });
   if (aiming && !v.lost) {
     const l = long ? move(copy(m), -0.006, -0.012 - drop * 0.12, -0.33 + v.kick * 0.07 + drop * 0.22) : move(copy(m), -0.02 - drop * 0.02, -0.055 - drop * 0.24, -0.002);
-    part(r, l, 'soft', -0.012, 0, 0, 0.06, 0.075, 0.075, skin);
+    part(r, l, 'hand', -0.012, 0, 0, 0.062, 0.076, 0.076, skin);
     const la = rotX(rotY(move(l, -0.03, -0.02, 0.04), -0.5), 0.5);
-    part(r, la, 'soft', 0, 0, 0.11, 0.068, 0.072, 0.26, skin);
-    part(r, la, 'soft', 0, 0, 0.32, 0.108, 0.112, 0.32, sleeve);
+    part(r, la, 'limb', 0, 0, 0.11, 0.072, 0.26, 0.076, skin, { rx: Math.PI / 2 });
+    part(r, la, 'cyl', 0, 0, 0.06, 0.078, 0.022, 0.082, '#22242c', { rx: Math.PI / 2 }); // wristwatch band
+    part(r, la, 'box', 0, 0.04, 0.06, 0.028, 0.008, 0.03, '#e8edf5'); // watch face
+    part(r, la, 'cyl', 0, 0, 0.185, 0.086, 0.026, 0.09, cuff, { rx: Math.PI / 2 });
+    part(r, la, 'limb', 0, 0, 0.32, 0.114, 0.32, 0.118, sleeve, { rx: Math.PI / 2 });
   }
 }
