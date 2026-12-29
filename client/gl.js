@@ -55,14 +55,37 @@ function shapes() {
     }
     return m;
   };
+  // Convert any indexed mesh into crisp flat-shaded low-poly triangles (one face normal per tri)
+  const flatShade = (src) => {
+    const m = make(), v = src.v, idx = src.i;
+    for (let t = 0; t < idx.length; t += 3) {
+      const a = idx[t] * 6, b = idx[t + 1] * 6, c = idx[t + 2] * 6;
+      const ax = v[a], ay = v[a + 1], az = v[a + 2];
+      const bx = v[b], by = v[b + 1], bz = v[b + 2];
+      const cx = v[c], cy = v[c + 1], cz = v[c + 2];
+      const ux = bx - ax, uy = by - ay, uz = bz - az;
+      const vx = cx - ax, vy = cy - ay, vz = cz - az;
+      let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+      const l = Math.hypot(nx, ny, nz);
+      if (l < 1e-7) continue;
+      nx /= l; ny /= l; nz /= l;
+      // Ensure normal agrees with average vertex normal (outward)
+      const avg = (v[a + 3] + v[b + 3] + v[c + 3]) * nx + (v[a + 4] + v[b + 4] + v[c + 4]) * ny + (v[a + 5] + v[b + 5] + v[c + 5]) * nz;
+      if (avg < 0) { nx = -nx; ny = -ny; nz = -nz; }
+      const at = m.v.length / 6;
+      m.v.push(ax, ay, az, nx, ny, nz, bx, by, bz, nx, ny, nz, cx, cy, cz, nx, ny, nz);
+      m.i.push(at, at + 1, at + 2);
+    }
+    return m;
+  };
   // Build a closed 1x1x1 lofted mesh from cross-section rings [{ y, rx, rz, ox, oz, sq }]
   // Rings go bottom -> top. `sq` is superellipse exponent (2 = circle, >2 = squircle/boxier).
-  const loft = (rings, U = 16) => {
+  const loft = (rings, U = 10, flat = false) => {
     const m = make();
     const p = (v, k) => Math.sign(v) * Math.abs(v) ** k;
     const R = rings.length;
     const pt = (j, i) => {
-      const r = rings[j], a = (i / U) * Math.PI * 2, e = 2 / (r.sq || 2);
+      const r = rings[j], a = ((i + 0.5) / U) * Math.PI * 2, e = 2 / (r.sq || 2);
       return [
         (r.ox || 0) + r.rx * p(Math.cos(a), e),
         r.y,
@@ -92,7 +115,7 @@ function shapes() {
           nz = tvx * tuy - tvy * tux;
           const l = Math.hypot(nx, ny, nz);
           if (l > 1e-6) { nx /= l; ny /= l; nz /= l; }
-          else { nx = Math.cos((i / U) * Math.PI * 2); ny = 0; nz = Math.sin((i / U) * Math.PI * 2); }
+          else { nx = Math.cos(((i + 0.5) / U) * Math.PI * 2); ny = 0; nz = Math.sin(((i + 0.5) / U) * Math.PI * 2); }
         }
         m.v.push(cur[0], cur[1], cur[2], nx, ny, nz);
         if (i < U && j < R - 1) {
@@ -113,10 +136,10 @@ function shapes() {
         if (i < U) m.i.push(at, at + 1 + i + (dir > 0 ? 1 : 0), at + 1 + i + (dir > 0 ? 0 : 1));
       }
     }
-    return m;
+    return flat ? flatShade(m) : m;
   };
-  // Torus lying in the XY plane (ring faces -z/+z), fitting inside 1x1x1 (outer diameter 1, tube thickness ~0.26)
-  const makeTorus = (tube = 0.13, U = 20, V = 10) => {
+  // Torus lying in the XY plane (ring faces -z/+z), fitting inside 1x1x1
+  const makeTorus = (tube = 0.14, U = 16, V = 8) => {
     const m = make(), R = 0.5 - tube;
     for (let i = 0; i <= U; i++) {
       const u = (i / U) * Math.PI * 2, cu = Math.cos(u), su = Math.sin(u);
@@ -132,110 +155,99 @@ function shapes() {
     }
     return m;
   };
-  // Dome (flat bottom at -0.5, smooth hemisphere up to +0.5)
+  // Faceted low-poly sphere/puff (for afros, hair buns, foliage, stylized round props)
+  const puff = flatShade(ball(1, 9, 5));
+  // Dome (flat bottom at -0.5, crisp low-poly hemisphere up to +0.5)
   const dome = loft([
     { y: -0.5, rx: 0.5, rz: 0.5 },
-    { y: -0.32, rx: 0.49, rz: 0.49 },
-    { y: -0.05, rx: 0.45, rz: 0.45 },
-    { y: 0.22, rx: 0.36, rz: 0.36 },
-    { y: 0.42, rx: 0.2, rz: 0.2 },
+    { y: -0.22, rx: 0.48, rz: 0.48 },
+    { y: 0.1, rx: 0.41, rz: 0.41 },
+    { y: 0.38, rx: 0.25, rz: 0.25 },
     { y: 0.5, rx: 0, rz: 0 },
-  ], 18);
+  ], 10, true);
   // Cone / frustum (wide bottom, narrow top)
   const cone = loft([
     { y: -0.5, rx: 0.5, rz: 0.5 },
     { y: 0.5, rx: 0.08, rz: 0.08 },
-  ], 16);
-  // Tapered stylized limb (wider upper muscle swell, tapered wrist/ankle)
+  ], 12, true);
+  // Crisp octagonal low-poly limb (tapered, clean facets like Perfect Heist 2 / Schedule I)
   const limb = loft([
-    { y: -0.5, rx: 0, rz: 0 },
-    { y: -0.46, rx: 0.31, rz: 0.32, sq: 2.2 },
-    { y: -0.22, rx: 0.38, rz: 0.4, sq: 2.3 },
-    { y: 0.14, rx: 0.5, rz: 0.49, oz: -0.02, sq: 2.5 },
-    { y: 0.42, rx: 0.47, rz: 0.46, sq: 2.4 },
-    { y: 0.5, rx: 0, rz: 0 },
-  ], 14);
-  // Chunky stylized V-taper torso (broad shoulders, puffier chest, tapered waist)
+    { y: -0.5, rx: 0.31, rz: 0.32, sq: 2.2 },
+    { y: -0.15, rx: 0.4, rz: 0.41, sq: 2.3 },
+    { y: 0.22, rx: 0.5, rz: 0.49, oz: -0.02, sq: 2.5 },
+    { y: 0.5, rx: 0.44, rz: 0.44, sq: 2.4 },
+  ], 8, true);
+  // Crisp low-poly stylized V-taper torso (broad squared shoulders, flat front chest plane, tapered waist)
   const torso = loft([
-    { y: -0.5, rx: 0.34, rz: 0.36, sq: 2.7 },
-    { y: -0.22, rx: 0.39, rz: 0.42, oz: -0.02, sq: 2.8 },
-    { y: 0.14, rx: 0.49, rz: 0.5, oz: -0.05, sq: 3.0 },
-    { y: 0.4, rx: 0.5, rz: 0.45, oz: -0.01, sq: 3.1 },
-    { y: 0.48, rx: 0.36, rz: 0.34, sq: 2.5 },
-    { y: 0.5, rx: 0, rz: 0 },
-  ], 16);
-  // Chunky hips / pelvis
+    { y: -0.5, rx: 0.36, rz: 0.38, sq: 3.4 },
+    { y: -0.18, rx: 0.41, rz: 0.44, oz: -0.01, sq: 3.5 },
+    { y: 0.18, rx: 0.5, rz: 0.49, oz: -0.03, sq: 3.6 },
+    { y: 0.42, rx: 0.5, rz: 0.44, oz: 0, sq: 3.6 },
+    { y: 0.5, rx: 0.34, rz: 0.32, sq: 3.0 },
+  ], 8, true);
+  // Crisp low-poly hips / pelvis
   const pelvis = loft([
-    { y: -0.5, rx: 0.43, rz: 0.43, sq: 2.6 },
-    { y: -0.08, rx: 0.5, rz: 0.5, sq: 3.0 },
-    { y: 0.4, rx: 0.46, rz: 0.46, sq: 2.9 },
-    { y: 0.5, rx: 0.43, rz: 0.43, sq: 2.7 },
-  ], 14);
-  // Expressive chunky cartoon head: defined jaw/chin, fuller cheeks, rounded cranium
+    { y: -0.5, rx: 0.44, rz: 0.43, sq: 3.2 },
+    { y: 0.0, rx: 0.5, rz: 0.5, sq: 3.5 },
+    { y: 0.5, rx: 0.44, rz: 0.44, sq: 3.4 },
+  ], 8, true);
+  // Crisp low-poly stylized head (Schedule I / Perfect Heist 2): chiseled jaw, flat face plane, sculpted cranium
   const head = loft([
-    { y: -0.5, rx: 0, rz: 0, oz: -0.04 },
-    { y: -0.44, rx: 0.27, rz: 0.28, oz: -0.04, sq: 2.4 },
-    { y: -0.26, rx: 0.43, rz: 0.43, oz: -0.03, sq: 2.9 },
-    { y: -0.04, rx: 0.5, rz: 0.48, oz: -0.01, sq: 2.8 },
-    { y: 0.22, rx: 0.49, rz: 0.49, oz: 0.01, sq: 2.5 },
-    { y: 0.42, rx: 0.36, rz: 0.37, oz: 0.01, sq: 2.2 },
-    { y: 0.5, rx: 0, rz: 0 },
-  ], 18);
-  // Chunky stylized sneaker/boot facing -z (bulky rounded toe, sculpted collar)
+    { y: -0.5, rx: 0.24, rz: 0.25, oz: -0.04, sq: 2.8 },
+    { y: -0.32, rx: 0.41, rz: 0.42, oz: -0.03, sq: 3.2 },
+    { y: -0.04, rx: 0.5, rz: 0.48, oz: -0.01, sq: 3.2 },
+    { y: 0.28, rx: 0.49, rz: 0.49, oz: 0.01, sq: 2.8 },
+    { y: 0.46, rx: 0.35, rz: 0.36, oz: 0.01, sq: 2.4 },
+    { y: 0.5, rx: 0.14, rz: 0.15, oz: 0.01, sq: 2.2 },
+  ], 8, true);
+  // Crisp angular low-poly sneaker/boot facing -z
   const shoe = loft([
-    { y: -0.5, rx: 0.49, rz: 0.5, oz: 0, sq: 3.0 },
-    { y: -0.15, rx: 0.5, rz: 0.5, oz: -0.01, sq: 3.0 },
-    { y: 0.12, rx: 0.45, rz: 0.42, oz: 0.07, sq: 2.5 },
-    { y: 0.36, rx: 0.4, rz: 0.29, oz: 0.18, sq: 2.3 },
-    { y: 0.5, rx: 0.37, rz: 0.25, oz: 0.21, sq: 2.2 },
-  ], 14);
-  // Chunky stylized hand/mitten
+    { y: -0.5, rx: 0.49, rz: 0.5, oz: 0, sq: 3.6 },
+    { y: -0.14, rx: 0.5, rz: 0.5, oz: -0.01, sq: 3.6 },
+    { y: 0.14, rx: 0.44, rz: 0.4, oz: 0.08, sq: 3.0 },
+    { y: 0.5, rx: 0.38, rz: 0.26, oz: 0.21, sq: 2.8 },
+  ], 8, true);
+  // Crisp low-poly stylized hand/fist
   const hand = loft([
-    { y: -0.5, rx: 0, rz: 0 },
-    { y: -0.38, rx: 0.42, rz: 0.38, sq: 2.8 },
-    { y: 0.02, rx: 0.5, rz: 0.48, sq: 3.0 },
-    { y: 0.38, rx: 0.44, rz: 0.42, sq: 2.5 },
-    { y: 0.5, rx: 0, rz: 0 },
-  ], 12);
-  // Sculpted hair cap / beanie dome that hugs the head nicely
+    { y: -0.5, rx: 0.38, rz: 0.36, sq: 3.4 },
+    { y: 0.05, rx: 0.5, rz: 0.46, sq: 3.6 },
+    { y: 0.5, rx: 0.42, rz: 0.4, sq: 3.0 },
+  ], 8, true);
+  // Crisp low-poly hair cap shell
   const haircap = loft([
-    { y: -0.5, rx: 0.49, rz: 0.49, oz: 0.02, sq: 2.5 },
-    { y: -0.15, rx: 0.5, rz: 0.5, oz: 0.01, sq: 2.5 },
-    { y: 0.18, rx: 0.45, rz: 0.46, sq: 2.4 },
-    { y: 0.41, rx: 0.28, rz: 0.3, sq: 2.2 },
-    { y: 0.5, rx: 0, rz: 0 },
-  ], 16);
-  // Flared police peaked cap crown
+    { y: -0.5, rx: 0.49, rz: 0.49, oz: 0.02, sq: 3.0 },
+    { y: -0.08, rx: 0.5, rz: 0.5, oz: 0.01, sq: 3.0 },
+    { y: 0.28, rx: 0.44, rz: 0.45, sq: 2.8 },
+    { y: 0.5, rx: 0.22, rz: 0.24, sq: 2.4 },
+  ], 8, true);
+  // Crisp octagonal flared police peaked cap crown
   const peaked = loft([
-    { y: -0.5, rx: 0.38, rz: 0.39, sq: 2.2 },
-    { y: -0.1, rx: 0.41, rz: 0.42, sq: 2.2 },
-    { y: 0.28, rx: 0.5, rz: 0.5, oz: -0.04, sq: 2.7 },
-    { y: 0.46, rx: 0.47, rz: 0.48, oz: -0.03, sq: 2.6 },
-    { y: 0.5, rx: 0, rz: 0 },
-  ], 16);
-  // Curved cap visor / bill pointing -z
+    { y: -0.5, rx: 0.37, rz: 0.38, sq: 2.6 },
+    { y: -0.05, rx: 0.41, rz: 0.42, sq: 2.6 },
+    { y: 0.3, rx: 0.5, rz: 0.5, oz: -0.04, sq: 3.2 },
+    { y: 0.5, rx: 0.44, rz: 0.45, oz: -0.03, sq: 3.0 },
+  ], 8, true);
+  // Crisp beveled cap visor / bill pointing -z
   const visor = loft([
-    { y: -0.5, rx: 0.48, rz: 0.5, oz: 0, sq: 2.4 },
-    { y: 0.0, rx: 0.5, rz: 0.5, oz: 0, sq: 2.4 },
-    { y: 0.5, rx: 0.44, rz: 0.42, oz: 0.06, sq: 2.2 },
-  ], 14);
-  // Rounded wedge (tapers to a ridge at +y, useful for hair tufts, noses, collars, slopes)
+    { y: -0.5, rx: 0.48, rz: 0.5, oz: 0, sq: 3.0 },
+    { y: 0.1, rx: 0.5, rz: 0.5, oz: 0, sq: 3.0 },
+    { y: 0.5, rx: 0.42, rz: 0.4, oz: 0.08, sq: 2.6 },
+  ], 8, true);
+  // Crisp low-poly wedge (for hair spikes, lapels, noses, slopes)
   const wedge = loft([
-    { y: -0.5, rx: 0.5, rz: 0.5, sq: 2.8 },
-    { y: 0.0, rx: 0.38, rz: 0.46, oz: 0.03, sq: 2.5 },
-    { y: 0.42, rx: 0.14, rz: 0.34, oz: 0.08, sq: 2.2 },
-    { y: 0.5, rx: 0, rz: 0, oz: 0.1 },
-  ], 12);
-  // Curved tapered hair lock / chunk (sweeps forward as it goes down)
+    { y: -0.5, rx: 0.5, rz: 0.5, sq: 3.6 },
+    { y: 0.05, rx: 0.36, rz: 0.46, oz: 0.04, sq: 3.2 },
+    { y: 0.5, rx: 0.08, rz: 0.28, oz: 0.1, sq: 2.6 },
+  ], 6, true);
+  // Crisp curved tapered hair lock
   const lock = loft([
-    { y: -0.5, rx: 0, rz: 0, oz: -0.22 },
-    { y: -0.32, rx: 0.24, rz: 0.22, oz: -0.14, sq: 2.4 },
-    { y: 0.0, rx: 0.44, rz: 0.38, oz: -0.02, sq: 2.6 },
-    { y: 0.32, rx: 0.48, rz: 0.44, oz: 0.06, sq: 2.5 },
-    { y: 0.5, rx: 0, rz: 0, oz: 0.08 },
-  ], 12);
-  // Curved crescent / half-torus arc in XY plane (for eyelids, smiles, mustaches, collar rims)
-  const makeArc = (tube = 0.16, U = 12, V = 8) => {
+    { y: -0.5, rx: 0.08, rz: 0.08, oz: -0.2, sq: 2.8 },
+    { y: -0.1, rx: 0.42, rz: 0.36, oz: -0.04, sq: 3.0 },
+    { y: 0.32, rx: 0.48, rz: 0.44, oz: 0.06, sq: 3.0 },
+    { y: 0.5, rx: 0.24, rz: 0.22, oz: 0.08, sq: 2.6 },
+  ], 6, true);
+  // Curved crescent / half-torus arc in XY plane
+  const makeArc = (tube = 0.16, U = 10, V = 6) => {
     const m = make(), R = 0.5 - tube;
     for (let i = 0; i <= U; i++) {
       const u = (i / U) * Math.PI, cu = Math.cos(u), su = Math.sin(u);
@@ -249,12 +261,12 @@ function shapes() {
         }
       }
     }
-    return m;
+    return flatShade(m);
   };
   return {
     box, cyl, sphere: ball(1, 16, 10), soft: ball(0.42, 20, 12),
-    torus: makeTorus(0.14, 20, 10), dome, cone, limb, torso, pelvis, head, shoe, hand, haircap, peaked, visor, wedge,
-    lock, arc: makeArc(0.16, 12, 8),
+    torus: makeTorus(0.14, 16, 8), puff, dome, cone, limb, torso, pelvis, head, shoe, hand, haircap, peaked, visor, wedge,
+    lock, arc: makeArc(0.16, 10, 6),
   };
 }
 
