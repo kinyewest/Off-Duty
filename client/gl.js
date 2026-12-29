@@ -239,13 +239,11 @@ function shapes() {
     { y: 0.05, rx: 0.36, rz: 0.46, oz: 0.04, sq: 3.2 },
     { y: 0.5, rx: 0.08, rz: 0.28, oz: 0.1, sq: 2.6 },
   ], 6, true);
-  // Crisp curved tapered hair lock
-  const lock = loft([
-    { y: -0.5, rx: 0.08, rz: 0.08, oz: -0.2, sq: 2.8 },
-    { y: -0.1, rx: 0.42, rz: 0.36, oz: -0.04, sq: 3.0 },
-    { y: 0.32, rx: 0.48, rz: 0.44, oz: 0.06, sq: 3.0 },
-    { y: 0.5, rx: 0.24, rz: 0.22, oz: 0.08, sq: 2.6 },
-  ], 6, true);
+  // Straight-sided band with the same cut corners as heads and bodies, so it hugs them (hair, belts, shirt stripes)
+  const band = loft([
+    { y: -0.5, rx: 0.5, rz: 0.5, sq: 3.4 },
+    { y: 0.5, rx: 0.5, rz: 0.5, sq: 3.4 },
+  ], 8, true);
   // Curved crescent / half-torus arc in XY plane
   const makeArc = (tube = 0.16, U = 10, V = 6) => {
     const m = make(), R = 0.5 - tube;
@@ -280,8 +278,8 @@ function shapes() {
     { y: -0.5, rx: 0.5, rz: 0.5 },
     { y: 0.5, rx: 0.5, rz: 0.5 },
   ], 6, true);
-  // Flat-shaded low-poly ring / torus (handcuffs, keys, donuts, steering wheels)
-  const ring = flatShade(makeTorus(0.15, 12, 6));
+  // Flat-shaded low-poly ring / torus: a chunky one (handcuffs, keys, donuts) and a thin one (steering wheels)
+  const ring = flatShade(makeTorus(0.15, 12, 6)), hoop = flatShade(makeTorus(0.045, 16, 6));
   // Sloped low-poly car hood / nose (faces -z, gently slopes down toward front)
   const hood = loft([
     { y: -0.5, rx: 0.48, rz: 0.5, sq: 5.5 },
@@ -312,7 +310,7 @@ function shapes() {
   return {
     box, cyl, sphere: ball(1, 16, 10), soft: ball(0.42, 20, 12),
     torus: makeTorus(0.14, 16, 8), puff, dome, cone, limb, torso, pelvis, head, shoe, hand, haircap, peaked, visor, wedge,
-    lock, arc: makeArc(0.16, 10, 6), bevel, cup, hex, ring, hood, trunk, roofcap, tire,
+    band, arc: makeArc(0.16, 10, 6), bevel, cup, hex, ring, hoop, hood, trunk, roofcap, tire,
   };
 }
 

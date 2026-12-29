@@ -45,7 +45,7 @@ const wrists = (t) => WRIST.map(([x, y], i) => {
 });
 
 // Shapes right in front of the camera, like your own hands.
-export function drawCuffing(r, camera, t, dt, holding) {
+export function drawCuffing(r, camera, t, dt, holding, skin) {
   if (game?.kind !== 'cuff') return;
   const g = game, at = wrists(t), Z = -0.62;
   const put = (shape, x, y, z, sx, sy, sz, color, o = {}) => {
@@ -57,23 +57,19 @@ export function drawCuffing(r, camera, t, dt, holding) {
   at.forEach(([x, y], i) => {
     const lean = i ? -0.38 : 0.38;
     const along = (d) => [x - Math.sin(lean) * d, y + Math.cos(lean) * d];
-    put('limb', ...along(0.36), Z - 0.01, 0.125, 0.46, 0.125, g.look.shirt, { rz: lean });
+    put('limb', ...along(0.36), Z, 0.15, 0.46, 0.15, g.look.shirt, { rz: lean });
     put('limb', ...along(0.08), Z, 0.072, 0.27, 0.07, g.look.skin, { rz: lean });
     put('hand', x, y - 0.06, Z, 0.088, 0.112, 0.054, g.look.skin);
     for (let f = 0; f < 4; f++) put('limb', x - 0.03 + f * 0.02, y - 0.135, Z + 0.003, 0.019, 0.075 - Math.abs(f - 1.4) * 0.008, 0.024, g.look.skin);
     put('limb', x + (i ? -1 : 1) * 0.05, y - 0.075, Z + 0.012, 0.022, 0.07, 0.026, g.look.skin, { rz: (i ? -1 : 1) * 0.45 });
   });
   const ring = (x, y, shut) => {
-    if (shut) {
-      put('ring', x, y, Z, 0.105, 0.105, 0.024, '#d3d8e4', { rx: Math.PI / 2 - 0.42, glow: 0.12 });
-      put('box', x, y - 0.02, Z + 0.044, 0.024, 0.022, 0.02, '#9aa0ae');
-      return;
-    }
     for (let k = 0; k < 12; k++) {
       const a = (k / 12) * Math.PI * 2;
-      if (k > 1 && k < 5) continue; // open at the top until it clicks
-      put('box', x + Math.cos(a) * 0.047, y + Math.sin(a) * 0.02, Z + Math.sin(a) * -0.044, 0.02, 0.016, 0.02, '#d3d8e4', { glow: 0.12 });
+      if (!shut && k > 1 && k < 5) continue; // open at the top until it clicks
+      put('box', x + Math.cos(a) * 0.047, y + Math.sin(a) * 0.019, Z - Math.sin(a) * 0.043, 0.014, 0.028, 0.018, '#d3d8e4', { rx: 0.42 - Math.PI / 2, rz: a, glow: 0.12 });
     }
+    put('box', x, y - 0.021, Z + 0.048, 0.026, 0.024, 0.018, '#9aa0ae', { rx: 0.42 }); // the lock
   };
   const chain = (a, b) => {
     for (let k = 1; k < 9; k++) {
@@ -87,8 +83,8 @@ export function drawCuffing(r, camera, t, dt, holding) {
     ring(me[0], me[1], false);
     chain(on[0] || [g.x + 0.12, g.y - 0.09], me);
     if (!on.length) ring(g.x + 0.12, g.y - 0.09, false);
-    put('hand', g.x - 0.01, g.y - 0.075, Z + 0.05, 0.088, 0.104, 0.072, '#e0ac7e');
-    put('limb', g.x + 0.03, g.y - 0.21, Z + 0.09, 0.078, 0.24, 0.078, '#e0ac7e', { rz: 0.15 });
+    put('hand', g.x - 0.01, g.y - 0.075, Z + 0.05, 0.088, 0.104, 0.072, skin);
+    put('limb', g.x + 0.03, g.y - 0.21, Z + 0.09, 0.078, 0.24, 0.078, skin, { rz: 0.15 });
   }
 
   // Did it go on? You have to be holding it, right at the wrist.

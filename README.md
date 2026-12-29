@@ -96,6 +96,8 @@ You need [Node.js](https://nodejs.org) 22 or newer.
 - `npm start -- --evening` skips the first morning and starts at Dale's.
 - `npm run build` makes `dist/Off Duty/Off Duty.exe` and a zip of it to send to friends.
 - `npm test` runs the tests.
+- To look at every model up close, start the game with `npm start` and open
+  http://localhost:47420/client/viewer.html in a browser.
 
 The first time, this downloads [Electron](https://www.electronjs.org) (159 MB), the empty app the game goes into.
 
@@ -111,5 +113,7 @@ The first time, this downloads [Electron](https://www.electronjs.org) (159 MB), 
 - `server/nights.js`: the clock, going to work, sleeping, and hiding in Dale's back room
 - `server/money.js`: cash, debt, buying, selling and robbing
 - `server/people.js`: names, jobs and dialogue
+- `client/models.js`, `client/carmodel.js`: what people, items and cars look like. The shapes they're built from
+  are in `client/gl.js`
 - `client/`: graphics, sound, controls and menus (`client/sky.js` is what the sky looks like at every hour)
 - `desktop/`: the app's window and icon

@@ -155,7 +155,7 @@ export const DECOR = {
   },
   donut(on) {
     const glaze = [0xff8fb8, 0x5b3423, 0xf7f3e8, 0xffc94d];
-    for (const y of [1.55, 1.95, 2.35]) { on('box', 0, y - 0.04, 1.74, 2.5, 0.03, 0.36, 0xf7f3e8); row(8, 0.29, (x, i) => { on('ring', x, y + 0.045, 1.7, 0.22, 0.22, 0.09, 0xd99a55, { lie: 'd' }); on('ring', x, y + 0.07, 1.7, 0.2, 0.2, 0.06, glaze[(i + Math.round(y * 5)) % 4], { lie: 'd' }); }); }
+    for (const y of [1.55, 1.95, 2.35]) { on('box', 0, y - 0.04, 1.74, 2.5, 0.03, 0.36, 0xf7f3e8); row(8, 0.29, (x, i) => { on('ring', x, y + 0.085, 1.72, 0.23, 0.23, 0.24, 0xd99a55, { rot: [-0.4, 0, 0] }); on('ring', x, y + 0.092, 1.702, 0.222, 0.222, 0.2, glaze[(i + Math.round(y * 5)) % 4], { rot: [-0.4, 0, 0] }); }); } // leaning back, so you can tell they're donuts
     for (let k = 0; k < 3; k++) on('bevel', 0.92, 1.17 + k * 0.11, 0.42, 0.42, 0.1, 0.34, 0xff9fc4);
     on('dome', -0.95, 2.44, 0.9, 0.22, 0.18, 0.22, 0xff3b3b, { glow: 1.3 });
   },

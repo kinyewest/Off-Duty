@@ -104,7 +104,7 @@ export function drawItem(r, m, type, { slide = 0, mag = 0, ready = true } = {}) 
     }
   } else if (type === 'donuts') {
     // Crisp low-poly pink bakery box with lid overhang & frosted donut emblem
-    part(r, m, 'bevel', 0, 0.055, -0.1, 0.245, 0.072, 0.185, '#ff98c0');
+    part(r, m, 'box', 0, 0.055, -0.1, 0.24, 0.072, 0.18, '#ff98c0');
     part(r, m, 'box', 0, 0.092, -0.1, 0.252, 0.012, 0.192, '#ffb8d4'); // overhanging lid
     part(r, m, 'box', 0, 0.099, -0.1, 0.135, 0.004, 0.078, '#fff4e2'); // bakery label
     part(r, m, 'ring', 0, 0.104, -0.1, 0.062, 0.062, 0.016, '#ff6ea4', { rx: Math.PI / 2 }); // frosted donut logo
@@ -242,8 +242,9 @@ export function drawPerson(r, p) {
 
   // Legs — chunky stylized pants & sneakers/boots
   for (const side of [-1, 1]) {
-    const swing = sits ? 1.52 : side * s * stride + low * 2.1 + wob(side);
-    const bend = sits ? 0.62 : Math.max(0, -side * Math.cos(p.walk)) * stride * 1.3 + low * 4.1 + 0.05 + Math.abs(wob(side + 3));
+    // In a car your legs are stretched out, or your shoes would stick out underneath
+    const swing = sits ? 1.66 : side * s * stride + low * 2.1 + wob(side);
+    const bend = sits ? 0.2 : Math.max(0, -side * Math.cos(p.walk)) * stride * 1.3 + low * 4.1 + 0.05 + Math.abs(wob(side + 3));
     const leg = rotX(move(copy(root), side * 0.102 * W, 0.87 + bob, 0), swing);
     part(r, leg, 'limb', 0, -0.2, 0, 0.19 * W, 0.49, 0.21, L.pants);
     rotX(move(leg, 0, -0.41, 0), -bend);
@@ -252,7 +253,7 @@ export function drawPerson(r, p) {
     rotX(move(leg, 0, -0.4, 0), bend - swing);
     const sw = clown ? 0.165 : 0.148, sl = clown ? 0.36 : 0.305;
     part(r, leg, 'shoe', 0, -0.002, -0.058, sw, 0.115, sl, shoeCol);
-    part(r, leg, 'soft', 0, -0.048, -0.058, sw + 0.008, 0.034, sl + 0.01, soleCol); // thick chunky sole
+    part(r, leg, 'band', 0, -0.048, -0.058, sw + 0.008, 0.034, sl + 0.01, soleCol); // thick chunky sole
     if (L.style !== 'police') {
       // Sneaker toe cap & tongue accent
       part(r, leg, 'dome', 0, -0.032, -0.058 - sl * 0.34, sw * 0.86, 0.055, sl * 0.26, soleCol);
@@ -273,7 +274,7 @@ export function drawPerson(r, p) {
 
   // Body
   part(r, up, 'pelvis', 0, 0.025, 0, 0.38 * W, 0.24, 0.27 * W, L.pants);
-  part(r, up, 'box', 0, 0.115, 0, 0.365 * W, 0.056, 0.255 * W, '#1c1818'); // crisp belt
+  part(r, up, 'band', 0, 0.115, 0, 0.375 * W, 0.056, 0.265 * W, '#1c1818'); // crisp belt
   part(r, up, 'box', 0, 0.115, -0.132 * W, 0.064, 0.048, 0.022, '#e0bc56'); // buckle
   part(r, up, 'torso', 0, 0.355, 0, 0.465 * W, 0.56, 0.295 * W, L.shirt);
   if (!p.headless) part(r, up, 'cyl', 0, 0.625, 0, 0.12, 0.13, 0.12, L.skin);
@@ -282,19 +283,22 @@ export function drawPerson(r, p) {
     // Crisp low-poly police uniform: collar, tie, tie-clip, 3D gold badge, pockets, epaulets, utility belt
     for (const side of [-1, 1]) {
       part(r, up, 'wedge', side * 0.068, 0.59, -0.118 * W, 0.082, 0.062, 0.03, shirtLight, { rz: side * -0.38, rx: 0.25 });
-      part(r, up, 'box', side * 0.115 * W, 0.44, -0.142 * W, 0.088, 0.08, 0.018, shirtDark);
+      if (!L.vest) part(r, up, 'box', side * 0.115 * W, 0.44, -0.142 * W, 0.088, 0.08, 0.018, shirtDark);
       part(r, up, 'box', side * 0.185 * W, 0.595, 0, 0.095, 0.026, 0.058, '#151f38', { rz: side * -0.14 });
       part(r, up, 'box', side * 0.175 * W, 0.115, -0.045 * W, 0.072, 0.082, 0.078, '#16171f'); // utility pouches
     }
-    part(r, up, 'box', 0, 0.43, -0.145 * W, 0.044, 0.29, 0.018, '#101626');
-    part(r, up, 'wedge', 0, 0.27, -0.144 * W, 0.046, 0.056, 0.018, '#101626', { rx: Math.PI });
-    part(r, up, 'box', 0, 0.41, -0.156 * W, 0.042, 0.012, 0.008, '#d4d8e2'); // tie clip
-    part(r, up, 'box', -0.115 * W, 0.468, -0.154 * W, 0.058, 0.072, 0.022, '#ffd34d', { glow: 0.32 });
+    if (!L.vest) {
+      part(r, up, 'box', 0, 0.43, -0.145 * W, 0.044, 0.29, 0.018, '#101626');
+      part(r, up, 'wedge', 0, 0.27, -0.144 * W, 0.046, 0.056, 0.018, '#101626', { rx: Math.PI });
+      part(r, up, 'box', 0, 0.41, -0.156 * W, 0.042, 0.012, 0.008, '#d4d8e2'); // tie clip
+    }
+    // A bulletproof vest covers all that, so then the badge goes on the vest
+    part(r, up, 'box', -0.115 * W, L.vest ? 0.352 : 0.468, (L.vest ? -0.16 : -0.154) * W, 0.058, 0.072, 0.022, '#ffd34d', { glow: 0.32 });
   } else if (L.style === 'dale') {
     // Dale's bartender apron + pocket + tucked red rag
-    part(r, up, 'torso', 0, 0.24, -0.055, 0.435 * W, 0.62, 0.23 * W, '#f0eadc');
-    part(r, up, 'box', 0, 0.22, -0.175, 0.23 * W, 0.13, 0.02, '#dcd5c3');
-    part(r, up, 'box', 0.14 * W, 0.13, -0.15, 0.07, 0.16, 0.036, '#c84238', { rz: 0.14 });
+    part(r, up, 'torso', 0, 0.24, -0.075, 0.435 * W, 0.62, 0.23 * W, '#f0eadc');
+    part(r, up, 'box', 0, 0.22, -0.166 * W, 0.23 * W, 0.13, 0.02, '#dcd5c3');
+    part(r, up, 'box', 0.14 * W, 0.13, -0.155 * W, 0.07, 0.16, 0.036, '#c84238', { rz: 0.14 });
     part(r, up, 'torus', 0, 0.59, -0.01, 0.18, 0.18, 0.04, '#f0eadc', { rx: Math.PI / 2 });
   } else if (clown) {
     // Faceted clown collar + bow tie + buttons
@@ -307,7 +311,7 @@ export function drawPerson(r, p) {
     for (const y of [0.42, 0.29]) part(r, up, 'puff', 0, y, -0.152 * W, 0.048, 0.048, 0.032, y > 0.36 ? '#38b6ff' : '#ffcf38');
   } else if (varsity) {
     // Tailored low-poly varsity / bomber jacket
-    part(r, up, 'box', 0, 0.145, 0, 0.4 * W, 0.065, 0.275 * W, '#f0eadc');
+    part(r, up, 'band', 0, 0.145, 0, 0.41 * W, 0.065, 0.286 * W, '#f0eadc');
     part(r, up, 'box', 0, 0.595, -0.005, 0.19, 0.05, 0.19, '#f0eadc');
     part(r, up, 'box', 0, 0.37, -0.148 * W, 0.026, 0.44, 0.02, '#f0eadc');
     part(r, up, 'box', -0.115 * W, 0.45, -0.152 * W, 0.072, 0.082, 0.018, '#ffd152');
@@ -320,13 +324,14 @@ export function drawPerson(r, p) {
     part(r, up, 'box', 0, 0.595, 0.02, 0.21, 0.058, 0.17, shirtDark);
   } else if (hoodie) {
     // Crisp low-poly hoodie: squared waist hem, angled hood behind neck, kangaroo pocket & drawstrings
-    part(r, up, 'box', 0, 0.145, 0, 0.4 * W, 0.065, 0.275 * W, shirtDark);
+    part(r, up, 'band', 0, 0.145, 0, 0.41 * W, 0.065, 0.286 * W, shirtDark);
     part(r, up, 'wedge', 0, 0.59, 0.115 * W, 0.3 * W, 0.14, 0.17, shirtDark, { rx: -0.35 });
     part(r, up, 'box', 0, 0.24, -0.146 * W, 0.26 * W, 0.125, 0.032, shirtDark);
     for (const side of [-1, 1]) part(r, up, 'box', side * 0.048, 0.49, -0.154 * W, 0.013, 0.14, 0.012, '#f5f1e6');
   } else if (striped) {
-    // Clean flat-faceted chest stripe flush with torso + crisp collar
-    part(r, up, 'box', 0, 0.41, -0.012, 0.43 * W, 0.105, 0.285 * W, '#f2ece0');
+    // Two clean chest stripes that follow the shape of the body + crisp collar
+    part(r, up, 'band', 0, 0.43, -0.009 * W, 0.47 * W, 0.05, 0.297 * W, '#f2ece0');
+    part(r, up, 'band', 0, 0.335, -0.006 * W, 0.433 * W, 0.05, 0.283 * W, '#f2ece0');
     part(r, up, 'box', 0, 0.595, -0.005, 0.18, 0.048, 0.18, '#f2ece0');
   } else {
     part(r, up, 'box', 0, 0.595, -0.005, 0.18, 0.048, 0.18, '#f2ece0');
@@ -465,7 +470,7 @@ function drawArms(r, p, up, { down, lean, s, stride, run, wob, sits, aiming, lon
     rotY(arm, inward);
     rotX(arm, lift);
     // Crisp faceted shoulder cap + octagonal upper arm
-    part(r, arm, 'puff', 0, -0.01, 0, 0.15, 0.15, 0.155, sc);
+    part(r, arm, 'puff', 0, -0.01, 0, 0.168, 0.168, 0.17, sc);
     part(r, arm, 'limb', 0, -0.14, 0, 0.145, 0.31, 0.15, sc);
     if (L.style === 'police') {
       part(r, arm, 'box', side * 0.072, -0.1, 0, 0.014, 0.068, 0.056, '#ffd34d'); // police sleeve patch
@@ -496,11 +501,11 @@ function hat(r, m, L) {
   const cap = () => part(r, m, 'haircap', 0, 0.092, 0.024, 0.326, 0.228, 0.322, h);
   if (L.style === 'short') {
     cap();
-    part(r, m, 'box', 0, 0.01, 0.125, 0.295, 0.21, 0.105, h);
+    part(r, m, 'band', 0, -0.008, 0.083, 0.318, 0.175, 0.19, h);
     // Crisp sculpted low-poly swept hair quiff
     part(r, m, 'wedge', -0.015, 0.168, -0.115, 0.23, 0.088, 0.15, hLight, { rx: 0.28, rz: -0.22 });
     part(r, m, 'wedge', 0.07, 0.155, -0.11, 0.14, 0.068, 0.115, h, { rx: 0.22, rz: 0.22 });
-    for (const s of [-1, 1]) part(r, m, 'box', s * 0.148, 0.03, -0.01, 0.038, 0.115, 0.062, hDark); // sideburns
+    for (const s of [-1, 1]) part(r, m, 'box', s * 0.144, 0.035, -0.054, 0.034, 0.1, 0.044, hDark); // sideburns
   }
   if (L.style === 'long') {
     cap();
@@ -514,7 +519,7 @@ function hat(r, m, L) {
   }
   if (L.style === 'bun') {
     cap();
-    part(r, m, 'box', 0, 0.015, 0.12, 0.295, 0.2, 0.095, h);
+    part(r, m, 'band', 0, -0.006, 0.083, 0.318, 0.17, 0.19, h);
     part(r, m, 'puff', 0, 0.255, 0.08, 0.165, 0.155, 0.165, h);
     part(r, m, 'torus', 0, 0.195, 0.075, 0.145, 0.145, 0.045, '#ff5c8a', { rx: Math.PI / 2 });
     part(r, m, 'wedge', -0.055, 0.14, -0.112, 0.16, 0.06, 0.085, hLight, { rx: 0.22, rz: 0.2 });
@@ -559,8 +564,7 @@ function hat(r, m, L) {
     part(r, m, 'box', 0, 0.182, -0.19, 0.058, 0.072, 0.026, '#ffd34d', { glow: 0.32 });
   }
   if (L.style === 'dale') {
-    part(r, m, 'box', 0, 0.015, 0.095, 0.32, 0.175, 0.175, h);
-    for (const s of [-1, 1]) part(r, m, 'box', s * 0.148, 0.02, 0.035, 0.048, 0.145, 0.13, h);
+    part(r, m, 'band', 0, 0.005, 0.068, 0.316, 0.14, 0.184, h); // bald on top, hair around the back
     part(r, m, 'head', 0, -0.125, -0.072, 0.275, 0.175, 0.205, h);
     part(r, m, 'arc', 0, -0.068, -0.164, 0.185, 0.085, 0.045, hDark);
   }

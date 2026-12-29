@@ -3,7 +3,7 @@
 import { CAR, CAR_STYLES } from '../shared/config.js';
 import { mat, copy, mul, move, rotX, rotY, rotZ, scale } from './math.js';
 
-const DARK = '#16171d', TRIM = '#c6cbd6', CLOTH = '#473c46', INSIDE = '#292630', GLASS = '#93b0d4', CHROME = '#dce2ec';
+const DARK = '#16171d', WELL = '#0b0b0f', TRIM = '#c6cbd6', CLOTH = '#473c46', INSIDE = '#292630', GLASS = '#93b0d4', CHROME = '#dce2ec';
 const models = {};
 
 // Parts that don't move on their own. `color` can be 'paint', which is whatever color this car is.
@@ -48,8 +48,8 @@ function build(style) {
     for (const z of [0.24, 1.0]) near('bevel', s * 0.97, 0.79, z, 0.032, 0.036, 0.16, sport ? DARK : CHROME);
     // Flared low-poly wheel arches & dark wheel wells
     for (const z of [-CAR.axle, CAR.axle]) {
-      far('hex', s * 0.945, 0.36, z, 0.82, 0.04, 0.82, DARK, { rz: Math.PI / 2 });
-      near('arc', s * 0.94, 0.46, z, 0.92, 0.72, 0.11, sport ? 'paint' : DARK, { ry: Math.PI / 2 });
+      far('cyl', s * 0.945, 0.4, z, 0.8, 0.03, 0.8, WELL, { rz: Math.PI / 2 });
+      near('arc', s * 0.94, 0.46, z, 0.92, 0.72, 0.11, 'paint', { ry: Math.PI / 2 });
     }
     // Headlights (beveled housing + bright lens + amber turn signal)
     far('box', s * 0.67, 0.67, -2.18, 0.4, 0.22, 0.08, DARK);
@@ -208,7 +208,7 @@ export function drawCar(r, c, wheels, body, t, close) {
   if (!close) return;
   // Crisp single-ring steering wheel, gauges, and fuzzy dice
   const w = rotZ(rotX(move(copy(body), -0.38, 0.93, -0.44), -0.45), c.steer * 2.6);
-  r.add('ring', scale(copy(w), 0.36, 0.36, 0.036), DARK);
+  r.add('hoop', scale(copy(w), 0.37, 0.37, 0.33), DARK); // thin, so you can see the gauges through it
   r.add('box', scale(copy(w), 0.32, 0.042, 0.024), DARK);
   r.add('box', scale(move(copy(w), 0, -0.075, 0), 0.042, 0.16, 0.024), DARK);
   r.add('bevel', scale(copy(w), 0.105, 0.092, 0.042), '#3b343d');

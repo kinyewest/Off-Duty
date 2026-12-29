@@ -25,7 +25,10 @@ fs.rmSync(path.join(OUT, 'version'));
 const exe = path.join(OUT, 'Off Duty.exe');
 fs.renameSync(path.join(OUT, 'electron.exe'), exe);
 brand(exe, { ico: fs.readFileSync(path.join(ROOT, 'desktop', 'icon.ico')), name: 'Off Duty', version });
-for (const d of ['client', 'desktop', 'server', 'shared', 'package.json']) fs.cpSync(path.join(ROOT, d), path.join(OUT, 'resources', 'app', d), { recursive: true });
+for (const d of ['client', 'desktop', 'server', 'shared', 'package.json']) {
+  // The model viewer is only for making the game
+  fs.cpSync(path.join(ROOT, d), path.join(OUT, 'resources', 'app', d), { recursive: true, filter: (from) => !/[\\/]viewer\.(html|js)$/.test(from) });
+}
 
 console.log(`Game folder: ${OUT}`);
 

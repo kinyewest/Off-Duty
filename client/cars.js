@@ -387,7 +387,7 @@ export function drawCars(gfx, t, dt, eye) {
     p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
     const near = clamp((Math.hypot(p.x - eye[0], p.y - eye[1], p.z - eye[2]) - 0.4) / 3.6, 0, 1); // don't fill your whole view
     const s = p.size * near * Math.sin(Math.PI * Math.min(1, 0.12 + (p.t / p.life) * 0.88)) ** 0.7;
-    gfx.add('sphere', scale(move(mat(), p.x, p.y, p.z), s, s * 0.85, s), p.color, 0.04);
+    gfx.add('puff', scale(move(mat(), p.x, p.y, p.z), s, s * 0.85, s), p.color, 0.04);
   }
 }
 
@@ -421,7 +421,7 @@ function spray(gfx, p, t, eye) {
   put('soft', 0, h / 2, 0, 0.24, h, 0.24, '#cfe6f5', 0.18);
   for (let i = 0; i < 14; i++) {
     const k = (t * 1.15 + i * 0.618) % 1, a = i * 2.4, out = k * 1.5, s = 0.3 * (1 - k * 0.55);
-    put('sphere', Math.cos(a) * out, h + k * 1.3 - k * k * (h + 1.3), Math.sin(a) * out, s, s, s, i % 3 ? '#cfe6f5' : '#eaf6ff', 0.2);
+    put('puff', Math.cos(a) * out, h + k * 1.3 - k * k * (h + 1.3), Math.sin(a) * out, s, s, s, i % 3 ? '#cfe6f5' : '#eaf6ff', 0.2);
   }
 }
 

@@ -275,7 +275,7 @@ export function buildCity() {
     for (const s of [a, b]) put(deco, s - 0.09, CURB, -0.05, s + 0.09, top, 0.06, 0x2f2b38);
     put(deco, a, top - 0.12, -0.05, b, top + 0.06, 0.06, 0x2f2b38);
     DECOR[shop.id]((shape, x, y, d, wide, tall, thick, c, o = {}) => {
-      const rot = !o.lie ? null : (o.lie === 'd') === onX ? [Math.PI / 2, 0, 0] : [0, 0, Math.PI / 2];
+      const rot = o.rot || (!o.lie ? null : (o.lie === 'd') === onX ? [Math.PI / 2, 0, 0] : [0, 0, Math.PI / 2]);
       const along = door + x, p = plane - out * d, sizes = o.lie || onX ? [wide, tall, thick] : [thick, tall, wide];
       show(shape, onX ? along : p, y, onX ? p : along, ...sizes, c, { ...o, rot });
     });
@@ -407,7 +407,7 @@ export function buildCity() {
   box(-11.3, 1.0, 5.7, -10.3, 1.7, 6.5, 0x7b5c39, { mat: MAT.wood });
   for (const [x, z] of [[-6.8, 6.2], [-6.8, 7.3], [-7.8, 6.1]]) {
     show('tire', x, 0.6, z, 0.82, 0.95, 0.82, 0x7a4a2a, { mat: MAT.wood }); // chunky low-poly barrel
-    for (const y of [0.35, 0.85]) show('hex', x, y, z, 0.85, 0.08, 0.85, 0x3c3e48); // iron hoops
+    for (const y of [0.35, 0.85]) show('tire', x, y, z, 0.85, 0.07, 0.85, 0x3c3e48); // iron hoops
     solid(x - 0.35, 0, z - 0.35, x + 0.35, 1.07, z + 0.35);
   }
   // Counter, shelves, stools
@@ -640,12 +640,13 @@ export function buildCity() {
   });
   hydrant(3.4, 23.4); hydrant(24, -23.4); hydrant(-29.2, 17);
   const bench = loose('bench', 0.9, (x, z) => {
-    // Low-poly slatted wood bench with backrest & cast-iron legs
+    // Low-poly slatted wood bench with backrest & cast-iron legs. You sit facing the street
+    const back = z < 0 ? 1 : -1;
     for (const dz of [-0.14, 0, 0.14]) show('bevel', x, 0.53, z + dz, 1.82, 0.06, 0.12, 0x946238, { mat: MAT.wood });
-    for (const dy of [0.74, 0.92]) show('bevel', x, dy, z - 0.22, 1.82, 0.12, 0.055, 0x855630, { mat: MAT.wood, rot: [-0.18, 0, 0] });
+    for (const dy of [0.74, 0.92]) show('bevel', x, dy, z + back * 0.22, 1.82, 0.12, 0.055, 0x855630, { mat: MAT.wood, rot: [back * 0.18, 0, 0] });
     for (const s of [-0.72, 0.72]) {
       deco(x + s - 0.05, CURB, z - 0.2, x + s + 0.05, 0.52, z + 0.2, 0x262832);
-      show('box', x + s, 0.76, z - 0.2, 0.08, 0.48, 0.08, 0x262832, { rot: [-0.18, 0, 0] });
+      show('box', x + s, 0.76, z + back * 0.2, 0.08, 0.48, 0.08, 0x262832, { rot: [back * 0.18, 0, 0] });
     }
     solid(x - 0.9, 0.5, z - 0.22, x + 0.9, 0.58, z + 0.22);
   });

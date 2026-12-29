@@ -909,7 +909,7 @@ function frame(ms) {
   const hands = !dead && !lying && status.stun <= 0 && !(inCar && inCar.seat === 0) && (cuffing() || (status.cuff?.hands !== 2 && status.hold !== 'cuff'));
   if (hands && cuffing()) {
     gfx.target = gfx.hands;
-    drawCuffing(gfx, camera, t, dt, mouse.fire);
+    drawCuffing(gfx, camera, t, dt, mouse.fire, me.look.skin);
     gfx.target = gfx.moving;
   } else if (hands) {
     gfx.target = gfx.hands;
