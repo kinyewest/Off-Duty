@@ -1,7 +1,11 @@
 // The renderer: takes a pile of simple shapes and turns them into the picture on screen.
 // Everything in the game is one of four shapes (box, cylinder, sphere, soft box), stretched and colored.
 import { mat, move, rotX, rotY, rotZ, scale, mul, ortho, invertRigid, rgb } from './math.js';
-import { BAR } from '../shared/city.js';
+import { BAR, POLICE } from '../shared/city.js';
+
+// Shader code for "is this spot inside that building?" so street light stays out and lamp light stays in.
+const indoors = (b) => `(step(${(b.x0 + 0.28).toFixed(2)}, vPos.x) * step(vPos.x, ${(b.x1 - 0.28).toFixed(2)}) *
+    step(${(b.z0 + 0.28).toFixed(2)}, vPos.z) * step(vPos.z, ${(b.z1 - 0.28).toFixed(2)}) * step(vPos.y, ${(b.h + 0.02).toFixed(2)}))`;
 
 const STRIDE = 21; // matrix (16) + color (3) + glow + material
 const MAX_LIGHTS = 32;
@@ -162,8 +166,7 @@ void main() {
     base *= 0.88 + 0.16 * noise(uv * 2.3) + 0.08 * hash(floor(uv / 1.5));
     base *= 1.0 - 0.32 * grid(uv / 1.5, 0.012);
   }
-  float in1 = step(${(BAR.x0 + 0.28).toFixed(2)}, vPos.x) * step(vPos.x, ${(BAR.x1 - 0.28).toFixed(2)}) *
-    step(${(BAR.z0 + 0.28).toFixed(2)}, vPos.z) * step(vPos.z, ${(BAR.z1 - 0.28).toFixed(2)}) * step(vPos.y, ${(BAR.h + 0.02).toFixed(2)});
+  float in1 = max(${indoors(BAR)}, ${indoors(POLICE)});
 
   float sun = max(dot(n, uSun), 0.0);
   if (uShadowOn > 0.5 && sun > 0.0) {

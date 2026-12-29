@@ -40,6 +40,22 @@ export function drawItem(r, m, type, { slide = 0, mag = 0, ready = true } = {}) 
     part(r, m, 'cyl', 0.02, 0.165, -0.01, 0.012, 0.12, 0.012, DARK);
     part(r, m, 'box', 0, 0.075, 0.012, 0.038, 0.03, 0.006, '#ffb347', { glow: 0.9 });
     for (let i = 0; i < 3; i++) part(r, m, 'box', 0, 0.035 - i * 0.014, 0.012, 0.036, 0.005, 0.006, '#4a4d58');
+  } else if (type === 'key') {
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2;
+      part(r, m, 'soft', Math.cos(a) * 0.022, 0.03 + Math.sin(a) * 0.022, -0.02, 0.01, 0.015, 0.01, '#ffd34d', { rz: a, glow: 0.2 });
+    }
+    part(r, m, 'box', 0, 0.082, -0.02, 0.009, 0.066, 0.008, '#ffd34d', { glow: 0.2 });
+    part(r, m, 'box', 0.012, 0.108, -0.02, 0.02, 0.01, 0.008, '#ffd34d', { glow: 0.2 });
+  } else if (type === 'paperclip') {
+    for (const [x, y, w, h] of [[-0.014, 0.05, 0.005, 0.09], [0.014, 0.05, 0.005, 0.09], [0, 0.095, 0.03, 0.005], [0, 0.005, 0.03, 0.005], [0.004, 0.045, 0.005, 0.06]]) {
+      part(r, m, 'box', x, y, -0.02, w, h, 0.005, '#dfe4ee', { glow: 0.2 });
+    }
+  } else if (type === 'hand') {
+    part(r, m, 'soft', 0, 0.05, -0.02, 0.085, 0.095, 0.045, '#e0ac7e');
+    for (let f = 0; f < 4; f++) part(r, m, 'soft', -0.03 + f * 0.02, 0.12, -0.02, 0.018, 0.07, 0.022, '#e0ac7e');
+    part(r, m, 'soft', 0.05, 0.06, -0.02, 0.022, 0.065, 0.025, '#e0ac7e', { rz: -0.5 });
+    part(r, m, 'soft', 0, -0.005, -0.02, 0.06, 0.03, 0.042, '#b3202c');
   } else if (type === 'cuffs') {
     for (const s of [-1, 1]) {
       for (let i = 0; i < 12; i++) {
@@ -123,12 +139,14 @@ export function drawPerson(r, p) {
 
   // Arms. `lift` swings the whole arm forward, `bend` folds the elbow.
   const pitch = p.pitch || 0, breathe = Math.sin(p.t * 1.7 + p.id) * 0.03;
-  for (const side of [-1, 1]) {
+  for (const side of p.hideArms ? [] : [-1, 1]) {
     let lift = -side * s * stride * 0.9 + breathe, bend = 0.25 + run * 1.1, out = side * 0.1, inward = 0, item = null;
     if (p.pose === 'gun' || p.pose === 'taser') {
       lift = Math.PI / 2 - 0.06 + pitch - lean; bend = 0.05; out = 0; inward = side > 0 ? 0.18 : -0.48;
       if (side > 0) item = p.pose;
-    } else if (side > 0 && ['wallet', 'walkie', 'cuffs'].includes(p.pose)) {
+    } else if (p.pose === 'cuffed') {
+      lift = -0.6; bend = 0.3; out = -side * 0.22;
+    } else if (side > 0 && ['wallet', 'walkie', 'cuffs', 'key', 'paperclip', 'hand'].includes(p.pose)) {
       lift = 0.45; bend = 1.25; item = p.pose;
     } else if (p.pose === 'call' && side > 0) {
       lift = 0.85; bend = 2.15; out = 0.5; item = 'walkie';
@@ -144,7 +162,9 @@ export function drawPerson(r, p) {
     part(r, arm, 'soft', 0, -0.13, 0, 0.125, 0.33, 0.135, L.shirt);
     rotX(move(arm, 0, -0.27, 0), bend);
     part(r, arm, 'soft', 0, -0.12, 0, 0.088, 0.29, 0.095, L.style === 'police' ? L.shirt : L.skin);
-    part(r, arm, 'soft', 0, -0.275, 0, 0.088, 0.1, 0.1, L.skin);
+    if (side < 0 && p.flags & 4) part(r, arm, 'soft', 0, -0.255, 0, 0.082, 0.04, 0.09, '#b3202c');
+    else part(r, arm, 'soft', 0, -0.275, 0, 0.088, 0.1, 0.1, L.skin);
+    if ((p.flags & 3) === 2 || ((p.flags & 3) === 1 && side < 0)) part(r, arm, 'cyl', 0, -0.225, 0, 0.115, 0.028, 0.12, '#d3d8e4', { glow: 0.15 });
     if (item) {
       const hand = rotX(move(copy(arm), 0, -0.3, -0.02), -Math.PI / 2);
       if (item !== 'gun' && item !== 'taser') rotX(hand, 0.5);
@@ -198,7 +218,7 @@ export function drawHands(r, camera, v) {
   const arm = rotX(rotY(move(copy(m), 0.01, -0.06, 0.08), 0.16), 0.5);
   part(r, arm, 'soft', 0, 0, 0.1, 0.07, 0.075, 0.26, skin);
   part(r, arm, 'soft', 0, 0, 0.31, 0.11, 0.115, 0.32, sleeve);
-  if (aiming) {
+  if (aiming && !v.lost) {
     const l = move(copy(m), -0.02 - drop * 0.02, -0.055 - drop * 0.24, -0.002);
     part(r, l, 'soft', -0.012, 0, 0, 0.06, 0.075, 0.075, skin);
     const la = rotX(rotY(move(l, -0.03, -0.02, 0.04), -0.5), 0.5);

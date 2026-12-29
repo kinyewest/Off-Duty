@@ -12,6 +12,11 @@ const ICONS = {
   walkie: '<path d="M39 3h5v18h-5z" fill="#8f94a5"/><rect x="18" y="17" width="28" height="43" rx="6" fill="#59607a"/><rect x="23" y="23" width="18" height="10" rx="2" fill="#ffb347"/><path d="M23 39h18v3H23zm0 6h18v3H23zm0 6h18v3H23z" fill="#2a2d3b"/>',
   cuffs: '<g fill="none" stroke="#d9dbe4" stroke-width="6"><circle cx="18" cy="38" r="12"/><circle cx="46" cy="38" r="12"/><path d="M22 22q10-12 20 0" stroke-width="4" stroke-dasharray="5 3"/></g>',
 };
+Object.assign(ICONS, {
+  key: '<g fill="none" stroke="#ffd34d" stroke-width="6"><circle cx="20" cy="32" r="11"/><path d="M31 32h26M48 32v10M57 32v8"/></g>',
+  paperclip: '<path d="M44 18L22 40a7 7 0 0010 10l22-22a12 12 0 00-17-17L14 34a17 17 0 0024 24l14-14" fill="none" stroke="#d9dbe4" stroke-width="4" stroke-linecap="round"/>',
+  hand: '<path d="M18 34V18a4 4 0 018 0V10a4 4 0 018 0v2a4 4 0 018 0v6a4 4 0 018 0v20q0 14-14 14H30q-6 0-10-7L10 34a4 4 0 017-4z" fill="#e0ac7e"/><path d="M26 50h20v7q-10 5-20 0z" fill="#c4303b"/>',
+});
 export const icon = (type) => (type ? `<svg viewBox="0 0 64 64" aria-hidden="true">${ICONS[type]}</svg>` : '');
 
 // ---- Hotbar and inventory ---------------------------------------------------------------
@@ -86,22 +91,34 @@ export function big(title, text) {
 }
 
 const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-export function drawStatus(me, item, tazeLeft, inv) {
+export function drawStatus(me, item, tazeLeft, inv, strain) {
   $('hp').style.width = `${me.hp}%`;
   $('health').classList.toggle('low', me.hp <= 35);
   show('wanted', me.wanted > 0);
   if (me.wanted) {
     $('wanted').classList.toggle('cool', !me.hot);
-    $('stars').textContent = me.wanted >= 2 ? 'WANTED: ARMED & DANGEROUS' : 'WANTED';
+    $('stars').textContent = ['', 'WANTED', 'WANTED: ARMED & DANGEROUS', 'ESCAPED PRISONER'][me.wanted];
     $('heat').textContent = me.hot ? 'Cops know where you are' : `They lost you. Lay low for ${clock(me.left)}`;
   }
-  show('grab', me.grab > 0.02);
-  $('grabBar').style.width = `${Math.min(1, me.grab) * 100}%`;
+  const bar = strain > 0.05 ? strain : me.grab;
+  show('grab', bar > 0.02);
+  $('grabText').textContent = strain > 0.05 ? 'YOUR HAND IS COMING OFF!' : 'GETTING CAUGHT. RUN!';
+  $('grabBar').style.width = `${Math.min(1, bar) * 100}%`;
+  let stuck = '';
+  if (me.hold === 'cuff') stuck = 'Someone is cuffing you! Mash <kbd>Space</kbd>';
+  else if (me.cuff) stuck = `${me.cuff.hands === 2 ? 'Both hands cuffed' : me.cuff.at ? 'You\'re cuffed to something. Sprinting away is a bad idea' : 'Cuff on one wrist'} · <kbd>F</kbd> to pick the lock`;
+  else if (me.jail) stuck = `In the holding cell · Out in ${clock(me.jail)}, or find another way`;
+  else if (me.leash) stuck = 'You\'ve got the other cuff. Press <kbd>E</kbd> on a pipe, a lamp post or someone else';
+  else if (me.lost) stuck = 'You\'re missing a hand. Take it to the hospital';
+  show('stuck', !!stuck);
+  if ($('stuck').dataset.is !== stuck) { $('stuck').innerHTML = stuck; $('stuck').dataset.is = stuck; }
   let ammo = '';
   if (item?.type === 'gun') ammo = `${me.reload ? '··' : item.ammo} / ${GUN.mag}<small>${me.reload ? 'Reloading' : item.ammo ? 'Gun' : 'Press R'}</small>`;
   if (item?.type === 'taser') ammo = `${tazeLeft > 0 ? `${tazeLeft.toFixed(1)}s` : 'READY'}<small>Taser</small>`;
   if (item?.type === 'wallet') ammo = `$${inv.cash}<small>$${inv.card.toLocaleString('en-US')} left on card</small>`;
-  if (item?.type === 'walkie' || item?.type === 'cuffs') ammo = `<small>${ITEMS[item.type].name}: coming soon</small>`;
+  if (item?.type === 'walkie') ammo = '<small>Walkie-talkie: coming soon</small>';
+  if (item?.type === 'cuffs') ammo = '<small>Handcuffs: press E on someone</small>';
+  if (['key', 'paperclip', 'hand'].includes(item?.type)) ammo = `<small>${ITEMS[item.type].name}</small>`;
   if ($('ammo').innerHTML !== ammo) $('ammo').innerHTML = ammo;
 }
 export function prompt(text) {

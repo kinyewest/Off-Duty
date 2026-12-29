@@ -26,6 +26,15 @@ export const CURB = 0.12;
 
 export const BAR = { x0: -12, x1: 8, z0: 5, z1: 21, h: 4.4 };
 export const DALE = { x: -9.9, z: 15.5, yaw: -Math.PI / 2 };
+export const POLICE = { x0: -27, x1: -5, z0: -21, z1: 1, h: 4.4 };
+// The holding cell. Its door is in the bars along z0, centered on `door`.
+export const CELL = { x0: -13, x1: -5.3, z0: -5, z1: 0.7, door: -9.4, doorWidth: 1.4 };
+export const CELL_SPOTS = [
+  { x: -9.4, z: -2.2 }, { x: -11, z: -2.2 }, { x: -7.9, z: -2.2 },
+  { x: -9.4, z: -0.8 }, { x: -11, z: -0.8 }, { x: -7.9, z: -0.8 },
+];
+// Where the jailer hangs around. The first three are right by the cell.
+export const JAILER_POSTS = [{ x: -9.4, z: -6.1 }, { x: -11.4, z: -6.1 }, { x: -7.4, z: -6.4 }, { x: -18, z: -7.5 }, { x: -20, z: -16.5 }];
 export const POLICE_DOOR = { x: -16, z: -22.6 };
 
 // Where players appear: inside the bar.
@@ -50,6 +59,13 @@ export function isCrosswalk(x, z) {
 }
 
 export const inBar = (x, z) => x > BAR.x0 && x < BAR.x1 && z > BAR.z0 && z < BAR.z1;
+export const inStation = (x, z) => x > POLICE.x0 && x < POLICE.x1 && z > POLICE.z0 && z < POLICE.z1;
+export const inCell = (x, z) => x > CELL.x0 && x < CELL.x1 + 0.3 && z > CELL.z0 && z < CELL.z1 + 0.3;
+// An open door is parked underground, where nobody can bump into it.
+export function setCellDoor(city, open) {
+  city.cellDoor.y0 = open ? -100 : 0;
+  city.cellDoor.y1 = open ? -99 : 3;
+}
 export const groundHeight = (x, z) => (isRoad(x, z) ? 0 : CURB);
 
 export function buildCity() {
@@ -58,6 +74,7 @@ export function buildCity() {
   const visuals = []; // things you see
   const signs = []; // text on walls
   const lights = [];
+  const spots = []; // things you can press E on
 
   const show = (shape, x, y, z, sx, sy, sz, color, o = {}) => {
     visuals.push({
@@ -112,7 +129,8 @@ export function buildCity() {
   // ---- Buildings you can't go in yet --------------------------------------------------
   // `face` is the side the front door is on: n, s, e or w.
   const building = (x0, z0, x1, z1, h, color, face, name, o = {}) => {
-    box(x0, 0, z0, x1, h, z1, color, { mat: o.mat ?? MAT.brick });
+    // `open` buildings have a real ground floor, built separately. Only the upstairs goes here.
+    box(x0, o.open || 0, z0, x1, h, z1, color, { mat: o.mat ?? MAT.brick });
     deco(x0 - 0.18, h, z0 - 0.18, x1 + 0.18, h + 0.45, z1 + 0.18, o.trim || 0x2f2b38);
     const onX = face === 'n' || face === 's';
     const out = face === 's' || face === 'e' ? 1 : -1;
@@ -124,13 +142,15 @@ export function buildCity() {
       if (onX) deco(a0, y0, p0, a1, y1, p1, c, opt);
       else deco(p0, y0, a0, p1, y1, a1, c, opt);
     };
-    // Shop front
-    front(lo + 0.5, 0.75, mid - 1.0, 2.7, 0.06, o.glass || 0xe0a050, { glow: 0.3 });
-    front(mid + 1.0, 0.75, hi - 0.5, 2.7, 0.06, o.glass || 0xe0a050, { glow: 0.3 });
-    front(lo + 0.35, 0.6, mid - 0.85, 0.75, 0.14, 0x24212b);
-    front(mid + 0.85, 0.6, hi - 0.35, 0.75, 0.14, 0x24212b);
-    front(mid - 0.75, CURB, mid + 0.75, 2.6, 0.1, o.door || 0x4b2f2a, { mat: MAT.wood });
-    front(mid + 0.45, 1.15, mid + 0.55, 1.35, 0.18, 0xd8b45c);
+    if (!o.open) {
+      // Shop front
+      front(lo + 0.5, 0.75, mid - 1.0, 2.7, 0.06, o.glass || 0xe0a050, { glow: 0.3 });
+      front(mid + 1.0, 0.75, hi - 0.5, 2.7, 0.06, o.glass || 0xe0a050, { glow: 0.3 });
+      front(lo + 0.35, 0.6, mid - 0.85, 0.75, 0.14, 0x24212b);
+      front(mid + 0.85, 0.6, hi - 0.35, 0.75, 0.14, 0x24212b);
+      front(mid - 0.75, CURB, mid + 0.75, 2.6, 0.1, o.door || 0x4b2f2a, { mat: MAT.wood });
+      front(mid + 0.45, 1.15, mid + 0.55, 1.35, 0.18, 0xd8b45c);
+    }
     front(lo + 0.2, 2.85, hi - 0.2, 3.1, 0.9, o.awning || 0x8c2f39);
     if (name) {
       const width = Math.min(hi - lo - 1, name.length * 0.52 + 1);
@@ -165,7 +185,7 @@ export function buildCity() {
   building(12, 5, 27, 21, 8.6, 0x9c5a4a, 's', 'TIPSY MART', { awning: 0x2f7d5b, sign: '#8dffbd' });
   building(-27, 5, -16, 21, 11.4, 0x6d6a86, 's', 'CASH 4 STUFF', { awning: 0xb9812d });
   building(-27, -21, -5, 1, 9, 0x8b93a8, 'n', 'TIPSY CITY POLICE', {
-    mat: MAT.rough, awning: 0x24407a, sign: '#9fc4ff', glass: 0xbfd8ff, door: 0x24407a,
+    mat: MAT.rough, awning: 0x24407a, sign: '#9fc4ff', open: POLICE.h,
   });
   building(-1, -21, 12, 1, 11.4, 0xc2b08a, 'n', 'FIRST TIPSY BANK', {
     mat: MAT.rough, awning: 0x3f5b45, sign: '#ffe9a8',
@@ -319,6 +339,88 @@ export function buildCity() {
   signs.push({ text: 'NO COPS (KIDDING)', w: 1.9, h: 0.36, face: 's', color: '#ffe2a0', x: 0.05, y: 1.7, z: bz1 + 0.02 });
   lights.push({ x: -2, y: 4.6, z: bz1 + 2, color: [1.0, 0.36, 0.55], power: 2.4, radius: 11 });
 
+  // ---- Police station -----------------------------------------------------------------
+  {
+    const { x0, x1, z0, z1, h } = POLICE, c = CELL;
+    const pwall = (a, y0, b, a1, y1, b1, color = 0x8b93a8) => box(a, y0, b, a1, y1, b1, color, { mat: MAT.rough });
+    deco(x0, 0, z0, x1, CURB + 0.01, z1, 0x6f7686, { mat: MAT.tile });
+    // Front, with the main door and two windows
+    pwall(x0, 0, z0, -25.5, h, z0 + t); pwall(-19, 0, z0, -17, h, z0 + t);
+    pwall(-17, 2.65, z0, -15, h, z0 + t); pwall(-15, 0, z0, -13, h, z0 + t); pwall(-6.5, 0, z0, x1, h, z0 + t);
+    for (const [a, b] of [[-25.5, -19], [-13, -6.5]]) {
+      pwall(a, 0, z0, b, 1, z0 + t); pwall(a, 2.7, z0, b, h, z0 + t);
+      solid(a, 1, z0, b, 2.7, z0 + t, { glass: true });
+      for (let x = a; x <= b + 0.01; x += (b - a) / 4) deco(x - 0.05, 1, z0 + 0.1, x + 0.05, 2.7, z0 + 0.2, 0x24407a);
+    }
+    pwall(x0, 0, z1 - t, x1, h, z1, 0x7d7f8c); // the back wall, behind the cell
+    pwall(x0, 0, z0 + t, x0 + t, h, z1 - t);
+    // East side, with a side door onto the alley
+    pwall(x1 - t, 0, z0 + t, x1, h, -14.2); pwall(x1 - t, 2.5, -14.2, x1, h, -12.6); pwall(x1 - t, 0, -12.6, x1, h, z1 - t);
+    // Wall between the lobby and the back
+    for (const [a, b] of [[x0 + t, -22], [-20.4, -9], [-7.4, x1 - t]]) pwall(a, 0, -11, b, h, -10.8, 0x5d6b8c);
+    for (const [a, b] of [[-22, -20.4], [-9, -7.4]]) pwall(a, 2.5, -11, b, h, -10.8, 0x5d6b8c);
+    // Front desk
+    box(-24, CURB, -15.6, -18, 1.15, -14.9, 0x5b4030, { mat: MAT.wood });
+    deco(-24.1, 1.15, -15.75, -17.9, 1.22, -14.8, 0x8a5a34, { mat: MAT.wood });
+    deco(-21.8, 1.22, -15.3, -21.2, 1.62, -15.2, 0x20222b); deco(-21.75, 1.27, -15.19, -21.25, 1.58, -15.17, 0x7fd4ff, { glow: 0.8 });
+    signs.push({ text: 'TAKE A NUMBER', w: 2.6, h: 0.42, face: 'n', color: '#dfe8ff', x: -21, y: 0.75, z: -15.62 });
+    for (const x of [-12, -11, -10]) {
+      show('soft', x, 0.5, -19.8, 0.7, 0.14, 0.6, 0x3d5fa0); show('soft', x, 0.9, -20.1, 0.7, 0.7, 0.12, 0x3d5fa0);
+      solid(x - 0.35, 0, -20.2, x + 0.35, 0.57, -19.5);
+    }
+    // Office desks and cabinets: good cover if you're sneaking a friend out
+    for (const [x, z] of [[-24, -8.2], [-18.4, -4.2], [-23.6, -2.4]]) {
+      box(x - 0.9, CURB, z - 0.45, x + 0.9, 0.88, z + 0.45, 0x77614a, { mat: MAT.wood });
+      deco(x - 0.3, 0.88, z - 0.05, x + 0.3, 1.3, z + 0.03, 0x20222b);
+      deco(x + 0.45, 0.88, z - 0.25, x + 0.75, 0.95, z + 0.15, 0xe9e4d6);
+      show('cyl', x - 0.6, 0.94, z + 0.1, 0.09, 0.12, 0.09, 0xd8553f);
+    }
+    for (const [x, z] of [[-15.4, -9], [-15.4, -8.2], [-14.4, -0.2], [-15.2, -0.2]]) {
+      box(x - 0.36, CURB, z - 0.36, x + 0.36, 1.75, z + 0.36, 0x59607a);
+      for (let y = 0.5; y < 1.7; y += 0.4) deco(x - 0.1, y, z - 0.38, x + 0.1, y + 0.05, z - 0.36, 0xc3c8d4);
+    }
+    // Evidence locker
+    box(x0 + t, CURB, -6.6, -26.1, 2.3, -4.6, 0x3e4a68);
+    for (let z = -6.35; z < -4.8; z += 0.65) deco(-26.12, 0.3, z, -26.06, 2.15, z + 0.5, 0x5d6b8c);
+    signs.push({ text: 'EVIDENCE', w: 1.7, h: 0.36, face: 'e', color: '#ffd166', x: -26.05, y: 2.55, z: -5.6 });
+    deco(x0 + t, 2.32, -6.6, -26.07, 2.78, -4.6, 0x18161f);
+    spots.push({ id: 'evidence', kind: 'evidence', x: -26, y: 1.3, z: -5.6 });
+    // The cell
+    const bar = (x, z) => show('cyl', x, 1.5, z, 0.05, 2.8, 0.05, 0x9aa0ae);
+    const rail = (ax, az, bx, bz) => { for (const y of [0.35, 1.5, 2.9]) deco(ax - 0.04, y, az - 0.04, bx + 0.04, y + 0.07, bz + 0.04, 0x7d8390); };
+    const dl = c.door - c.doorWidth / 2, dr = c.door + c.doorWidth / 2;
+    for (let x = c.x0; x <= c.x1; x += 0.19) if (x < dl || x > dr) bar(x, c.z0);
+    for (let z = c.z0 + 0.19; z < c.z1; z += 0.19) bar(c.x0, z);
+    rail(c.x0, c.z0, dl, c.z0); rail(dr, c.z0, c.x1, c.z0); rail(c.x0, c.z0, c.x0, c.z1);
+    deco(c.x0 - 0.06, 2.97, c.z0 - 0.06, c.x1, h, c.z0 + 0.06, 0x5d6b8c);
+    deco(c.x0 - 0.06, 2.97, c.z0, c.x0 + 0.06, h, c.z1, 0x5d6b8c);
+    // You can see, talk and shoot through bars, just not walk through them.
+    solid(c.x0 - 0.06, 0, c.z0 - 0.06, dl, 3, c.z0 + 0.06, { glass: true });
+    solid(dr, 0, c.z0 - 0.06, c.x1, 3, c.z0 + 0.06, { glass: true });
+    solid(c.x0 - 0.06, 0, c.z0, c.x0 + 0.06, 3, c.z1, { glass: true });
+    solid(dl, 0, c.z0 - 0.06, dr, 3, c.z0 + 0.06, { glass: true });
+    spots.push({ id: 'cell', kind: 'cell', x: c.door, y: 1.3, z: c.z0 });
+    // Bunk, toilet, and the thoughts of previous guests
+    box(-6.4, 0.45, -3.6, -5.3, 0.55, -1.4, 0x59607a);
+    deco(-6.35, 0.55, -3.55, -5.35, 0.7, -1.45, 0xb9b4a4); show('soft', -5.85, 0.76, -1.8, 0.8, 0.16, 0.5, 0xe9e4d6);
+    show('cyl', -12.4, 0.35, 0.2, 0.42, 0.46, 0.42, 0xe9ecf2); show('soft', -12.4, 0.8, 0.52, 0.5, 0.5, 0.2, 0xe9ecf2);
+    solid(-12.6, 0, -0.02, -12.2, 0.58, 0.7);
+    signs.push({ text: 'DALE WAS HERE', w: 1.8, h: 0.34, face: 'n', color: '#4a4c58', x: -8.6, y: 1.8, z: c.z1 - 0.02 });
+    for (const [x, z] of [[-21, -17.5], [-10, -16.5], [-21, -6.5], [-14.5, -7.5], [-7.5, -8], [-9.2, -2]]) {
+      deco(x - 0.9, h - 0.12, z - 0.15, x + 0.9, h - 0.04, z + 0.15, 0xe8f3ff, { glow: 1.5 });
+      lights.push({ x, y: h - 0.5, z, color: [0.72, 0.86, 1.0], power: 1.7, radius: 9, inside: true });
+    }
+  }
+  spots.push({ id: 'hospital', kind: 'hospital', x: 21.5, y: 1.4, z: -21.1 });
+
+  // Pipes: handy if you've got one end of a pair of handcuffs
+  const pipeSpot = (x, z) => spots.push({ id: `pipe${spots.length}`, kind: 'pipe', x, y: 1.1, z });
+  for (const [x, z] of [[8.1, 10], [-12.1, 15], [7.2, 21.1], [7.58, 7], [-1.1, -8], [12.1, -12], [11.9, 13], [-15.9, 9], [-20, -36.9], [10, 36.9], [-42.9, -10], [42.9, 8]]) {
+    show('cyl', x, 1.85, z, 0.1, 3.5, 0.1, 0x9a6a4a);
+    for (const y of [0.6, 2.2]) show('cyl', x, y, z, 0.15, 0.08, 0.15, 0x6e4a35);
+    pipeSpot(x, z);
+  }
+
   // ---- Street stuff -------------------------------------------------------------------
   const lamp = (x, z, dx, dz) => {
     show('cyl', x, 2.6, z, 0.14, 5.2, 0.14, 0x2c2d36);
@@ -327,6 +429,7 @@ export function buildCity() {
       Math.max(x, x + dx * 1.4) + 0.05, 5.22, Math.max(z, z + dz * 1.4) + 0.05, 0x2c2d36);
     show('soft', x + dx * 1.4, 5.05, z + dz * 1.4, 0.5, 0.16, 0.5, 0xffe2a8, { glow: 2 });
     solid(x - 0.1, 0, z - 0.1, x + 0.1, 5, z + 0.1);
+    pipeSpot(x, z);
     lights.push({ x: x + dx * 1.4, y: 4.8, z: z + dz * 1.4, color: [1.0, 0.78, 0.48], power: 2.6, radius: 13 });
   };
   for (const x of [-18, 13]) { lamp(x, 23.5, 0, 1); lamp(x, -23.5, 0, -1); }
@@ -399,5 +502,6 @@ export function buildCity() {
   tree(23.5, 23.2); tree(-9.5, 23.3); tree(-24.5, 23.2); tree(0.5, -23.3); tree(19, -23.3);
   tree(-29.2, 2); tree(29.2, -3); tree(-12, 35.2); tree(12, 35.2); tree(-15, -35.2); tree(15, -35.2);
 
-  return { solids, visuals, signs, lights };
+  const cellDoor = solids.find((s) => s.glass && s.z0 === CELL.z0 - 0.06 && s.x0 === CELL.door - CELL.doorWidth / 2);
+  return { solids, visuals, signs, lights, spots, cellDoor };
 }

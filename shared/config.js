@@ -72,6 +72,32 @@ export const WANTED = {
   searchTime: 20,
 };
 
+export const CUFFS = {
+  reach: 2.4,
+  timeLimit: 12, // how long you can fiddle with someone's wrists
+  struggle: 14, // Space presses to wriggle free before the first cuff clicks
+  pipeLeash: 1.3,
+  personLeash: 1.8,
+  dragSpeed: 5,
+  ripTime: 1.6, // how long you have to sprint against the cuffs before your hand comes off
+  pinsOne: 3, // lock-picking is easier with a free hand
+  pinsBoth: 5,
+  npcFreeAfter: 90,
+};
+
+export const JAIL = {
+  sentence: 180, // how long until they let you go on their own
+  doorOpen: 12, // the cell door swings shut again after this
+  pins: 4,
+};
+
+export const TALK = {
+  seconds: 10, // to pick an answer
+  bribe: 20,
+  retry: 20, // how long a cop ignores you after a bad attempt from the cell
+  shoveTime: 1.8,
+};
+
 export const INVENTORY = { hotbar: 3, bag: 9 };
 
 export const ITEMS = {
@@ -80,6 +106,9 @@ export const ITEMS = {
   wallet: { name: 'Wallet' },
   walkie: { name: 'Walkie-talkie' },
   cuffs: { name: 'Handcuffs' },
+  key: { name: 'Handcuff key' },
+  paperclip: { name: 'Paperclip' },
+  hand: { name: 'Severed hand' },
 };
 
 export const STARTING_ITEMS = ['gun', 'taser', 'wallet', 'walkie', 'cuffs', 'cuffs'];

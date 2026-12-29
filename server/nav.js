@@ -1,5 +1,5 @@
 // Pathfinding: how pedestrians and cops get around without walking into walls.
-import { EDGE, isRoad, isCrosswalk, inBar } from '../shared/city.js';
+import { EDGE, isRoad, isCrosswalk, inBar, inStation } from '../shared/city.js';
 
 const CELL = 0.5;
 const W = Math.round((EDGE.x * 2) / CELL);
@@ -28,7 +28,7 @@ export class Nav {
       const x = this.x(c % W), z = this.z(Math.floor(c / W));
       if (inBar(x, z)) {
         if (x > -6 && z > 11.5) this.bar.push(c);
-      } else if (!isRoad(x, z)) this.sidewalk.push(c);
+      } else if (!isRoad(x, z) && !inStation(x, z)) this.sidewalk.push(c);
     }
     this.g = new Float32Array(W * H);
     this.from = new Int32Array(W * H);

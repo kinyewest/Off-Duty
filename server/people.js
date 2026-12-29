@@ -50,7 +50,41 @@ export const SHOUTS = {
   spot: ['HEY! STOP RIGHT THERE!', 'YOU\'RE COMING WITH ME!', 'SERIOUSLY?! AGAIN?!'],
   lost: ['Where\'d they go?', 'Spread out!', 'I had them...'],
   tased: ['BZZZZRRT!', 'GAAAHHHH!', 'WHYYYY!'],
+  cuffed: ['Is this legal?!', 'These are TIGHT.', 'You\'re off duty!', 'I want a lawyer!', 'My nose itches...'],
   pee: ['...I peed.', 'Don\'t look at me.', 'It\'s water. IT\'S WATER.'],
+};
+
+// How each cop thinks. `likes` scores what you say to them, and `hint` is how you can tell.
+export const COP_TYPES = {
+  greedy: { best: 'bribe', likes: { bribe: 2, friend: 1, guilt: 0, excuse: -1 }, hint: 'And with what they pay me...' },
+  softie: { best: 'guilt', likes: { guilt: 2, friend: 1, excuse: 0, bribe: -1 }, hint: 'I hate this part of the job.' },
+  buddy: { best: 'friend', likes: { friend: 2, excuse: 1, guilt: 0, bribe: -1 }, hint: 'I thought we were friends, man.' },
+  joker: { best: 'excuse', likes: { excuse: 2, guilt: 1, friend: 0, bribe: -1 }, hint: 'This better be a good story.' },
+};
+export const COP_TYPE_OF = {
+  'Officer Dunn': 'greedy', 'Officer Mills': 'softie', 'Sgt. Kowalski': 'buddy', 'Officer Park': 'joker',
+  'Officer Boone': 'greedy', 'Officer Tate': 'softie', 'Cpl. Ortiz': 'buddy', 'Officer Nash': 'joker',
+};
+export const TALK_LINES = {
+  caught: [
+    ['Really? On your night off?', 'You again. Give me one reason.', 'Hands where I can see them.'],
+    ['Somebody got SHOT. Start talking.', 'This is bad. Like, really bad.'],
+  ],
+  say: {
+    bribe: ['There\'s $20 in it for you.', 'You dropped this twenty.', 'Lunch is on me. Here\'s $20.'],
+    friend: ['Who covered your shift last month?', 'We went to the academy together!', 'I was at your WEDDING.'],
+    guilt: ['It\'s been the worst week of my life.', 'If I lose this badge I lose everything.', 'Please. My mom thinks I\'m doing great.'],
+    excuse: ['That was my evil twin.', 'It\'s for a training video.', 'A raccoon grabbed my hand.'],
+  },
+  great: ['Heh. Okay. Go on.', 'Now you\'re talking.', '...Okay, that got me.'],
+  okay: ['Hm. Maybe. What else?', 'I\'m listening.'],
+  bad: ['Wow. No. Try again.', 'You\'re making this worse.', 'That\'s what you went with?'],
+  won: {
+    arrest: ['Get out of here before I change my mind.', 'I didn\'t see anything. GO.'],
+    out: ['Fine. Door\'s open. You owe me.'],
+    clip: ['Here. For your... paperwork.'],
+  },
+  lost: ['Sit down.', 'Nope. Enjoy the bunk.'],
 };
 
 const SKIN = ['#f1c9a5', '#e0ac7e', '#c68b5c', '#9a6440', '#6f4529', '#f6d7be'];

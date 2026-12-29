@@ -18,7 +18,8 @@
     <div id="mark"></div>
     <div id="wanted" hidden><b id="stars"></b><span id="heat"></span></div>
     <div id="prompt" hidden><kbd>E</kbd><span id="promptText"></span></div>
-    <div id="grab" hidden><span>GETTING CUFFED. RUN!</span><div><i id="grabBar"></i></div></div>
+    <div id="stuck" hidden></div>
+    <div id="grab" hidden><span id="grabText"></span><div><i id="grabBar"></i></div></div>
     <div id="feed"></div>
     <div id="code" hidden></div>
     <div id="health"><i id="hp"></i></div>
@@ -26,6 +27,19 @@
     <div id="hotbar"></div>
     <div id="keys">WASD move · Shift run · Space jump · C crouch · E interact · Q drop · I inventory · R reload</div>
   </div>
+
+  <div id="mini" hidden>
+    <h2 id="miniTitle"></h2>
+    <div id="pick"><div id="pickPins"></div><div id="pickBar"><i id="pickZone"></i><b id="pickMark"></b></div></div>
+    <p id="miniText"></p>
+  </div>
+
+  <section id="talk" hidden>
+    <h2 id="talkName"></h2>
+    <p id="talkText"></p>
+    <div id="talkTimer"><i id="talkTime"></i></div>
+    <div id="talkOptions"></div>
+  </section>
 
   <div id="big" hidden><h2 id="bigTitle"></h2><p id="bigText"></p></div>
 

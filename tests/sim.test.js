@@ -6,9 +6,9 @@ import { moveActor } from '../shared/physics.js';
 import { buildCity, SPAWNS, CURB } from '../shared/city.js';
 
 const DT = 1 / 20;
-function setup({ peds = 0, cops = 0, players = 1 } = {}) {
+function setup({ peds = 0, cops = 0, players = 1, jailer = false } = {}) {
   const log = [];
-  const sim = new Sim({ seed: 7, peds, cops, send: (id, m) => log.push({ id, ...m }) });
+  const sim = new Sim({ seed: 7, peds, cops, jailer, send: (id, m) => log.push({ id, ...m }) });
   const ps = Array.from({ length: players }, (_, i) => sim.players.get(sim.addPlayer(`P${i + 1}`)));
   const run = (s) => { for (let i = 0; i < Math.round(s / DT); i++) sim.step(DT); };
   const put = (c, x, z, yaw = 0) => { c.x = x; c.z = z; c.y = 0.12; c.yaw = yaw; c.history = []; c.path = null; };
@@ -121,16 +121,19 @@ test('a witness phones it in, unless you stop the call', () => {
   }
 });
 
-test('cops run you down and bust you if you stand still', () => {
+test('cops run you down, and saying nothing gets you locked up', () => {
   const { sim, ps: [p], put, run, log } = setup({ cops: 0 });
   const cop = sim.addNpc('cop', { x: 25, z: Z });
   put(p, 0, Z); put(cop, 25, Z, Math.PI / 2);
-  p.inv[8] = { type: 'gun', ammo: 1 };
   sim.report(p, 1);
-  run(15);
+  run(8);
+  assert.ok(p.talk, 'you get a chance to talk first');
+  run(12);
   assert.ok(log.some((m) => m.t === 'busted' && m.id === p.id));
   assert.equal(p.wanted, 0);
-  assert.equal(p.inv[8], null);
+  assert.ok(p.jail);
+  assert.equal(p.inv.filter(Boolean).length, 0);
+  assert.equal(p.evidence.length, 6);
   assert.equal(sim.players.size, 1);
 });
 
@@ -186,7 +189,7 @@ test('seven is too many', () => {
 });
 
 test('the full city runs for 3 minutes: nobody gets stuck or walks into a wall', () => {
-  const { sim, run } = setup({ peds: PED.count, cops: COP.count });
+  const { sim, run } = setup({ peds: PED.count, cops: COP.count, jailer: true });
   const walls = sim.city.solids.filter((s) => s.y0 < 1.5 && s.y1 > 0.5);
   const travelled = new Map(), last = new Map();
   let worst = 0;

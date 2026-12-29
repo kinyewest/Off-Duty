@@ -81,6 +81,24 @@ label input, label select { color: var(--ink); }
 #ammo small { font: 700 0.9rem "Segoe UI", sans-serif; color: var(--dim); display: block; }
 #hotbar { position: absolute; left: 50%; bottom: 40px; transform: translateX(-50%); display: flex; gap: 10px; }
 #keys { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); font-size: 0.78rem; color: var(--dim); white-space: nowrap; }
+#stuck { position: absolute; left: 50%; bottom: 150px; transform: translateX(-50%); text-align: center; padding: 8px 18px; border-radius: 12px; background: rgb(23 18 42 / 0.75); }
+#mini { position: fixed; left: 50%; bottom: 46px; transform: translateX(-50%); width: min(560px, 94vw); padding: 18px 24px; border-radius: 18px; background: rgb(23 18 42 / 0.92); text-align: center; pointer-events: none; }
+#mini.top { bottom: auto; top: 24px; }
+#mini p { margin-top: 8px; color: var(--dim); }
+#pickPins { font-size: 1.6rem; letter-spacing: 0.25em; color: var(--gold); }
+#pickBar { position: relative; height: 34px; border-radius: 10px; overflow: hidden; background: rgb(255 255 255 / 0.13); }
+#pickBar.miss { background: #a3243f; }
+#pickZone { position: absolute; top: 0; bottom: 0; background: #63d471; }
+#pickMark { position: absolute; top: 0; bottom: 0; width: 5px; margin-left: -2px; background: var(--ink); }
+#talk { position: fixed; left: 50%; bottom: 34px; transform: translateX(-50%); width: min(720px, 94vw); padding: 20px 26px; border-radius: 18px; background: rgb(23 18 42 / 0.94); }
+#talkName { font-size: 1rem; color: var(--gold); letter-spacing: 0; }
+#talkText { font-size: 1.3rem; margin: 4px 0 12px; }
+#talkTimer { height: 6px; border-radius: 3px; background: rgb(255 255 255 / 0.13); overflow: hidden; }
+#talkTime { display: block; height: 100%; background: var(--neon); }
+#talkOptions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
+#talkOptions button { display: flex; gap: 12px; align-items: center; }
+#talkOptions .chosen { background: var(--neon); color: #2a0714; }
+@media (max-width: 620px) { #talkOptions { grid-template-columns: 1fr; } }
 #big { position: fixed; inset: 0; display: grid; place-content: center; text-align: center; background: rgb(23 18 42 / 0.6); pointer-events: none; }
 #big h2 { font-size: clamp(60px, 14vw, 170px); line-height: 1; color: #ff5a4f; text-shadow: 5px 5px 0 #3a0a1a; }
 #big p { font-size: 1.3rem; }

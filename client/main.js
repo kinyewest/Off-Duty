@@ -1,6 +1,6 @@
 // The game window: reads your keyboard and mouse, talks to the host, and draws what's going on.
-import { PLAYER, GUN, TASER, TICK_RATE } from '../shared/config.js';
-import { buildCity, inBar, groundHeight } from '../shared/city.js';
+import { PLAYER, GUN, TASER, TICK_RATE, CUFFS } from '../shared/config.js';
+import { buildCity, inBar, groundHeight, setCellDoor, CELL } from '../shared/city.js';
 import { moveActor, rayCity, rayPerson, canSee } from '../shared/physics.js';
 import { Renderer } from './gl.js';
 import { drawPerson, drawHands, drawItem } from './models.js';
@@ -8,6 +8,7 @@ import { mat, copy, move, rotX, rotY, rotZ, scale, perspective, lerp, lerpAngle,
 import { startSound, setVolume, play, ambience } from './sound.js';
 import { $, setupBag, drawSlots, resetBag, feed, big, drawStatus, prompt, hitMark, pain, drawTags } from './ui.js';
 import { ITEMS } from '../shared/config.js';
+import { busy, cuffing, cuffTarget, talkingTo, stopGames, startCuff, endCuff, drawCuffing, aimCuff, startPick, pressPick, startTalk, gameKey, stepGames, peek } from './games.js';
 
 const DELAY = 0.1; // others are drawn a blink in the past so they move smoothly
 const debug = new URLSearchParams(location.search).has('debug');
@@ -45,7 +46,7 @@ let snaps = [], clockGap = null, items = [];
 let inv = { slots: [], sel: 0, cash: 0, card: 0 }, status = null;
 let effects = [], bubbles = new Map(), aimed = null, left = false;
 const keys = new Set();
-let shake = 0;
+let shake = 0, links = [], strain = 0, cellOpen = false, doorSlide = 0;
 
 function newMe(id) {
   return {
@@ -128,6 +129,9 @@ function enter(m) {
   people = new Map(m.people.map((p) => [p.id, person(p)]));
   roster.clear(); bubbles.clear();
   snaps = []; clockGap = null; items = []; effects = []; status = null; left = false;
+  links = []; strain = 0;
+  stopGames();
+  on.cell({ open: m.cell });
   $('menu').hidden = true;
   $('hud').hidden = false;
   $('feed').replaceChildren();
@@ -136,6 +140,7 @@ function enter(m) {
 function toMenu(text) {
   ws = null; me = null; status = null;
   keys.clear();
+  stopGames();
   big(null);
   setScreen('menu');
   $('menu').hidden = false;
@@ -169,6 +174,7 @@ const on = {
     snaps.push({ at: m.at, people: new Map(m.people.map((p) => [p[0], p])) });
     if (snaps.length > 30) snaps.shift();
     items = m.items;
+    links = m.links;
     const alive = snaps.at(-1).people;
     for (const [id, p] of people) if (p.card.kind !== 'player' && !alive.has(id) && snaps.length > 3) people.delete(id);
   },
@@ -217,10 +223,19 @@ const on = {
     if (m.id === me.id) play('wanted');
     else feed(`${roster.get(m.id)?.name || 'Someone'} is wanted`);
   },
-  died(m) { status = { ...status, hp: 0, dead: PLAYER.respawn }; big('WASTED', `${m.by} got you. Dale will patch you up.`); closeBag(); },
+  cell(m) { cellOpen = m.open; setCellDoor(city, m.open); if (me && snaps.length) play('cuffs', hear(CELL.door, CELL.z0), 0.8); },
+  cuffStart(m) { const p = people.get(m.id); if (p) { closeBag(); startCuff(m, p, send); } },
+  cuffEnd() { endCuff(); },
+  click(m) { play('cuffs', hear(m.x, m.z), 0.7, 25); },
+  pickStart(m) { closeBag(); startPick(m, send); },
+  talk(m) { closeBag(); startTalk(m, send); },
+  talkEnd() { stopGames(); },
+  rip(m) { burst([m.x, m.y, m.z], '#b3202c', 26); play('hit', hear(m.x, m.z)); play('scream', hear(m.x, m.z)); if (m.id === me.id) { pain(); shake = 2; } },
+  died(m) { stopGames();  status = { ...status, hp: 0, dead: PLAYER.respawn }; big('WASTED', `${m.by} got you. Dale will patch you up.`); closeBag(); },
   busted(m) {
     play('cuffs'); play('busted');
-    big('BUSTED', `${m.by} walked you back to Dale's. This time.`);
+    stopGames();
+    big('BUSTED', `${m.by} took all your stuff and locked you up.`);
     closeBag();
     setTimeout(() => { if (!status?.dead) big(null); }, 2600);
   },
@@ -278,6 +293,8 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyI' && !e.repeat) { if (screen === 'play' && !status?.dead) setScreen('bag'); else if (screen === 'bag') setScreen('play'); return; }
   if (e.code === 'Escape' && !e.repeat) { if (screen !== 'play') setScreen('play'); else if (debug) setScreen('pause'); return; }
   if (screen !== 'play') return;
+  if (e.code === 'Space' && status?.hold === 'cuff' && !e.repeat) { e.preventDefault(); send({ t: 'struggle' }); return; }
+  if (busy()) { e.preventDefault(); if (!e.repeat) gameKey(e.code); return; }
   if (['Space', 'Tab', 'KeyS', 'KeyF', 'KeyR', 'KeyD'].includes(e.code) || e.ctrlKey) e.preventDefault();
   if (e.repeat) return;
   keys.add(e.code);
@@ -285,18 +302,20 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyR') reload();
   if (e.code === 'KeyQ' && inv.slots[me.sel]) { send({ t: 'drop' }); play('drop'); }
   if (e.code === 'KeyE' && aimed) send({ t: 'use', id: aimed.id });
+  if (e.code === 'KeyF' && status?.cuff) send({ t: 'pick' });
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
 addEventListener('contextmenu', (e) => e.preventDefault());
 $('view').addEventListener('mousedown', (e) => {
   if (screen !== 'play') return;
   if (!locked()) { setScreen('play'); return; }
-  if (e.button === 0) mouse.fire = mouse.fresh = true;
+  if (e.button === 0) { mouse.fire = mouse.fresh = true; if (busy()) { mouse.fresh = false; pressPick(); } }
   if (e.button === 2) mouse.aim = true;
 });
 addEventListener('mouseup', (e) => { if (e.button === 0) mouse.fire = false; if (e.button === 2) mouse.aim = false; });
 addEventListener('mousemove', (e) => {
-  if (screen !== 'play' || !locked() || !me || status?.dead) return;
+  if (screen !== 'play' || !locked() || !me || status?.dead || talkingTo()) return;
+  if (cuffing()) { aimCuff(e.movementX * settings.sens, e.movementY * settings.sens); return; }
   const k = 0.0022 * settings.sens * (1 - me.ads * 0.4);
   me.yaw -= e.movementX * k;
   me.pitch = clamp(me.pitch - e.movementY * k, -1.5, 1.5);
@@ -306,7 +325,7 @@ addEventListener('mousemove', (e) => {
 addEventListener('wheel', (e) => { if (screen === 'play' && me) pick((me.sel + (e.deltaY > 0 ? 1 : 2)) % 3); }, { passive: true });
 
 function pick(slot) {
-  if (slot === me.sel) return;
+  if (slot === me.sel || busy()) return;
   me.sel = slot;
   me.reloadAt = 0;
   me.lower = 1;
@@ -320,7 +339,8 @@ function reload() {
   send({ t: 'reload' });
   play('reload', null, 0.6);
 }
-const stopped = () => !status || status.dead > 0 || status.stun > 0;
+const stopped = () => !status || status.dead > 0 || status.stun > 0 || !!status.hold || busy();
+const reloadTime = () => GUN.reload * (status?.lost ? 2 : 1);
 const eyeHeight = () => lerp(PLAYER.eye, PLAYER.crouchEye, me.crouch);
 const facing = () => [-Math.sin(me.yaw) * Math.cos(me.pitch), Math.sin(me.pitch), -Math.cos(me.yaw) * Math.cos(me.pitch)];
 
@@ -328,7 +348,7 @@ function tryFire(t) {
   const it = inv.slots[me.sel], fresh = mouse.fresh;
   mouse.fresh = false;
   if (!mouse.fire && !fresh) return;
-  if (!it || stopped() || me.reloadAt) return;
+  if (!it || stopped() || me.reloadAt || status.cuff?.hands === 2) return;
   if (it.type === 'gun') {
     if (!fresh || t < me.fireAt) return;
     if (it.ammo <= 0) { play('dry'); reload(); return; }
@@ -363,6 +383,7 @@ function control(dt) {
   me.vz = lerp(me.vz, (fz * c - fx * s) * speed, grip);
   if (k('Space') && me.grounded) { me.vy = PLAYER.jump; me.grounded = false; }
   if (!status?.dead) moveActor(me, dt, city.solids);
+  tugOnCuffs(dt, speed);
   // Don't stand inside people
   for (const p of people.values()) {
     if (p.pose === 'dead' || p.pose === 'stun' || !p.shown) continue;
@@ -382,7 +403,7 @@ function control(dt) {
 
   if (free) tryFire(t); else mouse.fresh = false;
   const it = inv.slots[me.sel];
-  if (me.reloadAt && t > me.reloadAt + GUN.reload) me.reloadAt = 0;
+  if (me.reloadAt && t > me.reloadAt + reloadTime()) me.reloadAt = 0;
   if (stopped() || it?.type !== 'gun') me.reloadAt = 0;
   if (me.item !== (it?.type || null)) { me.item = it?.type || null; me.lower = 1; }
   me.lower = Math.max(0, me.lower - dt * 4);
@@ -398,6 +419,27 @@ function control(dt) {
     const r = (n) => Math.round(n * 1000) / 1000;
     send({ t: 'move', n: me.tp, x: r(me.x), y: r(me.y), z: r(me.z), yaw: r(me.yaw), pitch: r(me.pitch), crouch: crouching ? 1 : 0 });
   }
+}
+
+// Cuffed to something: you can only go so far, and sprinting against it ends badly.
+function tugOnCuffs(dt, speed) {
+  const c = status?.cuff?.at;
+  let pulling = false;
+  if (c && !status.dead) {
+    const o = c[2] && people.get(c[2])?.shown ? people.get(c[2]) : { x: c[0], z: c[1] };
+    const dx = o.x - me.x, dz = o.z - me.z, d = Math.hypot(dx, dz);
+    if (d > c[3]) {
+      const out = -(me.vx * dx + me.vz * dz) / d;
+      pulling = speed === PLAYER.sprint && out > 2.5 && !status.lost;
+      const v = Math.min(d - c[3], 9 * dt) / dt;
+      const next = { ...me, vx: (dx / d) * v, vz: (dz / d) * v, vy: 0 };
+      moveActor(next, dt, city.solids);
+      me.x = next.x; me.z = next.z;
+    }
+  }
+  strain = clamp(strain + (pulling ? dt / CUFFS.ripTime : -dt * 0.7), 0, 1);
+  if (pulling) shake = Math.max(shake, strain * 0.6);
+  if (strain >= 1) { strain = 0; send({ t: 'rip' }); }
 }
 
 // Works out where everyone is between two messages from the host.
@@ -416,13 +458,32 @@ function interpolate(dt) {
     p.x = lerp(A[1], B[1], jump); p.y = lerp(A[2], B[2], jump); p.z = lerp(A[3], B[3], jump);
     p.yaw = lerpAngle(A[4], B[4], k); p.pitch = lerp(A[5], B[5], k);
     p.speed = lerp(p.speed, B[6], 1 - Math.exp(-12 * dt));
-    p.pose = A[7]; p.crouch = A[8];
+    p.pose = A[7]; p.crouch = A[8]; p.flags = A[9]; p.cuff = A[10];
     const down = p.pose === 'dead' || p.pose === 'stun';
     p.downFor = down ? p.downFor + dt : 0;
     const before = p.walk;
     p.walk += (p.speed * 2.1 + (p.speed > 0.2 ? 1 : 0)) * dt;
     if (p.speed > 0.4 && Math.floor(before / Math.PI) !== Math.floor(p.walk / Math.PI)) play('step', hear(p.x, p.z), p.speed > 3 ? 0.4 : 0.16, 16);
   }
+}
+
+function spotText(s) {
+  if (status.cuff?.hands === 2) return '';
+  if (s.kind === 'pipe') return status.leash ? 'Cuff them to this' : '';
+  if (s.kind === 'evidence') return 'Open the evidence locker';
+  if (s.kind === 'hospital') return status.lost ? 'Get your hand put back on' : 'Hospital';
+  if (cellOpen) return '';
+  if (!status.jail) return 'Open the cell';
+  return inv.slots.some((i) => i?.type === 'paperclip') ? 'Pick the cell lock' : 'Try the cell door';
+}
+function personText(id, p) {
+  const name = p.card.name;
+  if (status.cuff?.hands !== 2) {
+    if (status.leash) return status.leash === id ? `Let go of ${name}` : p.cuff ? '' : `Cuff them to ${name}`;
+    if (p.cuff && inv.slots.some((i) => i?.type === 'key' && i.cuff === p.cuff)) return `Uncuff ${name}`;
+    if (inv.slots[me.sel]?.type === 'cuffs') return `Cuff ${name}`;
+  }
+  return p.card.kind === 'player' || p.pose === 'stun' ? '' : `Talk to ${name} (${p.card.job})`;
 }
 
 // What are you looking at that E would do something to?
@@ -438,12 +499,22 @@ function look() {
     if (dot > bestScore) { bestScore = dot; best = { id, text: `Pick up ${ITEMS[type].name.toLowerCase()}` }; }
   }
   if (!best) {
+    for (const s of city.spots) {
+      const v = [s.x - o[0], s.y - o[1], s.z - o[2]], l = Math.hypot(...v);
+      if (l > PLAYER.reach || l > wall + 0.6) continue;
+      const text = spotText(s);
+      if (text && (v[0] * d[0] + v[1] * d[1] + v[2] * d[2]) / l > 0.86) best = { id: s.id, text };
+    }
+  }
+  if (!best || status.leash) {
     let near = wall + 0.4; // reach over the bar to talk to Dale
     for (const [id, p] of people) {
-      if (!p.shown || p.card.kind === 'player' || p.pose === 'dead' || p.pose === 'stun') continue;
-      const h = rayPerson(...o, ...d, p, false);
+      if (!p.shown || p.pose === 'dead') continue;
+      const text = personText(id, p);
+      if (!text) continue;
+      const h = rayPerson(...o, ...d, p, p.pose === 'stun');
       const counter = p.card.kind === 'dale' ? PLAYER.reach + 0.6 : near;
-      if (h && h.t < Math.min(counter, PLAYER.reach + 0.6)) { near = h.t; best = { id, text: `Talk to ${p.card.name} (${p.card.job})` }; }
+      if (h && h.t < Math.min(counter, PLAYER.reach + 0.6)) { near = h.t; best = { id, text }; }
     }
   }
   aimed = best;
@@ -494,6 +565,30 @@ function drawEffects(dt) {
   }
 }
 
+// Chains, and the cell door sliding open
+function drawCuffs(dt) {
+  const hand = (id) => {
+    const p = id === me.id ? me : people.get(id);
+    if (!p) return null;
+    return [p.x - Math.cos(p.yaw) * 0.26, p.y + (p.pose === 'stun' ? 0.25 : 0.86), p.z + Math.sin(p.yaw) * 0.26];
+  };
+  for (const [a, b, x, z] of links) {
+    const from = hand(a), to = b ? hand(b) : [x, 1.05, z];
+    if (!from || !to) continue;
+    const l = Math.hypot(to[0] - from[0], to[1] - from[1], to[2] - from[2]), n = Math.min(40, Math.max(4, Math.round(l / 0.07)));
+    for (let i = 0; i <= n; i++) {
+      const u = i / n, m = move(mat(), lerp(from[0], to[0], u), lerp(from[1], to[1], u) - Math.sin(u * Math.PI) * Math.max(0, 0.35 - l * 0.2), lerp(from[2], to[2], u));
+      gfx.add('soft', scale(rotY(m, i % 2), 0.045, 0.03, 0.03), '#c3c8d4', 0.1);
+    }
+    if (!b) gfx.add('cyl', scale(move(mat(), x, 1.05, z), 0.17, 0.035, 0.17), '#d3d8e4', 0.15);
+  }
+  doorSlide = lerp(doorSlide, cellOpen ? 1 : 0, 1 - Math.exp(-7 * dt));
+  const x0 = CELL.door - CELL.doorWidth / 2 + doorSlide * (CELL.doorWidth - 0.05), z = CELL.z0 - 0.1;
+  for (let x = 0.06; x < CELL.doorWidth; x += 0.18) gfx.add('cyl', scale(move(mat(), x0 + x, 1.5, z), 0.055, 2.8, 0.055), '#c9a54a');
+  for (const y of [0.2, 1.3, 2.85]) gfx.add('box', scale(move(mat(), x0 + CELL.doorWidth / 2, y, z), CELL.doorWidth, 0.08, 0.07), '#a88a3c');
+  gfx.add('box', scale(move(mat(), x0 + 0.14, 1.3, z - 0.02), 0.2, 0.28, 0.1), '#59607a');
+}
+
 let before = performance.now(), spinner = 0;
 function frame(ms) {
   requestAnimationFrame(frame);
@@ -511,6 +606,14 @@ function frame(ms) {
   }
   control(dt);
   interpolate(dt);
+  stepGames(dt);
+  const cop = people.get(talkingTo());
+  if (cop?.shown) {
+    // Look at whoever is talking to you
+    const k = 1 - Math.exp(-9 * dt), dx = cop.x - me.x, dz = cop.z - me.z;
+    me.yaw = lerpAngle(me.yaw, Math.atan2(-dx, -dz), k);
+    me.pitch = lerp(me.pitch, -0.12, k);
+  }
   look();
 
   const dead = status.dead > 0;
@@ -527,7 +630,7 @@ function frame(ms) {
   const tags = [];
   for (const [id, p] of people) {
     if (!p.shown) continue;
-    drawPerson(gfx, { ...p, id, t });
+    drawPerson(gfx, { ...p, id, t, hideArms: cuffTarget() === id });
     const top = p.y + (p.pose === 'dead' || p.pose === 'stun' ? 0.8 : 2.05);
     const d = Math.hypot(p.x - me.x, p.z - me.z), b = bubbles.get(id);
     if (b && b.until > t && d < 26 && canSee(me.x, me.y + me.eyeNow, me.z, p.x, p.y + 1.7, p.z, city.solids)) tags.push({ key: `b${id}`, kind: 'bubble', who: p.card.kind === 'player' ? '' : p.card.name, text: b.text, x: p.x, y: top, z: p.z });
@@ -541,13 +644,18 @@ function frame(ms) {
     if (aimed?.id === id) gfx.flash(x, y + 0.4, z, [0.9, 0.8, 0.5], 1.6);
   }
   drawEffects(dt);
+  drawCuffs(dt);
 
-  const hands = !dead && status.stun <= 0;
-  if (hands) {
+  const hands = !dead && status.stun <= 0 && (cuffing() || (status.cuff?.hands !== 2 && status.hold !== 'cuff'));
+  if (hands && cuffing()) {
+    gfx.target = gfx.hands;
+    drawCuffing(gfx, camera, t, dt, mouse.fire);
+    gfx.target = gfx.moving;
+  } else if (hands) {
     gfx.target = gfx.hands;
     drawHands(gfx, camera, {
       item: me.item, look: me.look, ads: me.ads, kick: me.kick, lower: me.lower, ready: t > me.tazeAt,
-      reload: me.reloadAt ? clamp((t - me.reloadAt) / GUN.reload, 0, 1) : 0,
+      reload: me.reloadAt ? clamp((t - me.reloadAt) / reloadTime(), 0, 1) : 0, lost: status.lost,
       swayX: me.swayX * (1 - me.ads * 0.7) + Math.sin(me.walk) * 0.009 * bob * (1 - me.ads),
       swayY: me.swayY * (1 - me.ads * 0.7) - Math.abs(Math.cos(me.walk)) * 0.011 * bob * (1 - me.ads) + Math.sin(t * 1.6) * 0.0016,
     });
@@ -559,13 +667,13 @@ function frame(ms) {
     handProjection: hands ? perspective(lerp(0.96, 0.8, me.ads), aspect, 0.01, 5) : null,
   });
   drawTags(tags, vp);
-  drawStatus(status, inv.slots[me.sel], me.tazeAt - t, inv);
+  drawStatus(status, inv.slots[me.sel], me.tazeAt - t, inv, strain);
   const aimer = me.item === 'gun' || me.item === 'taser';
   $('cross').className = aimer ? '' : 'dot';
   $('cross').style.setProperty('--gap', `${4 + pace * 1.6 + me.kick * 8}px`);
-  $('cross').style.opacity = me.ads > 0.6 || dead ? 0 : 0.9;
+  $('cross').style.opacity = me.ads > 0.6 || dead || busy() ? 0 : 0.9;
   ambience({ playing: true, inside: inBar(me.x, me.z), barDistance: Math.hypot(me.x + 2, me.z - 14) - 8, hot: status.hot });
 }
 requestAnimationFrame(frame);
 
-if (debug) window.offduty = { get me() { return me; }, get status() { return status; }, get inv() { return inv; }, get items() { return items; }, people: () => people, get aimed() { return aimed; }, get code() { return $('code').querySelector('b')?.textContent; }, copy, gfx };
+if (debug) window.offduty = { get me() { return me; }, get status() { return status; }, get inv() { return inv; }, get items() { return items; }, people: () => people, get aimed() { return aimed; }, get code() { return $('code').querySelector('b')?.textContent; }, copy, gfx, peek, get strain() { return strain; }, get links() { return links; } };
