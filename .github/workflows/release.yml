@@ -32,13 +32,15 @@ jobs:
       - name: Build
         run: npm run build
 
-      - name: Make sure the finished download starts
+      - name: Make sure the finished download opens and stays open
         run: |
           cd "dist/Off Duty"
-          ./runtime/node.exe game/server/main.js --no-window --port 47499 &
-          curl -fsS --retry 10 --retry-delay 1 --retry-connrefused http://localhost:47499/ | grep "<title>Off Duty</title>"
+          # Windows sometimes adds this setting. It makes Edge restart itself, which used to make the game quit.
+          __COMPAT_LAYER=DetectorsAppHealth "./Off Duty.bat" --port 47499 &
+          for i in {1..60}; do test -e "$LOCALAPPDATA/OffDuty/game-47499/lockfile" && break; sleep 1; done
+          sleep 5
+          curl -fsS http://localhost:47499/ | grep "<title>Off Duty</title>"
           curl -fsS -X POST http://localhost:47499/api/solo
-          kill $!
 
       - name: Publish
         env:

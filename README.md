@@ -6,7 +6,7 @@ Built from scratch: no game engine and nothing to install.
 ## Play
 
 - **From this folder:** `npm start` (needs [Node.js](https://nodejs.org) 22 or newer)
-- **As a PC download:** `npm run build`, then run `dist/Off Duty/Off Duty.exe`, or send friends the zip in `dist/`
+- **As a PC download:** `npm run build`, then open `dist/Off Duty/Off Duty.bat`, or send friends the zip in `dist/`
 
 The game opens in its own window using Microsoft Edge, which comes with Windows.
 

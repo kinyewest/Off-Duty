@@ -1,4 +1,4 @@
-// Makes the PC download: dist/Off Duty/ (run "Off Duty.exe") and a zip of it to send to friends.
+// Makes the PC download: dist/Off Duty/ (open "Off Duty.bat") and a zip of it to send to friends.
 // Uses only what's already on a Windows PC, plus the Node.js running this script.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -15,11 +15,8 @@ fs.mkdirSync(path.join(OUT, 'runtime'), { recursive: true });
 for (const d of ['client', 'server', 'shared', 'package.json']) fs.cpSync(path.join(ROOT, d), path.join(OUT, 'game', d), { recursive: true });
 fs.copyFileSync(process.execPath, path.join(OUT, 'runtime', 'node.exe'));
 
-const icon = path.join(ROOT, 'launcher', 'icon.ico');
-execFileSync(path.join(windir, 'Microsoft.NET', 'Framework64', 'v4.0.30319', 'csc.exe'), [
-  '/nologo', '/target:winexe', '/platform:x64', '/reference:System.Windows.Forms.dll', `/win32icon:${icon}`,
-  `/out:${path.join(OUT, 'Off Duty.exe')}`, path.join(ROOT, 'launcher', 'Launcher.cs'),
-], { stdio: 'inherit' });
+// A plain text start file, because antivirus programs often mistake small homemade .exe files for viruses
+fs.copyFileSync(path.join(ROOT, 'launcher', 'Off Duty.bat'), path.join(OUT, 'Off Duty.bat'));
 
 const zip = path.join(DIST, `OffDuty-${version}.zip`);
 fs.rmSync(zip, { force: true });

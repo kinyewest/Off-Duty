@@ -4,9 +4,9 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { Game, listen, findGame } from './host.js';
+import { openWindow } from './window.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml' };
@@ -15,6 +15,7 @@ const option = (name) => { const i = args.indexOf(name); return i >= 0 ? args[i 
 
 const game = new Game();
 let port = 0;
+let loaded = false; // has the window loaded the game yet?
 
 // Only the game's own window may talk to this server, not some random website you have open.
 const ours = (req) => {
@@ -43,6 +44,7 @@ const server = http.createServer(async (req, res) => {
       }
       return reply(404, { error: 'not found' });
     }
+    if (url.pathname === '/') loaded = true;
     const name = url.pathname === '/' ? '/client/index.html' : decodeURIComponent(url.pathname);
     const file = path.resolve(ROOT, `.${name}`);
     const allowed = ['client', 'shared'].some((d) => file.startsWith(path.join(ROOT, d) + path.sep));
@@ -65,32 +67,16 @@ port = await listen(server, Number(option('--port')) || 47420, '127.0.0.1');
 const address = `http://localhost:${port}/`;
 console.log(`Off Duty is running at ${address}`);
 
-if (!args.includes('--no-window')) openWindow();
-
-function openWindow() {
-  const env = process.env;
-  const browsers = [
-    [env['ProgramFiles(x86)'], 'Microsoft/Edge/Application/msedge.exe'],
-    [env.ProgramFiles, 'Microsoft/Edge/Application/msedge.exe'],
-    [env.ProgramFiles, 'Google/Chrome/Application/chrome.exe'],
-    [env['ProgramFiles(x86)'], 'Google/Chrome/Application/chrome.exe'],
-    [env.LOCALAPPDATA, 'Google/Chrome/Application/chrome.exe'],
-  ].filter(([dir]) => dir).map(([dir, rest]) => path.join(dir, rest));
-  const exe = browsers.find((f) => fs.existsSync(f));
-  if (!exe) {
-    console.error(`Off Duty needs Microsoft Edge or Google Chrome installed. You can also open ${address} yourself.`);
-    return;
-  }
-  // Its own profile, so the game window never touches your real browser tabs or logins.
-  // One per port, so you can open the game twice and test with two players on one PC.
-  const profile = path.join(env.LOCALAPPDATA || ROOT, 'OffDuty', `window-${port}`);
-  const win = spawn(exe, [
-    `--app=${address}`, `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check',
-    '--start-maximized', '--disable-background-mode', '--disable-features=Translate', '--autoplay-policy=no-user-gesture-required',
-  ], { stdio: 'ignore' });
-  // Closing the window quits the game.
-  win.on('exit', () => { game.stop(); process.exit(0); });
-  win.on('error', (e) => { console.error(e); process.exit(1); });
+let browser;
+if (!args.includes('--no-window')) {
+  // One profile per port, so you can open the game twice and test with two players on one PC.
+  const profile = path.join(process.env.LOCALAPPDATA || ROOT, 'OffDuty', `game-${port}`);
+  browser = openWindow(address, profile, () => loaded, (why) => {
+    game.stop();
+    if (!why) process.exit(0); // you closed the window
+    process.stderr.write(why, () => process.exit(1)); // Off Duty.bat keeps this on screen
+  });
 }
 
-for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => { game.stop(); process.exit(0); });
+// Closing the black window behind the game (SIGHUP) closes the game too.
+for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => { game.stop(); browser?.kill(); process.exit(0); });
