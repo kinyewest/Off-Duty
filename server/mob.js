@@ -169,11 +169,14 @@ export const mobMethods = {
       this.explode(b, this.players.get(b.by) || { id: 0, kind: 'boom', name: 'A boombox', x: b.x, z: b.z });
     }
   },
-  explode({ x, y, z }, by) {
-    this.tell({ t: 'boom', x: round(x), y: round(y), z: round(z) });
+  // `size` is how big, compared to a boombox
+  explode({ x, y, z }, by, size = 1) {
+    const far = BOOM.radius * size;
+    this.tell({ t: 'boom', x: round(x), y: round(y), z: round(z), size: round(size) });
+    this.chain({ x, z }, size, by.id);
     let level = 1;
     for (const c of [...this.players.values(), ...this.npcs.values()]) {
-      const dx = c.x - x, dz = c.z - z, d = Math.hypot(dx, c.y + 0.9 - y, dz), near = 1 - d / BOOM.radius;
+      const dx = c.x - x, dz = c.z - z, d = Math.hypot(dx, c.y + 0.9 - y, dz), near = 1 - d / far;
       if (c.dead || near <= 0) continue;
       if (c.kind !== 'dale') this.hurt(c, BOOM.damage * near * (this.canWalk({ x, z }, c) ? 1 : 0.35), by);
       if (c.kind === 'dale') { this.say(c, 'You\'re paying for that.'); continue; }
@@ -182,7 +185,7 @@ export const mobMethods = {
       if (!c.car && !c.shop) this.fling(c, (dx / flat) * push, 2 + push * 0.35, (dz / flat) * push, 1);
     }
     for (const car of this.cars.values()) {
-      const dx = car.x - x, dz = car.z - z, d = Math.hypot(dx, dz) || 1, near = 1 - d / (BOOM.radius + 1);
+      const dx = car.x - x, dz = car.z - z, d = Math.hypot(dx, dz) || 1, near = 1 - d / (far + 1);
       if (near <= 0) continue;
       car.hp = Math.max(0, car.hp - 90 * near);
       const them = this.driven(car), vx = (dx / d) * 9 * near, vz = (dz / d) * 9 * near, w = (this.luck() - 0.5) * 5 * near;
@@ -190,7 +193,7 @@ export const mobMethods = {
       else { car.vx += vx; car.vz += vz; car.w += w; }
       if (car.ai) car.ai.dazed = this.t + 3;
     }
-    for (const o of this.city.props) if (!this.downProps.has(o.id) && Math.hypot(o.x - x, o.z - z) < BOOM.radius * 0.6) this.knock(o.id, { vx: (o.x - x) * 2, vz: (o.z - z) * 2 });
+    for (const o of this.city.props) if (!this.downProps.has(o.id) && Math.hypot(o.x - x, o.z - z) < far * 0.6) this.knock(o.id, { vx: (o.x - x) * 2, vz: (o.z - z) * 2 });
     // Whatever's holding up the back of the jail, it isn't much
     if (!this.wallDown && Math.abs(x - (WEAK.x0 + WEAK.x1) / 2) < 5 && Math.abs(z - WEAK.z1) < 3.4) this.breakWall({ id: 0, vx: 0, vz: z > WEAK.z1 ? -6 : 6 }, by);
     this.scare(by, x, z);

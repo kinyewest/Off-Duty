@@ -48,7 +48,7 @@ export const carMethods = {
       id: this.nextId++, style, color, name, home, own, x, y: 0, z, yaw, vx: 0, vz: 0, w: 0, steer: 0, skid: 0, input: null,
       hp: CAR.hp, seats: [0, 0, 0, 0], ai: null, history: [],
       n: 0, heardAt: -99, fast: 0, brakes: false, horn: 0, // from whoever is driving
-      by: 0, leftAt: 0, crashAt: -99,
+      by: 0, leftAt: 0, crashAt: -99, junk: null, burnt: false, boomAt: 0, boomBy: 0, // the last ones are in fire.js
     };
     this.cars.set(c.id, c);
     return c;
@@ -56,7 +56,7 @@ export const carMethods = {
   carCard(c) { return { id: c.id, style: c.style, color: c.color, name: c.name, own: c.own }; },
 
   carReset(car, x, z, yaw) {
-    Object.assign(car, { x, z, yaw, vx: 0, vz: 0, w: 0, steer: 0, hp: CAR.hp, input: null, ai: null, history: [], fast: 0, brakes: false, by: 0, leftAt: this.t });
+    Object.assign(car, { x, z, yaw, vx: 0, vz: 0, w: 0, steer: 0, hp: CAR.hp, input: null, ai: null, history: [], fast: 0, brakes: false, by: 0, leftAt: this.t, junk: null, burnt: false, boomAt: 0 });
   },
   toLane(car, driver, lane, i) {
     const l = LANES[lane], a = l[i], b = l[(i + 1) % l.length];
@@ -85,6 +85,7 @@ export const carMethods = {
     car.seats[seat] = c.id;
     Object.assign(c, { car: car.id, seat, crouch: false, speed: 0 });
     this.seatPeople(car);
+    if (seat === 0) this.startCar(car, c);
     if (c.kind !== 'player') return;
     if (seat === 0) { car.n++; car.ai = null; car.by = c.id; car.heardAt = this.t; car.lag = 0; }
     this.sendRide(c);
@@ -625,7 +626,7 @@ export const carMethods = {
     return [...this.cars.values()].map((c) => {
       const d = this.driverOf(c), on = d && !d.dead && c.hp > 0;
       return [c.id, round(c.x), round(c.z), round(c.yaw, 1000), round(c.vx), round(c.vz), round(c.w), round(c.steer), Math.ceil(c.hp),
-        (on ? 1 : 0) | (c.brakes ? 2 : 0) | (c.horn > this.t ? 4 : 0)];
+        (on ? 1 : 0) | (c.brakes ? 2 : 0) | (c.horn > this.t ? 4 : 0) | (c.burnt ? 8 : 0) | (c.boomAt ? 16 : 0)];
     });
   },
 };

@@ -103,7 +103,7 @@ Your friends get their things back whenever they join, as long as they use the s
 
 | Store | What it's for |
 |---|---|
-| TIPSY MART | Coffee makes you faster, hot dogs heal you. Also paperclips and scratch tickets |
+| TIPSY MART | Coffee makes you faster, hot dogs heal you. Also soda, gas cans, matches, paperclips and scratch tickets |
 | DONUT EMERGENCY | Donuts. No cop can say no to them |
 | GUNS & BUNS | A shotgun, a bulletproof vest, and buns |
 | MOE'S PAWN (cash) | A police scanner that shows you every cop, and bolt cutters |
@@ -117,8 +117,18 @@ Your friends get their things back whenever they join, as long as they use the s
 | BURGER MORGUE | Hot dogs, coffee and donuts. No burgers |
 | GROUNDS FOR ARREST | Coffee and donuts, downtown |
 | VEST FRIENDS | Bulletproof vests, police scanners and bolt cutters |
-| GAS & SIP | Coffee, hot dogs and paperclips |
+| GAS & SIP | The same snacks, gas cans and matches, and pumps out front |
 | THE CODFATHER (cash) | Bolt cutters, hot dogs, and something long wrapped in newspaper |
+
+## Gas and fire
+
+- Hold a gas can and press E at a pump to fill it up ($12). Without a can in your hand, you pour gas on the floor ($3).
+- Hold click to pour the can out. Fire follows a trail of gas from one end to the other, and a big puddle blows up.
+- Shoot gas and it lights. Shoot a full gas can or a pump and it blows up.
+- Click with matches to light one, and click again to drop it. A match burns for 10 seconds.
+- Cars have a little gas door on the driver's side, at the back. Press E on it with a lit match, then run.
+- Or put a soda, a hot dog or donuts in there. The car blows up when somebody starts it.
+- Don't stand in fire with gas in your pockets.
 
 ## The city
 

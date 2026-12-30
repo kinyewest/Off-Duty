@@ -231,6 +231,8 @@ export const moneyMethods = {
       this.placeItem({ type: 'cash', amount }, p.x + dx * go, p.y + 1.1, p.z + dz * go);
       return this.sendInv(p);
     }
+    if (it.type === 'gascan') return this.pour(p, it);
+    if (it.type === 'matches') return this.strike(p, it);
     const slot = p.sel, no = this.swallow(p, it.type);
     if (no) return this.note(p, no);
     this.usedUp(p, slot);

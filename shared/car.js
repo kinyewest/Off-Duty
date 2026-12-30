@@ -15,6 +15,7 @@ const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
 // Seats, looking down on the car: x is to the right, z is toward the back. The driver is first.
 export const SEATS = [{ x: -0.38, z: 0.05 }, { x: 0.38, z: 0.05 }, { x: -0.5, z: 0.92 }, { x: 0.5, z: 0.92 }];
+export const TANK = { x: -0.98, y: 0.86, z: 1.5 }; // the little door you put gas in
 export const SEAT_EYE = 1.2; // how high your eyes are, sitting in a car
 export const SEAT_DROP = 0.42; // how much lower that is than standing up
 

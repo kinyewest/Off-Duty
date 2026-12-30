@@ -6,7 +6,7 @@
 //
 // server/slots.js puts what toSave() returns in a file. A save file could be old, broken or made by hand, so
 // tidySave() only lets things through that the game knows.
-import { CARD_LIMIT, DAY, GUNS, INVENTORY, ITEMS, MONEY, PLAYER, PLAYER_COLORS, SAVE } from '../shared/config.js';
+import { CARD_LIMIT, DAY, FIRE, GUNS, INVENTORY, ITEMS, MONEY, PLAYER, PLAYER_COLORS, SAVE } from '../shared/config.js';
 import { BACK_SPOTS, CELL_SPOTS, POLICE_DOOR, inCell } from '../shared/city.js';
 import { gapTo } from '../shared/car.js';
 import { RIDES, RIDE_SPOTS, SHOPS } from '../shared/shops.js';
@@ -154,6 +154,8 @@ function tidyItem(i) {
   if (['wallet', 'hand'].includes(i.type)) Object.assign(it, { owner: word(i.owner), name: word(i.name) });
   if (i.type === 'wallet' && i.cash) it.cash = whole(i.cash, 0, RICHEST);
   if (i.type === 'cash') it.amount = whole(i.amount, 0, RICHEST);
+  if (i.type === 'gascan') it.gas = whole(i.gas, 0, FIRE.can);
+  if (i.type === 'matches') it.left = whole(i.left, 1, FIRE.matches);
   if (i.type === 'darts') it.n = whole(i.n, 1, 3);
   if (i.type === 'cue') it.hits = whole(i.hits, 0, 99);
   if (has(ITEMS, i.was)) Object.assign(it, { was: i.was, back: whole(i.back, 0, SLOTS - 1) });

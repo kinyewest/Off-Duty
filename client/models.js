@@ -21,7 +21,7 @@ function body(r, m, name, color, kx = 1, ky = 1, kz = 1, glow = 0, material = 0)
 const DARK = '#1b1b21', STEEL = '#8b8f9a';
 const LONG = ['gun', 'taser', 'shotgun', 'tommy']; // things you point at people
 const POSES_WITH_ITEMS = ['wallet', 'walkie', 'cuffs', 'key', 'paperclip', 'hand', 'coffee', 'hotdog', 'donuts', 'scanner', 'cutters',
-  'beer', 'whiskey', 'cocktail', 'regret', 'water', 'darts', 'cue', 'zoomies', 'moongum', 'numbskulls', 'package', 'boombox'];
+  'beer', 'whiskey', 'cocktail', 'regret', 'water', 'darts', 'cue', 'zoomies', 'moongum', 'numbskulls', 'package', 'boombox', 'soda', 'gascan', 'matches'];
 const BOTH_HANDS = ['shotgun', 'tommy']; // the other hand goes up front
 
 // Deterministic 0..1 hash from person id + salt so townsfolk look varied and identical for everyone.
@@ -48,7 +48,7 @@ function tint(hex, k) {
 const SHOE_COLORS = ['#23222a', '#5a3926', '#294066', '#383b45', '#8c342b', '#3a664c'];
 
 // The origin is where your palm goes.
-export function drawItem(r, m, type, { slide = 0, mag = 0, ready = true } = {}) {
+export function drawItem(r, m, type, { slide = 0, mag = 0, ready = true, lit = false } = {}) {
   if (type === 'gun') {
     // Low-poly tactical service pistol (muzzle at z=-0.184, sights at y=0.088)
     part(r, m, 'bevel', 0, 0.062, -0.075 + slide, 0.035, 0.043, 0.215, '#343844'); // beveled slide
@@ -277,6 +277,28 @@ export function drawItem(r, m, type, { slide = 0, mag = 0, ready = true } = {}) 
     for (const s of [-1, 1]) part(r, m, 'torus', s * 0.026, 0.152, -0.1, 0.05, 0.036, 0.02, '#e986b0', { rz: s * 0.5 });
     part(r, m, 'puff', 0, 0.148, -0.1, 0.022, 0.022, 0.022, '#c4688f');
     part(r, m, 'box', 0.066, 0.142, -0.05, 0.05, 0.004, 0.03, '#fff4e2');
+  } else if (type === 'soda') {
+    part(r, m, 'hex', 0, 0.035, -0.03, 0.07, 0.13, 0.07, '#d8322f');
+    part(r, m, 'hex', 0, 0.04, -0.03, 0.0715, 0.035, 0.0715, '#fff4e2');
+    for (const [y, w] of [[0.103, 0.064], [-0.033, 0.062]]) part(r, m, 'hex', 0, y, -0.03, w, 0.012, w, '#cfd4e0');
+    part(r, m, 'box', 0.004, 0.112, -0.036, 0.018, 0.004, 0.028, STEEL); // tab
+  } else if (type === 'gascan') {
+    // Red, dented, and hung from its handle
+    part(r, m, 'bevel', 0, -0.17, -0.05, 0.17, 0.27, 0.3, '#c9302a');
+    part(r, m, 'wedge', 0, -0.015, -0.05, 0.15, 0.05, 0.27, '#a52722');
+    for (const s of [-1, 1]) { part(r, m, 'box', s * 0.086, -0.17, -0.05, 0.008, 0.2, 0.03, '#a52722', { rx: 0.7 }); part(r, m, 'box', s * 0.086, -0.17, -0.05, 0.008, 0.2, 0.03, '#a52722', { rx: -0.7 }); }
+    part(r, m, 'box', 0, 0.012, 0.0, 0.026, 0.026, 0.15, '#7d1f1b'); // handle
+    for (const z of [-0.07, 0.07]) part(r, m, 'box', 0, -0.012, z, 0.026, 0.05, 0.024, '#7d1f1b');
+    part(r, m, 'hex', 0, 0.035, -0.2, 0.032, 0.17, 0.032, '#e8c454', { rx: -0.75 }); // spout
+    part(r, m, 'hex', 0, -0.02, -0.14, 0.055, 0.03, 0.055, '#24212b');
+  } else if (type === 'matches') {
+    part(r, m, 'box', 0, 0.015, -0.02, 0.055, 0.026, 0.075, '#d8a23a');
+    part(r, m, 'box', 0, 0.029, -0.02, 0.046, 0.003, 0.06, '#c4303b');
+    part(r, m, 'box', 0.029, 0.015, -0.02, 0.003, 0.022, 0.074, '#4a2c20');
+    // The one you're about to regret
+    part(r, m, 'box', 0, 0.085, -0.05, 0.007, 0.12, 0.007, '#e6cfa0', { rx: -0.2 });
+    part(r, m, 'puff', 0, 0.147, -0.062, 0.014, 0.018, 0.014, lit ? '#2b1d16' : '#c4303b');
+    if (lit) { const f = 1 + Math.sin(performance.now() * 0.02) * 0.12; part(r, m, 'puff', 0, 0.17, -0.062, 0.022 * f, 0.05, 0.022 * f, '#f0701a', { glow: 1.1 }); part(r, m, 'puff', 0, 0.164, -0.062, 0.013, 0.03, 0.023, '#ffd24a', { glow: 1.6 }); }
   } else if (type === 'boombox') {
     // Two big speakers and a red light that wasn't in the manual
     part(r, m, 'bevel', 0, -0.1, -0.03, 0.36, 0.19, 0.1, '#33363f');
@@ -595,7 +617,7 @@ function drawArms(r, p, up, { down, lean, s, stride, run, wob, sits, aiming, lon
     } else if (item) {
       const hand = rotX(move(copy(arm), 0, -0.3, -0.02), calls ? -lift - bend : -Math.PI / 2); // a walkie-talkie stays upright
       if (!LONG.includes(item) && !calls) rotX(hand, item === 'donuts' || item === 'package' ? 0.15 : item === 'cue' ? 1.05 : 0.5);
-      drawItem(r, hand, item);
+      drawItem(r, hand, item, { lit: !!(p.flags & 128) });
     }
   }
 }
@@ -685,11 +707,12 @@ export function drawHands(r, camera, v) {
   if (!v.item) { move(m, 0.05, -0.05, 0); rotX(m, 0.12); rotY(m, 0.22); rotZ(m, 0.35); }
   else if (v.item === 'cue') { rotY(m, 0.2 - (v.use || 0) * 1.4); rotX(m, 0.85 - (v.use || 0) * 0.85); move(m, 0, 0, -(v.use || 0) * 0.15); }
   else if (v.item === 'darts') { move(m, -0.02, 0.05 + (v.pull || 0) * 0.05, (v.pull || 0) * 0.12 - (v.use || 0) * 0.24); rotX(m, (v.use || 0) * -0.2); }
+  else if (v.item === 'gascan') { move(m, 0.02, 0.05 + v.pour * 0.13, -0.16); rotY(m, 0.25); rotX(m, -v.pour * 0.95); }
   else if (v.item === 'boombox') move(m, -0.02, 0.07 + (v.use || 0) * 0.2, -0.2);
   else if (!aiming) { move(m, -0.03 + (v.use || 0) * -0.1, -0.02 + (v.use || 0) * 0.07, (v.use || 0) * 0.16); rotX(m, 0.15 + (v.use || 0) * 0.5); rotY(m, 0.15); }
   const sleeve = v.look.shirt, skin = v.look.skin, cuff = tint(sleeve, 0.82);
   const drop = v.reload > 0.12 && v.reload < 0.72 ? (v.reload < 0.42 ? (v.reload - 0.12) / 0.3 : (0.72 - v.reload) / 0.3) : 0;
-  if (v.item) drawItem(r, m, v.item, { slide: v.kick * 0.045, mag: drop * 0.24, ready: v.ready });
+  if (v.item) drawItem(r, m, v.item, { slide: v.kick * 0.045, mag: drop * 0.24, ready: v.ready, lit: v.lit });
   // Crisp flat-shaded low-poly right hand & arm
   if (v.item) part(r, m, 'hand', 0.004, -0.035, 0.03, 0.064, 0.092, 0.078, skin);
   else {

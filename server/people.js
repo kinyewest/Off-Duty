@@ -100,6 +100,8 @@ export const SHOUTS = {
   payback: ['You picked the WRONG store!', 'Say hello to my insurance!', 'NOBODY robs ME!'],
   hot: ['What is THAT in your hand?!', 'Is that what I think it is?!', 'You have GOT to be kidding me. Drop it!'],
   swerving: ['PULL OVER!', 'Are you DRUNK?!', 'You just waved at a mailbox! PULL OVER!'],
+  fire: ['I\'M ON FIRE!', 'HOT HOT HOT HOT!', 'STOP DROP AND WHAT?!', 'MY EYEBROWS!', 'IT BURNS! IT ACTUALLY BURNS!'],
+  splutter: ['That\'s not a good sound.', 'Why does it smell like lunch?', 'Come on, start... uh oh.'],
   pukedOn: ['MY FACE! IT\'S ON MY FACE!', 'IS THAT A HOT DOG?!', 'IT\'S IN MY MOUTH!', 'WHY IS IT WARM?!', 'This was a NEW SHIRT!'],
   gross: ['EW!', 'Oh, that\'s nice. That\'s real nice.', 'On my SHOES?!', 'Somebody get a mop!'],
 };

@@ -4,7 +4,7 @@
 // a second. Every other car follows what the host says, just like people do.
 import { CAR, PLAYER } from '../shared/config.js';
 import { PARKED, WEAK, groundHeight, seededRandom, setCellWall, setProp } from '../shared/city.js';
-import { SEATS, SEAT_EYE, SEAT_DROP, fromCar, toCar, speedOf, forwardSpeed, gapTo, wheelHeights, stepCars, rayCar } from '../shared/car.js';
+import { SEATS, TANK, SEAT_EYE, SEAT_DROP, fromCar, toCar, speedOf, forwardSpeed, gapTo, wheelHeights, stepCars, rayCar } from '../shared/car.js';
 import { moveActor } from '../shared/physics.js';
 import { near } from '../shared/near.js';
 import { drawCar } from './carmodel.js';
@@ -122,6 +122,8 @@ export function placeCars(a, b, k, dt, t) {
     if (!c.shown) continue;
     c.hp = B[8];
     c.on = !!(B[9] & 1);
+    c.burnt = !!(B[9] & 8);
+    c.doomed = !!(B[9] & 16);
     const mine = ride?.mine && ride.car === c.id;
     if (mine && t - droveAt < 0.4) continue;
     c.brakes = !!(B[9] & 2);
@@ -229,7 +231,27 @@ export function aimAtCar(o, d, me, limit) {
 }
 
 // ---- Things the host tells us about -----------------------------------------------------
+// Are you looking at the little door you put gas in?
+export function aimAtTank(o, d, limit) {
+  for (const c of cars.values()) {
+    if (!c.shown || Math.abs(c.x - o[0]) > 5 || Math.abs(c.z - o[2]) > 5 || speedOf(c) > 1.5) continue;
+    const at = fromCar(c, TANK.x, TANK.z), v = [at.x - o[0], c.y + TANK.y - o[1], at.z - o[2]], l = Math.hypot(...v), side = fromCar({ ...c, x: 0, z: 0 }, -1, 0);
+    if (l < limit && v[0] * side.x + v[2] * side.z < 0.1 && (v[0] * d[0] + v[1] * d[1] + v[2] * d[2]) / l > 0.9) return c;
+  }
+  return null;
+}
+
 export const carMessages = {
+  // One went up. It hops, and everything it had on it comes off
+  carBoom(m, t) {
+    const c = cars.get(m.id);
+    if (!c) return;
+    c.boomedAt = t;
+    for (const [color, n] of [[c.color, 22], ['#24212b', 18], ['#dfe9f5', 8]]) world.burst([c.x, c.y + 0.9, c.z], color, n, [0, 5, 0], 0.16);
+    if (ride?.car === m.id) world.jolt(14);
+  },
+  tank(m) { const c = cars.get(m.id); if (c) play(m.what === 'match' ? 'ignite' : 'stuff', world.hear(c.x, c.z), 0.6, 20); },
+  splutter(m) { const c = cars.get(m.id); if (c) play('splutter', ride?.car === m.id ? null : world.hear(c.x, c.z), 1, 40); },
   crash(m, t) { if (t - (cars.get(m.id)?.touchedAt ?? -9) > 0.5) crunch(m.v, m.x, m.z, cars.get(m.id)?.color, world.hear(m.x, m.z)); },
   thud(m) {
     play('thud', world.hear(m.x, m.z), clamp(m.v / 8, 0.3, 1), 50);
@@ -313,6 +335,8 @@ export function poseCars(dt, t) {
     spring(c.sway, c.swaying, 1, forward * 0.05, 60, 3);
     c.wheels = rotZ(rotX(rotY(move(mat(), c.x, c.y, c.z), c.yaw), c.nose), c.side);
     const rumble = c.on ? Math.sin(t * 61 + c.id) * 0.0012 : 0;
+    const up = t - (c.boomedAt ?? -9); // hop!
+    if (up < 0.9) { move(c.wheels, 0, Math.sin((up / 0.9) * Math.PI) * 1.5, 0); rotX(c.wheels, Math.sin((up / 0.9) * Math.PI) * -0.4); }
     c.body = move(rotZ(rotX(move(copy(c.wheels), 0, 0.3 + rumble, 0), c.lean[0]), c.lean[1]), 0, -0.3, 0);
     c.speed = forwardSpeed(c);
     c.spin = (c.spin + (c.speed / 0.34) * dt) % (Math.PI * 200);

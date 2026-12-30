@@ -72,7 +72,7 @@ const CITY_SPOTS = {
   overview: { label: 'Overview', x: -42, y: 24, z: 42, yaw: -0.78, pitch: -0.45 },
 };
 
-const HANDS_ITEMS = ['gun', 'shotgun', 'tommy', 'taser', 'beer', 'whiskey', 'cocktail', 'regret', 'water', 'darts', 'cue', 'zoomies', 'moongum', 'numbskulls', 'package', 'boombox', 'coffee', 'hotdog', 'donuts', 'cuffs', 'walkie', 'wallet', 'scanner', 'cutters', 'key', 'paperclip', 'hand', 'cash', 'torch', ''];
+const HANDS_ITEMS = ['gun', 'shotgun', 'tommy', 'taser', 'beer', 'whiskey', 'cocktail', 'regret', 'water', 'darts', 'cue', 'zoomies', 'moongum', 'numbskulls', 'package', 'boombox', 'soda', 'gascan', 'matches', 'coffee', 'hotdog', 'donuts', 'cuffs', 'walkie', 'wallet', 'scanner', 'cutters', 'key', 'paperclip', 'hand', 'cash', 'torch', ''];
 let handItem = params.get('item') ?? 'gun';
 let handAds = Number(params.get('ads') || 0);
 let carFar = params.get('far') === '1';

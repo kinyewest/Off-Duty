@@ -255,6 +255,7 @@ export const jailMethods = {
     const s = this.city.spots.find((o) => o.id === id);
     if (!s || Math.hypot(s.x - p.x, s.z - p.z) > PLAYER.reach + 0.8 || this.useNightSpot(p, s, cuffed) || cuffed) return;
     if (s.kind === 'shop') return this.openShop(p, SHOPS[s.shop]);
+    if (s.kind === 'pump') return this.usePump(p, s);
     if (s.kind === 'pipe') {
       const k = this.leashOf(p);
       if (k && !p.cuffing) this.attach(p, k, { x: s.x, z: s.z });

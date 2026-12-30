@@ -206,6 +206,14 @@ const SOUNDS = {
     noise(o, { from: 9000, end: 50, len: 1.5 }); noise(o, { from: 400, end: 30, len: 2.4, vol: 0.9 }); beep(o, { type: 'triangle', from: 120, end: 18, len: 1.1 });
     for (let i = 0; i < 9; i++) noise(o, { type: 'bandpass', from: 900 + Math.random() * 2600, end: 500, len: 0.07, vol: 0.5, at: 0.3 + Math.random() * 1.2 });
   },
+  // Gas and fire
+  strike(o) { noise(o, { type: 'highpass', from: 3200, end: 6500, len: 0.16, vol: 0.6 }); noise(o, { type: 'bandpass', from: 900, end: 2400, len: 0.4, vol: 0.5, at: 0.12 }); },
+  ignite(o) { noise(o, { from: 300, end: 2400, len: 0.3, vol: 0.8 }); noise(o, { from: 900, end: 120, len: 0.8, vol: 0.7, at: 0.2 }); },
+  crackle(o) { for (let i = 0; i < 3; i++) noise(o, { type: 'bandpass', from: 1500 + Math.random() * 2500, end: 900, len: 0.025, vol: 0.6, at: Math.random() * 0.15 }); noise(o, { from: 420, end: 260, len: 0.3, vol: 0.3 }); },
+  pour(o) { for (let i = 0; i < 4; i++) beep(o, { from: 260 + Math.random() * 160, end: 480, len: 0.07, vol: 0.4, at: i * 0.09 }); noise(o, { type: 'highpass', from: 2400, end: 1700, len: 0.4, vol: 0.25 }); },
+  pump(o) { for (const at of [0, 0.35, 0.7]) beep(o, { type: 'square', from: 1318, len: 0.05, vol: 0.12, at }); noise(o, { from: 700, end: 500, len: 1.1, vol: 0.4 }); },
+  stuff(o) { noise(o, { from: 900, end: 200, len: 0.14, vol: 0.8 }); beep(o, { from: 180, end: 90, len: 0.12, at: 0.12 }); },
+  splutter(o) { for (let i = 0; i < 9; i++) { beep(o, { type: 'sawtooth', from: 95 + Math.random() * 50, end: 45, len: 0.09, vol: 0.6, at: i * 0.17 + Math.random() * 0.05 }); noise(o, { from: 700, end: 140, len: 0.07, vol: 0.5, at: i * 0.17 }); } beep(o, { from: 300, end: 1300, len: 1.5, vol: 0.25 }); },
   // Pool and darts
   clack(o) { beep(o, { type: 'triangle', from: 2100, end: 1500, len: 0.035, vol: 0.9 }); noise(o, { type: 'bandpass', from: 3600, end: 2400, len: 0.025, vol: 0.6 }); },
   rail(o) { beep(o, { from: 190, end: 95, len: 0.09, vol: 0.9 }); noise(o, { from: 700, end: 120, len: 0.06, vol: 0.5 }); },

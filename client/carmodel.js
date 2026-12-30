@@ -65,6 +65,11 @@ function build(style) {
     near('box', s * 1.04, 1.0, -0.57, 0.14, 0.085, 0.01, GLASS, { glow: 0.15 });
   });
 
+  // The little door you put gas in
+  near('box', -0.957, 0.86, 1.5, 0.03, 0.2, 0.22, DARK);
+  near('bevel', -0.972, 0.86, 1.5, 0.028, 0.16, 0.18, 'paint');
+  near('box', -0.988, 0.86, 1.43, 0.012, 0.05, 0.02, CHROME);
+
   // Bumpers, grille & license plates
   const bumpCol = police || sport ? DARK : TRIM;
   far('bevel', 0, 0.4, -2.2, 1.9, 0.21, 0.2, bumpCol);
@@ -178,7 +183,7 @@ const DICE = [[-0.045, 0.02], [0.03, -0.01]];
 // c: { style, color, hp, steer, spin, on, brakes, back, siren, sway, speed }
 // `wheels` is where the car sits on the road and `body` is that plus a bit of bounce and lean.
 export function drawCar(r, c, wheels, body, t, close) {
-  const parts = models[c.style] ||= build(c.style), color = paint(c.color, c.hp);
+  const parts = models[c.style] ||= build(c.style), color = c.burnt ? '#1f1c1d' : paint(c.color, c.hp);
   const flash = Math.floor(t * 5) % 2;
   for (const p of parts) {
     if (p.near && !close) continue;

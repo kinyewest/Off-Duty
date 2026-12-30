@@ -2,7 +2,7 @@
 
 export const MAX_PLAYERS = 6; // you + up to 5 friends
 export const TICK_RATE = 20;
-export const NET = 12; // goes up when players with an older version can't join anymore
+export const NET = 13; // goes up when players with an older version can't join anymore
 
 // The city is big, so people nobody can see move to where somebody can. Distances from the closest player.
 export const CROWD = {
@@ -81,6 +81,31 @@ export const BOOM = {
   damage: 130, // right next to it. It gets weaker the farther away you are
   push: 12,
   bounce: 0.38,
+};
+
+// Gas and matches
+export const FIRE = {
+  can: 15, // splashes in a full gas can
+  fill: 12, // dollars for a full can...
+  splash: 3, // ...and for pouring some on the floor, right out of the pump
+  puddle: 0.7, // how big one splash is, in meters
+  biggest: 1.8,
+  most: 140, // puddles in the whole city
+  dry: 240, // seconds until a puddle is gone
+  burn: 9, // how long one burns
+  spread: 0.16, // how long it takes to get to the next one
+  blows: 5, // this many splashes in one place go BOOM
+  person: 2.5, // how long you're on fire after you get out of it
+  hurt: 16, // damage every second
+  car: 14, // the same, for a car
+  match: 10, // how long a match burns
+  matches: 8, // in a box
+  toss: 4, // how far you can throw one
+  fuse: 3.5, // after a match goes in a gas tank
+  start: 1.8, // after somebody starts a car with junk in the tank
+  junk: ['soda', 'hotdog', 'donuts'], // things that don't belong in there
+  pump: 150, // seconds until a pump that blew up is fixed
+  pumpBoom: 1.5,
 };
 
 export const TASER = {
@@ -234,7 +259,7 @@ export const DRUGS = {
 };
 // Booze and junk food fill up a meter, out of 100. When it's full you can throw up on people.
 export const VOMIT = {
-  fills: { beer: 18, whiskey: 24, cocktail: 30, regret: 60, hotdog: 35, donuts: 30, water: -30 },
+  fills: { beer: 18, whiskey: 24, cocktail: 30, regret: 60, hotdog: 35, donuts: 30, soda: 20, water: -30 },
   settle: 15, // seconds after your last bite or sip until it starts going down
   fade: 1.2, // how much goes away every second after that
   hold: 30, // how long you can keep it in once it's full. Then it comes out by itself
@@ -322,6 +347,9 @@ export const ITEMS = {
   coffee: { name: 'Coffee', click: 'Click to drink it' },
   hotdog: { name: 'Hot dog', click: 'Click to eat it' },
   donuts: { name: 'Box of donuts', click: 'Click to eat, or bribe a cop' },
+  soda: { name: 'Soda', click: 'Click to drink it, or put it in a gas tank' },
+  gascan: { name: 'Gas can', click: 'Hold click to pour it out' },
+  matches: { name: 'Matches', click: 'Click to light one' },
   scanner: { name: 'Police scanner' },
   cutters: { name: 'Bolt cutters' },
   beer: { name: 'Beer', click: 'Click to drink it' },
@@ -369,6 +397,7 @@ export const MONEY = {
 export const FOOD = {
   hotdog: 60, // health, right away
   donuts: 40,
+  soda: 15,
   coffee: 60, // seconds
   rush: 1.25, // how much faster coffee makes you
   vest: 100, // damage a vest takes for you

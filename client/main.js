@@ -1,5 +1,5 @@
 // The game window: reads your keyboard and mouse, talks to the host, and draws what's going on.
-import { NET, PLAYER, GUN, GUNS, TASER, TICK_RATE, CUFFS, DAY, UNIFORM, ITEMS, MONEY, DRINKS, DRUGS, CUE, VOMIT, bribePrice } from '../shared/config.js';
+import { NET, PLAYER, GUN, GUNS, TASER, TICK_RATE, CUFFS, DAY, UNIFORM, ITEMS, MONEY, DRINKS, DRUGS, CUE, FIRE, VOMIT, bribePrice } from '../shared/config.js';
 import { buildCity, inBar, inBack, inStation, groundHeight, setCellDoor, setBackDoor, CELL, BACK_DOOR, DALE } from '../shared/city.js';
 import { FLATS, inHome } from '../shared/home.js';
 import { SHOPS, inStore } from '../shared/shops.js';
@@ -16,7 +16,8 @@ import { mat, copy, move, rotX, rotY, rotZ, scale, perspective, FAR, lerp, lerpA
 import { startSound, setVolume, setVoiceVolume, play, ambience } from './sound.js';
 import { hostOnline, joinOnline } from './online.js';
 import { setupVoice, voiceKey, wantsRadio, stepVoice, leaveVoice, hearFriend, micState, voiceOf, isTalking, overRadio, testMic, micTested, changeMic, listMics, peekVoice } from './voice.js';
-import { setupCars, showroom, startCars, setRide, riding, driving, stopDriving, sitDown, tilt, seated, carOf, placeCars, driveCar, bumped, pushOut, aimAtCar, ownedCars, carMessages, poseCars, drawCars, hearCars, carHud, peekCars } from './cars.js';
+import { setupCars, showroom, startCars, setRide, riding, driving, stopDriving, sitDown, tilt, seated, carOf, placeCars, driveCar, bumped, pushOut, aimAtCar, aimAtTank, ownedCars, carMessages, poseCars, drawCars, hearCars, carHud, peekCars } from './cars.js';
+import { fireMessages, clearFire, drawFire, peekFire } from './fire.js';
 import { barMessages, clearBar, leaveTable, aimPool, stepPool, playPool, poolCamera, drawTable, drawDarts, dartTags, drawBooms, peekBar } from './bar.js';
 import { openSlots, closeSlots, slotsOpen } from './slots.js';
 import { tipsy, soberUp, drift, tilted, stretched, stumble, steering, drawBuzz } from './buzz.js';
@@ -251,6 +252,7 @@ function enter(m) {
   stopGames();
   leaveVoice();
   clearBar();
+  clearFire();
   soberUp();
   blackout(null);
   dayCard(null);
@@ -434,12 +436,13 @@ const on = {
   job(m) { if (m.id === me.id) play('win', null, 0.4); },
   boom(m) {
     const h = hear(m.x, m.z);
-    play('boom', h, 1.3, 150);
-    shake = Math.max(shake, clamp(2.3 - h.d / 14, 0, 2.2));
+    const size = m.size || 1;
+    play('boom', h, 1.3 * Math.min(1.2, size), 150);
+    shake = Math.max(shake, clamp((2.3 - h.d / 14) * Math.min(1.3, size), 0, 2.6));
     effects.push({ kind: 'blast', at: [m.x, m.y + 0.3, m.z], t: 0, life: 0.45 });
     for (let i = 0; i < 26; i++) {
-      const a = Math.random() * 6.28, up = Math.random(), far = 1 + Math.random() * 3.2, flat = Math.sqrt(1 - up * up);
-      effects.push({ kind: 'puff', at: [m.x, m.y, m.z], to: [Math.cos(a) * flat * far, 0.3 + up * far, Math.sin(a) * flat * far], size: 0.8 + Math.random() * 1.7, t: 0, life: 0.8 + Math.random() * 1.3 });
+      const a = Math.random() * 6.28, up = Math.random(), far = (1 + Math.random() * 3.2) * size, flat = Math.sqrt(1 - up * up);
+      effects.push({ kind: 'puff', at: [m.x, m.y, m.z], to: [Math.cos(a) * flat * far, 0.3 + up * far, Math.sin(a) * flat * far], size: (0.8 + Math.random() * 1.7) * size, t: 0, life: 0.8 + Math.random() * 1.3 });
     }
     burst([m.x, m.y + 0.3, m.z], '#33363f', 30, [0, 4, 0], 0.12);
     burst([m.x, m.y + 0.3, m.z], '#ffb347', 18, [0, 5, 0], 0.04);
@@ -476,6 +479,7 @@ const on = {
 };
 
 for (const [k, fn] of Object.entries(carMessages)) on[k] = (m) => fn(m, now());
+for (const [k, fn] of Object.entries(fireMessages)) on[k] = (m) => fn(m, { t: now(), hear, at, me });
 for (const [k, fn] of Object.entries(barMessages)) on[k] = (m) => fn(m, { t: now(), hear, at, me });
 
 function muzzle(p, mine) {
@@ -576,7 +580,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyR') reload();
   if (e.code === 'KeyQ' && inv.slots[me.sel]) { send({ t: 'drop' }); play('drop'); }
   if (e.code === 'KeyE' && riding()) send({ t: 'exit' });
-  else if (e.code === 'KeyE' && aimed) send({ t: 'use', id: aimed.id });
+  else if (e.code === 'KeyE' && aimed) send({ t: aimed.tank ? 'tank' : 'use', id: aimed.id });
   if (e.code === 'KeyG' && status?.spill > 0) send({ t: 'puke' });
   if (e.code === 'KeyF' && status?.cuff) send({ t: 'pick' });
 });
@@ -663,9 +667,10 @@ function tryFire(t) {
     return;
   } else if (ITEMS[it.type].click) {
     // Eating, drinking, dropping a twenty
-    if (!fresh || t < me.useAt) return;
+    if ((!fresh && !(it.type === 'gascan' && it.gas)) || t < me.useAt) return;
     me.useAt = t + 0.4;
-    me.use = 1;
+    me.use = it.type === 'gascan' || it.type === 'matches' ? 0 : 1;
+    if (it.type === 'gascan') me.pourAt = t;
     send({ t: 'fire' });
     return;
   } else if (it.type === 'taser') {
@@ -855,6 +860,7 @@ function spotText(s) {
     const n = [...people.values()].find((p) => p.shown && p.card.shop === s.shop);
     return !n || n.pose === 'dead' || n.pose === 'stun' ? 'Empty the register' : n.pose || n.crouch ? '' : SHOPS[s.shop].verb;
   }
+  if (s.kind === 'pump') { const can = me.item === 'gascan' && inv.slots[me.sel]; return can && can.gas >= FIRE.can ? 'Your gas can is full' : can ? `Fill up your gas can (${dollars(Math.ceil(((FIRE.can - can.gas) / FIRE.can) * FIRE.fill))})` : `Pour gas on the floor (${dollars(FIRE.splash)})`; }
   if (s.kind === 'pipe') return status.leash ? 'Cuff them to this' : '';
   if (s.kind === 'evidence') return 'Open the evidence locker';
   if (s.kind === 'hospital') return status.lost ? 'Get your hand put back on' : 'Hospital';
@@ -944,6 +950,9 @@ function look() {
     const c = aimAtCar(o, d, me, Math.min(wall + 0.1, PLAYER.reach + 0.8)), text = c && carText(c);
     if (text) best = { id: c.id, text };
   }
+  // The gas tank, if you've got something for it
+  const stuffing = FIRE.junk.includes(me.item), tank = (stuffing || me.item === 'matches') && status.cuff?.hands !== 2 && aimAtTank(o, d, PLAYER.reach);
+  if (tank && !tank.burnt && !tank.doomed) best = { id: tank.id, tank: true, text: stuffing ? `Put the ${ITEMS[me.item].name.toLowerCase()} in the gas tank` : status.lit ? 'Drop the match in the gas tank' : 'Light a match first (click)' };
   aimed = best;
   prompt(best?.text, canRob(o, d));
 }
@@ -1208,6 +1217,7 @@ function frame(ms) {
   drawPlaces(dt);
   if (Math.hypot(me.x - 2, me.z - 13) < 30) { drawTable(gfx, me, playing, t); }
   drawDarts(gfx, t, dt, at);
+  drawFire(gfx, t, [camera[12], camera[13], camera[14]], { people, cars: peekCars().cars, me, hear, onFire: status.fire });
   if (moment) drawBooms(gfx, moment.a, moment.b, moment.k, t);
 
   const hands = !dead && !lying && !playing && status.stun <= 0 && !(inCar && inCar.seat === 0) && (cuffing() || (status.cuff?.hands !== 2 && status.hold !== 'cuff'));
@@ -1219,7 +1229,7 @@ function frame(ms) {
     gfx.target = gfx.hands;
     drawHands(gfx, camera, {
       item: me.air > 0.5 ? 'walkie' : me.item, look: me.look, ads: me.ads, kick: me.kick, pull: me.pull, talk: me.air,
-      lower: Math.max(me.lower, Math.min(1, me.side * 4), me.item === 'walkie' ? 0 : 1 - Math.abs(me.air * 2 - 1)), use: Math.sin(me.use * Math.PI), ready: t > me.tazeAt,
+      lower: Math.max(me.lower, Math.min(1, me.side * 4), me.item === 'walkie' ? 0 : 1 - Math.abs(me.air * 2 - 1)), use: Math.sin(me.use * Math.PI), ready: t > me.tazeAt, lit: status.lit > 0, pour: me.pour = lerp(me.pour || 0, t - (me.pourAt ?? -9) < 0.5 ? 1 : 0, 1 - Math.exp(-14 * dt)),
       reload: me.reloadAt ? clamp((t - me.reloadAt) / reloadTime(), 0, 1) : 0, lost: status.lost,
       swayX: me.swayX * (1 - me.ads * 0.7) + Math.sin(me.walk) * 0.009 * bob * (1 - me.ads),
       swayY: me.swayY * (1 - me.ads * 0.7) - Math.abs(Math.cos(me.walk)) * 0.011 * bob * (1 - me.ads) + Math.sin(t * 1.6) * 0.0016,
@@ -1268,4 +1278,4 @@ function frame(ms) {
 }
 requestAnimationFrame(frame);
 
-if (debug) window.offduty = { get me() { return me; }, get status() { return status; }, get inv() { return inv; }, get items() { return items; }, people: () => people, get aimed() { return aimed; }, get code() { return $('code').querySelector('b')?.textContent; }, copy, gfx, peek, get strain() { return strain; }, get links() { return links; }, cars: peekCars, roster: () => roster, goal: () => (me && status ? goal() : null), get backOpen() { return backOpen; }, get screen() { return screen; }, shop: shopping, city, voice: peekVoice, settings, bar: peekBar, get friends() { return friends; }, get records() { return records; }, tipsy };
+if (debug) window.offduty = { get me() { return me; }, get status() { return status; }, get inv() { return inv; }, get items() { return items; }, people: () => people, get aimed() { return aimed; }, get code() { return $('code').querySelector('b')?.textContent; }, copy, gfx, peek, get strain() { return strain; }, get links() { return links; }, cars: peekCars, roster: () => roster, goal: () => (me && status ? goal() : null), get backOpen() { return backOpen; }, get screen() { return screen; }, shop: shopping, city, voice: peekVoice, settings, bar: peekBar, fire: peekFire, get friends() { return friends; }, get records() { return records; }, tipsy };

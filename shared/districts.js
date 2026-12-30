@@ -1,7 +1,7 @@
 // Everything outside the old town: downtown, the harbor, the suburbs, the park and the rest. map.js says what goes
 // where, and this file builds it. Walls line up with a 3 meter grid, because that's how far apart the windows are.
 import { MAP, ROADS, CORNERS, BLOCKS, HALF, isRoad } from './map.js';
-import { SHOPS } from './shops.js';
+import { PUMPS, SHOPS } from './shops.js';
 import { seededRandom } from './random.js';
 
 const up3 = (v) => Math.ceil(v / 3) * 3, down3 = (v) => Math.floor(v / 3) * 3;
@@ -268,6 +268,7 @@ export function buildDistricts({ box, deco, solid, show, signs, lights, spots, b
       for (const x of [s.x - 9, s.x + 9]) cols(x, cz, 5, 0.3, 0xe8e2d4);
       deco(s.x - 12, 5, cz - 5, s.x + 12, 5.9, cz + 5, 0xe8702c); deco(s.x - 12.05, 5.35, cz - 5.05, s.x + 12.05, 5.55, cz + 5.05, 0xfff4d8, { glow: 0.5 }); deco(s.x - 10, 4.94, cz - 3.5, s.x + 10, 5, cz + 3.5, 0xfff6dc, { glow: 0.9, mat: MAT.lamp });
       for (const x of [s.x - 5, s.x + 5]) { box(x - 0.9, CURB, cz - 0.4, x + 0.9, 0.3, cz + 0.4, 0x9a9690); box(x - 0.5, 0.3, cz - 0.28, x + 0.5, 1.9, cz + 0.28, 0xc4382f); for (const k of [-1, 1]) deco(x - 0.35, 1.25, cz + k * 0.29 - 0.01, x + 0.35, 1.7, cz + k * 0.29 + 0.01, 0xbfe8d0, { glow: 0.5 }); show('box', x + 0.62, 1.1, cz, 0.1, 0.5, 0.12, 0x1c1c22); }
+      PUMPS.forEach((p, i) => spots.push({ id: `pump${i}`, kind: 'pump', pump: i, x: p.x, y: 1.2, z: p.z }));
       lightAt(s.x - 5, 4.4, cz, [1, 0.95, 0.85], 2.4, 12); lightAt(s.x + 5, 4.4, cz, [1, 0.95, 0.85], 2.4, 12);
       cols(x1 - 6, z1 - 6, 7, 0.25, 0x59607a); deco(x1 - 7.8, 7, z1 - 6.2, x1 - 4.2, 10, z1 - 5.8, 0x24212b); for (const [f, o] of [['s', 0.23], ['n', -0.23]]) { sign('GAS & SIP', x1 - 6, 9.2, z1 - 6 + o, 3.3, 0.8, f, '#ffb347', { glow: 1.1 }); sign('$9.99 (EACH)', x1 - 6, 7.9, z1 - 6 + o, 3.2, 0.7, f, '#ff6a5a'); }
     },

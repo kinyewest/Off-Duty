@@ -1,7 +1,7 @@
 // The game itself. One Sim runs on the host's PC and decides everything that matters:
 // who got hit, who's wanted, who has which item. Players only send what they're trying to do.
 import {
-  MAX_PLAYERS, NET, PLAYER, GUNS, SHOTGUN, TASER, COP, PED, CAR, WANTED, CROWD, INVENTORY, ITEMS, STARTING_ITEMS, STARTING_CASH, PLAYER_COLORS, MONEY, FRIENDS, BUZZ, DRUGS, VOMIT,
+  MAX_PLAYERS, NET, PLAYER, GUNS, SHOTGUN, TASER, COP, PED, CAR, WANTED, CROWD, INVENTORY, ITEMS, STARTING_ITEMS, STARTING_CASH, PLAYER_COLORS, MONEY, FRIENDS, BUZZ, DRUGS, FIRE, VOMIT,
 } from '../shared/config.js';
 import { SHOPS, DALES } from '../shared/shops.js';
 import { REGULARS, lairAt, levelOf } from '../shared/town.js';
@@ -22,6 +22,7 @@ import { friendMethods } from './friends.js';
 import { mobMethods } from './mob.js';
 import { barMethods } from './bar.js';
 import { voiceMethods } from './voice.js';
+import { fireMethods } from './fire.js';
 import { saveMethods, friendsFirst } from './saves.js';
 
 const SLOTS = INVENTORY.hotbar + INVENTORY.bag;
@@ -50,6 +51,7 @@ export class Sim {
     this.setupNights(start, cops);
     this.setupMoney(keepers, seed);
     this.setupBar();
+    this.setupFire();
     this.dale = this.addNpc('dale', { x: DALE.x, z: DALE.z });
     for (let i = 0; i < peds; i++) this.addNpc('ped', this.somewhere());
     for (let i = 0; i < cops; i++) this.addNpc('cop', this.somewhere());
@@ -82,7 +84,7 @@ export class Sim {
       cuffing: null, heldBy: 0, struggle: 0, lost: false, picking: null,
       talk: null, noTalkUntil: 0, ran: false, jail: null, evidence: [], cleared: false,
       car: 0, seat: 0, fling: null, flungUntil: 0, rest: null, restAt: 0, upAt: null, downBy: '',
-      ...SOBER(), lookAt: 0, friends: {}, chats: {}, favors: {}, job: null, jobs: 0, pool: false, round: null, mic: 0,
+      ...SOBER(), litUntil: 0, fireUntil: 0, pumpAt: 0, lookAt: 0, friends: {}, chats: {}, favors: {}, job: null, jobs: 0, pool: false, round: null, mic: 0,
     };
     p.hair = { style: p.look.style, hair: p.look.hair };
     this.players.set(p.id, p);
@@ -93,6 +95,7 @@ export class Sim {
     this.arrive(p, old);
     this.sendInv(p);
     this.sendFriends(p);
+    this.sendGas(p);
     this.send(p.id, this.poolCard());
     this.send(p.id, { t: 'board', records: this.records });
     this.roster();
@@ -134,7 +137,7 @@ export class Sim {
     p.sel = 0;
   }
 
-  makeItem(type, p) { return GUNS[type] ? { type, ammo: GUNS[type].mag } : type === 'wallet' ? { type, owner: p.id, name: p.name } : { type }; }
+  makeItem(type, p) { return GUNS[type] ? { type, ammo: GUNS[type].mag } : type === 'gascan' ? { type, gas: 0 } : type === 'matches' ? { type, left: FIRE.matches } : type === 'wallet' ? { type, owner: p.id, name: p.name } : { type }; }
 
   sendInv(p) {
     const card = this.cardOf(p); // -1 without a card
@@ -207,6 +210,7 @@ export class Sim {
     else if (m.t === 'rip') this.rip(p);
     else if (this.handsCuffed(p) === 2) return;
     else if (m.t === 'fire') this.fire(p, m);
+    else if (m.t === 'tank') this.tank(p, m.id);
     else if (m.t === 'buy') this.buy(p, m);
     else if (m.t === 'reload') this.reload(p);
     else if (m.t === 'drop') this.drop(p);
@@ -389,10 +393,14 @@ export class Sim {
       const r = rayPerson(ox, oy, oz, dx, dy, dz, { ...was, crouch: c.crouch || c.sits }, c.stun > this.t || this.pose(c) === 'sleep');
       if (r && r.t < reach) { reach = r.t; hit = c; head = r.head; car = null; }
     }
+    // Is there gas where that ended up?
+    const gas = !hit && !car && this.shotGas([ox, oy, oz], [dx, dy, dz], reach, by.id);
+    if (gas) reach = gas.reach;
     const to = [ox + dx * reach, oy + dy * reach, oz + dz * reach].map(round);
     this.tell({ t: 'shot', by: by.id, w: weapon, to, hit: hit?.id || 0, head, wall: !hit && reach < max - 0.01 });
     if (gun && weapon !== 'pellet') this.scare(by, ox, oz);
     if (car && gun) this.shootCar(car, by);
+    if (gas) gas.go();
     if (hit) {
       if (gun) this.hurt(hit, by.kind !== 'player' ? COP.gunDamage : head ? gun.head : gun.body, by, true);
       else this.tase(hit, by);
@@ -914,6 +922,7 @@ export class Sim {
     this.stepNights(dt);
     this.stepBar(dt);
     this.stepMob(dt);
+    this.stepFire(dt);
     for (const it of this.items.values()) {
       if (it.y <= it.floor) continue;
       it.vy -= PLAYER.gravity * dt;
@@ -975,7 +984,7 @@ export class Sim {
     const people = [];
     for (const c of [...this.players.values(), ...this.npcs.values()]) {
       people.push([c.id, round(c.x), round(c.y), round(c.z), round(c.yaw), round(c.pitch || 0), round(c.speed), this.pose(c), c.crouch ? 1 : 0,
-        (this.cuffs.size && this.handsCuffed(c)) | (c.lost ? 4 : 0) | (c.drunk + c.high > BUZZ.driving ? 8 : 0) | (c.gooUntil > this.t ? 16 : 0) | (c.spew ? 32 : 0), this.cuffs.size ? this.cuffOf(c)?.id || 0 : 0, c.car, c.seat]);
+        (this.cuffs.size && this.handsCuffed(c)) | (c.lost ? 4 : 0) | (c.drunk + c.high > BUZZ.driving ? 8 : 0) | (c.gooUntil > this.t ? 16 : 0) | (c.spew ? 32 : 0) | (c.fireUntil > this.t ? 64 : 0) | (c.litUntil > this.t ? 128 : 0), this.cuffs.size ? this.cuffOf(c)?.id || 0 : 0, c.car, c.seat]);
     }
     // Cuffs with something on the other end: [who, other person or 0, x, z]
     const links = [];
@@ -999,7 +1008,7 @@ export class Sim {
       hp: Math.ceil(p.hp), wanted: p.wanted, hot: p.wanted > 0 && this.t - p.seenAt < WANTED.lostAfter,
       left: p.wanted && p.wanted < 3 ? Math.ceil(p.wantedUntil - this.t) : 0,
       dead: p.dead ? Math.max(0, round(p.dead + PLAYER.respawn - this.t)) : 0,
-      sick: Math.ceil(p.sick), spill: p.sick >= 100 ? Math.max(1, Math.ceil(p.fullAt + VOMIT.hold - this.t)) : 0,
+      fire: p.fireUntil > this.t ? 1 : 0, lit: Math.max(0, Math.ceil(p.litUntil - this.t)), sick: Math.ceil(p.sick), spill: p.sick >= 100 ? Math.max(1, Math.ceil(p.fullAt + VOMIT.hold - this.t)) : 0,
       drunk: Math.ceil(p.drunk), high: Math.ceil(p.high), out: p.out ? Math.max(0.1, round(p.out - this.t)) : 0, slow: Math.max(0, Math.ceil(p.slowUntil - this.t)), head: Math.max(0, Math.ceil(p.headUntil - this.t)),
       trip: Object.fromEntries(Object.entries(p.trip).map(([type, until]) => [type, Math.max(1, Math.ceil(until - this.t))])), job: this.jobStatus(p),
       vest: Math.ceil(p.vest), rush: Math.max(0, Math.ceil(p.rushUntil - this.t)), rob: p.rob && !p.rob.done && p.rob.need > 1 ? round(p.rob.held / p.rob.need) : 0,
@@ -1017,7 +1026,7 @@ export class Sim {
   }
 }
 
-Object.assign(Sim.prototype, cuffMethods, jailMethods, carMethods, nightMethods, moneyMethods, buzzMethods, friendMethods, mobMethods, barMethods, voiceMethods, saveMethods);
+Object.assign(Sim.prototype, cuffMethods, jailMethods, carMethods, nightMethods, moneyMethods, buzzMethods, friendMethods, mobMethods, barMethods, fireMethods, voiceMethods, saveMethods);
 
 // What a player is holding, as other people see it.
 function p2(p) {

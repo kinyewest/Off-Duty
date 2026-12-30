@@ -12,6 +12,9 @@ const look = (skin, hair, style, shirt, pants, wide = 1, size = 1) => ({ skin, h
 export const GOODS = {
   coffee: { price: 4, about: 'Run faster for a minute' },
   hotdog: { price: 6, about: 'Gives back most of your health' },
+  soda: { price: 3, about: 'Fizzy. Cars hate it' },
+  gascan: { price: 15, about: 'Empty. Fill it up at a pump' },
+  matches: { price: 2, about: 'Eight of them. Be responsible' },
   paperclip: { price: 2, about: 'Opens more than you\'d think' },
   donuts: { price: 12, about: 'No cop can say no to these' },
   shotgun: { price: 650, about: 'For when subtle isn\'t working' },
@@ -57,7 +60,7 @@ export const RIDE_SPOTS = [[38.8, 17, 0], [38.8, 11.6, 0], [38.8, 6.2, 0], [38.8
 
 export const SHOPS = {
   mart: {
-    name: 'TIPSY MART', verb: 'Buy something', x: 15, z: 17, face: 'e', back: 1.75, card: true, sells: ['coffee', 'hotdog', 'paperclip'],
+    name: 'TIPSY MART', verb: 'Buy something', x: 15, z: 17, face: 'e', back: 1.75, card: true, sells: ['coffee', 'hotdog', 'soda', 'gascan', 'matches', 'paperclip'],
     who: ['Earl Buck', 'cashier', 'tired'], look: look('#e0ac7e', '#8c8c92', 'cap', '#2f7d5b', '#23232b', 1.1),
     hello: ['Coffee\'s fresh. Ish.', 'Touch it, you bought it.', 'Bathroom\'s broken. Always has been.'],
     thanks: ['Have a day.', 'No refunds.', 'Need a bag? We\'re out of bags.'],
@@ -169,7 +172,7 @@ Object.assign(SHOPS, {
     thanks: ['If it doesn\'t work, bring it back.', 'Aim for the vest, people!', 'You two look great together.'],
   },
   gas: {
-    name: 'GAS & SIP', verb: 'Buy something', x: -105, z: 18, face: 's', card: true, paint: 0xe0b03a, sells: ['coffee', 'hotdog', 'paperclip'],
+    name: 'GAS & SIP', verb: 'Buy something', x: -105, z: 18, face: 's', card: true, paint: 0xe0b03a, sells: ['coffee', 'hotdog', 'soda', 'gascan', 'matches', 'paperclip'],
     who: ['Dale Junior', 'pump attendant', 'weird'], look: look('#e0ac7e', '#a8702f', 'long', '#e8702c', '#2f3b57', 1.05),
     hello: ['No relation to the bar. We don\'t talk about it.', 'The hot dogs have been turning since March.', 'Cars don\'t need gas in this town. I\'ve noticed.'],
     thanks: ['Drive safe. Or whatever you do.', 'The restroom key is the size of a canoe.', 'Bye, stranger.'],
@@ -279,6 +282,9 @@ Object.assign(DECOR, {
     on('box', 0, 2.1, 1.88, 2.2, 0.06, 0.05, 0x5b4030); row(4, 0.5, (x) => { on('soft', x, 1.8, 1.8, 0.16, 0.56, 0.1, 0x7fa0b0); on('hex', x, 2.09, 1.8, 0.02, 0.1, 0.02, 0xd3d8e4); });
   },
 });
+
+// The gas pumps out front of GAS & SIP
+export const PUMPS = [-5, 5].map((x) => ({ x: SHOPS.gas.x + x, z: SHOPS.gas.z + 14 }));
 
 // The two you can walk around in
 export const MART = { x0: 12, x1: 27, z0: 5, z1: 21, h: 4.4 };
