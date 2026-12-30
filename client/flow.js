@@ -82,7 +82,7 @@ export class Gate {
       if (this.lows.length > 6) this.lows.shift();
       this.low = this.n = 0;
     }
-    this.row = db > clamp(room + 12, -50, -32) ? this.row + 1 : 0; // a mouse click is over before it counts
+    this.row = db > clamp(room + 12, -55, -32) ? this.row + 1 : 0; // a mouse click is over before it counts
     if (this.row >= 3) this.left = 25;
     else if (this.left) this.left--;
     return this.left > 0;

@@ -9,12 +9,13 @@ import { Gate, RATE, loudness } from './flow.js';
 import { clamp, lerp } from './math.js';
 
 const TAIL = 0.2; // you keep talking this long after letting go, so the end of your sentence makes it
+const SILENT = -62; // decibels. Even whispering is louder
 const HEADSTART = 4; // pieces from just before you got loud enough to be heard
 const now = () => performance.now() / 1000;
 
 let opts = { voice: 'hold', mic: '', loud: {} }, link = { send() {}, sendBytes() {}, tell() {} };
-const mic = { state: 'off', why: '', level: 0, stream: null, source: null, ear: null, coder: null, stamp: 0, gate: null, recent: [], triedAt: 0 };
-const you = { near: 0, radio: 0, how: 0, used: false, testing: false, away: false, friends: 0 };
+const mic = { state: 'off', why: '', level: 0, stream: null, source: null, ear: null, coder: null, stamp: 0, gate: null, recent: [], triedAt: 0, turn: 0, name: '', spoke: 0, best: -99 };
+const you = { near: 0, radio: 0, how: 0, used: false, testing: false, away: false, friends: 0, toldAt: -99 };
 const held = new Set();
 
 // `settings` is the game's own list of settings. We only look at these:
@@ -36,7 +37,7 @@ export function voiceKey(code, down) {
 }
 export const wantsRadio = () => held.has('KeyB') && opts.voice !== 'off';
 export const onAir = () => you.how === 2;
-export const micState = () => ({ state: mic.state, why: mic.why, level: mic.level, how: you.how, on: opts.voice !== 'off' && you.friends > 0 });
+export const micState = () => ({ state: mic.state, why: mic.why, name: mic.name, level: mic.level, how: you.how, on: opts.voice !== 'off' && you.friends > 0 });
 
 // ---- Your side ----------------------------------------------------------------------------
 let ready = null;
@@ -52,22 +53,27 @@ const TROUBLE = {
   NotReadableError: 'Another program is using your microphone',
 };
 async function openMic() {
+  const turn = ++mic.turn; // if you pick another microphone while this one is still waking up, this one is too late
   Object.assign(mic, { state: 'opening', triedAt: now() });
   let stream = null;
   try {
     await getReady();
     const { ctx } = soundBox(), which = opts.mic && (await listMics()).find((m) => m.name === opts.mic);
-    stream = await navigator.mediaDevices.getUserMedia({ audio: {
-      ...(which && { deviceId: { ideal: which.id } }), channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true,
+    const ask = (id) => navigator.mediaDevices.getUserMedia({ audio: {
+      ...(id && { deviceId: { exact: id } }), channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true,
     } });
-    if (mic.state !== 'opening') { stream.getTracks().forEach((t) => t.stop()); return; } // you left while it was opening
-    const source = ctx.createMediaStreamSource(stream), ear = new AudioWorkletNode(ctx, 'ear', { numberOfOutputs: 0 });
-    Object.assign(mic, { state: 'on', stream, source, ear, gate: new Gate(), recent: [] });
+    // It has to be "exact". With "ideal" you always get the one Windows uses, whatever you picked
+    stream = await (which ? ask(which.id).catch(() => ask()) : ask());
+    if (turn !== mic.turn || mic.state !== 'opening') { stream.getTracks().forEach((t) => t.stop()); return; } // you left while it was opening
+    const source = ctx.createMediaStreamSource(stream), ear = new AudioWorkletNode(ctx, 'ear', { numberOfOutputs: 0, channelCount: 1, channelCountMode: 'explicit' });
+    Object.assign(mic, { state: 'on', stream, source, ear, gate: new Gate(), recent: [], name: stream.getTracks()[0].label.replace(/^Default - /, ''), spoke: 0, best: -99 });
+    if (opts.mic && mic.name !== opts.mic) link.tell(`I can't use ${opts.mic} right now, so I'm listening to ${mic.name}`);
     ear.port.onmessage = ({ data }) => { if (mic.ear === ear) hearYourself(data); };
     source.connect(ear);
     stream.getTracks()[0].onended = () => { if (mic.ear === ear) { closeMic(); trouble('Your microphone got unplugged'); } };
   } catch (e) {
     stream?.getTracks().forEach((t) => t.stop());
+    if (turn !== mic.turn || mic.state !== 'opening') return;
     trouble(TROUBLE[e.name] || 'Your microphone doesn\'t work');
   }
 }
@@ -99,8 +105,19 @@ function hearYourself(piece) {
   if (mic.recent.length > HEADSTART) mic.recent.shift();
   const how = !you.friends || opts.voice === 'off' ? 0 : you.radio > t ? 2 : you.near > t || hands ? 1 : 0, before = you.how;
   sayHow(how);
+  if (mic.spoke >= 0 && you.friends && !you.away && opts.voice !== 'off') noticeSilence(db, how);
   if (!how) return;
   for (const p of !before && hands ? mic.recent : [piece]) squeeze(p);
+}
+// You think you're talking, but there's nothing there: the wrong microphone, or it's muted. Better hear it from us
+// than from your friends. Holding the button you'd notice in 2 seconds. "Always on" gets a minute, you may just be quiet.
+function noticeSilence(db, how) {
+  mic.best = Math.max(mic.best, db);
+  if (mic.best > SILENT) mic.spoke = -1; // it works
+  else if ((mic.spoke += how ? VOICE.piece : opts.voice === 'open' ? VOICE.piece / 30 : 0) > 2) {
+    mic.spoke = -1;
+    link.tell(`I can't hear anything from ${mic.name || 'your microphone'}. Press Esc and pick another one, or check if it's muted`);
+  }
 }
 function squeeze(piece) {
   if (mic.coder?.state !== 'configured') {
@@ -185,6 +202,10 @@ export function stepVoice(dt, { friends, radio, can }) {
   if (friends.length) {
     if (talk) you.near = t + TAIL;
     if (radio && can) you.radio = t + TAIL; else if (!can) you.radio = 0;
+    if (talk && !(radio && can) && t - you.toldAt > 90 && friends.every((f) => f.d > VOICE.reach)) {
+      you.toldAt = t;
+      link.tell('Nobody is close enough to hear you. Hold B to use your walkie-talkie');
+    }
     if (talk || (radio && can)) {
       you.used = true;
       if (mic.state === 'broken' && t - mic.triedAt > 4) mic.state = 'off'; // maybe you plugged one in

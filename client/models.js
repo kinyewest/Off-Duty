@@ -1,5 +1,7 @@
 // People and items, built out of simple shapes. Everything faces -z.
-import { mat, copy, move, rotX, rotY, rotZ, scale } from './math.js';
+import { mat, copy, move, rotX, rotY, rotZ, scale, rgb } from './math.js';
+import { MADE } from './made.js';
+import { face, hairNumber, IRISES } from './faces.js';
 
 // Adds one shape at x,y,z (relative to `m`) with a size, color and optional tilt.
 function part(r, m, shape, x, y, z, sx, sy, sz, color, { glow = 0, rx = 0, ry = 0, rz = 0 } = {}) {
@@ -10,6 +12,12 @@ function part(r, m, shape, x, y, z, sx, sy, sz, color, { glow = 0, rx = 0, ry = 
   r.add(shape, scale(k, sx, sy, sz), color, glow);
 }
 
+// Adds a part of the default person, see scripts/person.js. They're made for the right side, so the left one gets mirrored.
+function body(r, m, name, color, kx = 1, ky = 1, kz = 1, glow = 0, material = 0) {
+  const [, , mid, size] = MADE[name];
+  r.add(name, scale(move(scale(copy(m), kx, ky, kz), ...mid), size, size, size), color, glow, material);
+}
+
 const DARK = '#1b1b21', STEEL = '#8b8f9a';
 const LONG = ['gun', 'taser', 'shotgun', 'tommy']; // things you point at people
 const POSES_WITH_ITEMS = ['wallet', 'walkie', 'cuffs', 'key', 'paperclip', 'hand', 'coffee', 'hotdog', 'donuts', 'scanner', 'cutters',
@@ -17,6 +25,8 @@ const POSES_WITH_ITEMS = ['wallet', 'walkie', 'cuffs', 'key', 'paperclip', 'hand
 const BOTH_HANDS = ['shotgun', 'tommy']; // the other hand goes up front
 
 // Deterministic 0..1 hash from person id + salt so townsfolk look varied and identical for everyone.
+// People with a name have the same face in every game
+const who = (p) => p.look?.seed ?? p.id;
 function pick(id, salt) {
   let h = Math.imul(((id || 0) ^ (salt * 0x45d9f3b)) >>> 0, 0x27d4eb2d);
   h = Math.imul(h ^ (h >>> 15), 0x165667b1);
@@ -36,7 +46,6 @@ function tint(hex, k) {
 }
 
 const SHOE_COLORS = ['#23222a', '#5a3926', '#294066', '#383b45', '#8c342b', '#3a664c'];
-const IRIS_COLORS = ['#3b2a1e', '#2c5c8f', '#3d7049', '#6e522d', '#242228'];
 
 // The origin is where your palm goes.
 export function drawItem(r, m, type, { slide = 0, mag = 0, ready = true } = {}) {
@@ -356,28 +365,23 @@ export function drawPerson(r, p) {
   const lean = chair ? 0.06 : sits ? (p.pose === 'dead' ? -0.5 : 0.1) : down ? 0 : -run * 0.16 - low * 0.5;
   const civ = L.style !== 'police' && L.style !== 'dale' && L.style !== 'clown' && !L.vest;
   const clown = L.style === 'clown';
-  const shoeCol = L.style === 'police' ? '#15161c' : clown ? '#e03535' : SHOE_COLORS[Math.floor(pick(p.id, 11) * SHOE_COLORS.length)];
+  const shoeCol = L.style === 'police' ? '#15161c' : clown ? '#e03535' : SHOE_COLORS[Math.floor(pick(who(p), 11) * SHOE_COLORS.length)];
   const soleCol = L.style === 'police' ? '#2c2e38' : '#f2eee4';
-  const pantsDark = tint(L.pants, 0.82);
 
   // Legs — chunky stylized pants & sneakers/boots
   for (const side of [-1, 1]) {
     // In a car your legs are stretched out, or your shoes would stick out underneath
-    const swing = chair ? 1.5 : sits ? 1.66 : side * s * stride + low * 2.1 + wob(side);
-    const bend = chair ? 1.45 : sits ? 0.2 : Math.max(0, -side * Math.cos(p.walk)) * stride * 1.3 + low * 4.1 + 0.05 + Math.abs(wob(side + 3));
+    const swing = chair ? 1.5 : sits ? 1.66 : side * s * stride + low * 2.5 + wob(side);
+    const bend = chair ? 1.45 : sits ? 0.2 : Math.max(0, -side * Math.cos(p.walk)) * stride * 1.3 + low * 4.95 + 0.05 + Math.abs(wob(side + 3));
     const leg = rotX(move(copy(root), side * 0.102 * W, 0.87 + bob, 0), swing);
-    part(r, leg, 'limb', 0, -0.2, 0, 0.19 * W, 0.49, 0.21, L.pants);
+    body(r, leg, 'pthigh', L.pants, side * W, 1, W);
     rotX(move(leg, 0, -0.41, 0), -bend);
-    part(r, leg, 'limb', 0, -0.18, 0, 0.155, 0.44, 0.168, L.pants);
-    part(r, leg, 'cyl', 0, -0.345, 0, 0.145, 0.045, 0.155, pantsDark); // chunky pant cuff
+    part(r, leg, 'puff', 0, 0, -0.004, 0.125 * W, 0.13, 0.14 * W, L.pants); // knee
+    body(r, leg, 'pshin', L.pants, side * W, 1, W);
     rotX(move(leg, 0, -0.4, 0), bend - swing);
-    const sw = clown ? 0.165 : 0.148, sl = clown ? 0.36 : 0.305;
-    part(r, leg, 'shoe', 0, -0.002, -0.058, sw, 0.115, sl, shoeCol);
-    part(r, leg, 'band', 0, -0.048, -0.058, sw + 0.008, 0.034, sl + 0.01, soleCol); // thick chunky sole
-    if (L.style !== 'police') {
-      // Sneaker toe cap & tongue accent
-      part(r, leg, 'dome', 0, -0.032, -0.058 - sl * 0.34, sw * 0.86, 0.055, sl * 0.26, soleCol);
-    }
+    const big = clown ? 1.4 : 1.08;
+    body(r, move(leg, 0, 0.049, 0), 'pshoe', shoeCol, side * big, 1, big);
+    body(r, leg, 'psole', soleCol, side * big * 1.03, 1, big * 1.02);
   }
 
   const aiming = LONG.includes(p.pose);
@@ -386,18 +390,18 @@ export function drawPerson(r, p) {
   const shirtDark = tint(L.shirt, 0.78);
   const shirtLight = tint(L.shirt, 1.16);
   // Deterministic civilian outfit style: 0=varsity jacket, 1=open jacket, 2=hoodie, 3=striped tee
-  const outfitRoll = civ ? pick(p.id, 23) : 1;
+  const outfitRoll = civ ? pick(who(p), 23) : 1;
   const varsity = civ && outfitRoll < 0.25;
   const jacket = civ && outfitRoll >= 0.25 && outfitRoll < 0.52;
   const hoodie = civ && outfitRoll >= 0.52 && outfitRoll < 0.78;
   const striped = civ && outfitRoll >= 0.78;
 
   // Body
-  part(r, up, 'pelvis', 0, 0.025, 0, 0.38 * W, 0.24, 0.27 * W, L.pants);
-  part(r, up, 'band', 0, 0.115, 0, 0.375 * W, 0.056, 0.265 * W, '#1c1818'); // crisp belt
-  part(r, up, 'box', 0, 0.115, -0.132 * W, 0.064, 0.048, 0.022, '#e0bc56'); // buckle
-  part(r, up, 'torso', 0, 0.355, 0, 0.465 * W, 0.56, 0.295 * W, L.shirt);
-  if (!p.headless) part(r, up, 'cyl', 0, 0.625, 0, 0.12, 0.13, 0.12, L.skin);
+  body(r, up, 'ppelvis', L.pants, 0.95 * W, 1, W);
+  part(r, up, 'band', 0, 0.052, -0.01 * W, 0.372 * W, 0.05, 0.285 * W, '#1c1818'); // crisp belt
+  part(r, up, 'box', 0, 0.052, -0.153 * W, 0.064, 0.048, 0.022, '#e0bc56'); // buckle
+  body(r, up, 'ptorso', L.shirt, 1.06 * W, 1, W);
+  if (!p.headless) part(r, up, 'cyl', 0, 0.635, 0.006, 0.14, 0.13, 0.14, L.skin);
 
   if (L.style === 'police') {
     // Crisp low-poly police uniform: collar, tie, tie-clip, 3D gold badge, pockets, epaulets, utility belt
@@ -476,85 +480,50 @@ export function drawPerson(r, p) {
 
 function drawHead(r, p, up, down, lean, wob, turn) {
   const L = p.look, scared = ['flee', 'stun', 'call', 'up'].includes(p.pose);
-  const head = rotY(move(copy(up), 0, 0.775, -0.005), turn);
+  const head = rotY(move(copy(up), 0, 0.785, -0.005), turn);
   rotX(head, down ? (p.base ? -0.5 : 0) : (p.pitch || 0) * 0.6 - lean);
   rotZ(head, wob(5));
-  const skinDark = tint(L.skin, 0.88);
-  const irisCol = IRIS_COLORS[Math.floor(pick(p.id, 17) * IRIS_COLORS.length)];
-  const browCol = L.style === 'bald' ? '#5a3a22' : L.hair;
-
-  // Crisp flat-shaded low-poly head (Schedule I / Perfect Heist 2)
-  part(r, head, 'head', 0, 0, 0, 0.3, 0.335, 0.3, L.skin);
-
-  // Crisp low-poly nose bridge
-  if (L.style !== 'clown') {
-    part(r, head, 'wedge', 0, -0.012, -0.155, 0.044, 0.072, 0.05, skinDark, { rx: -0.22 });
-  }
-
-  for (const side of [-1, 1]) {
-    // Crisp low-poly ears
-    part(r, head, 'dome', side * 0.148, -0.01, 0.01, 0.062, 0.042, 0.076, skinDark, { rz: side * -Math.PI / 2 });
-    if (p.pose === 'dead') {
-      for (const a of [-0.8, 0.8]) part(r, head, 'box', side * 0.062, 0.034, -0.148, 0.056, 0.014, 0.012, DARK, { rz: a });
-      continue;
-    }
-    const big = scared ? 1.24 : 1, blink = p.pose === 'sleep' || ((p.t * 0.7 + p.id * 0.37) % 3 < 0.09 && !scared);
-    // Clean, recessed Schedule I style eyes (flat, NOT bulging spheres!)
-    part(r, head, 'box', side * 0.062, 0.032, -0.142, 0.062 * big, blink ? 0.01 : 0.054 * big, 0.016, '#faf8f2');
-    if (!blink) {
-      part(r, head, 'box', side * 0.06, 0.03, -0.149, 0.034, 0.036, 0.008, irisCol);
-      part(r, head, 'box', side * 0.06, 0.03, -0.152, 0.02, 0.022, 0.006, '#141110');
-      part(r, head, 'box', side * 0.06 + 0.009, 0.039, -0.154, 0.009, 0.009, 0.004, '#ffffff', { glow: 0.25 });
-      if (!scared) {
-        // Crisp dark upper eyelid line (Schedule I / Perfect Heist 2 signature look)
-        part(r, head, 'box', side * 0.062, 0.061, -0.147, 0.066, 0.012, 0.014, '#241c18', { rz: side * 0.08 });
-      }
-    }
-    // Thick crisp angular eyebrows
-    part(r, head, 'box', side * 0.062, 0.088 + (scared ? 0.022 : 0), -0.146, 0.074, 0.022, 0.02,
-      browCol, { rz: side * (scared ? -0.32 : L.style === 'police' ? 0.18 : 0.08) });
-  }
-
-  // Crisp low-poly mouth
-  if (p.voice > 0.05 && !down) {
-    // Your friends' mouths move when they talk
-    const wide = 0.085 - p.voice * 0.02, open = 0.018 + p.voice * 0.075;
-    part(r, head, 'puff', 0, -0.088, -0.14, wide, open, 0.028, '#4a1518');
-    if (p.voice > 0.3) part(r, head, 'box', 0, -0.088 + open * 0.3, -0.153, wide * 0.6, 0.012, 0.008, '#f7f3e8');
-  } else if (scared) {
-    part(r, head, 'puff', 0, -0.088, -0.14, 0.068, 0.082, 0.028, '#4a1518');
-  } else if (p.pose === 'sleep') {
-    const s = 0.7 + Math.sin(p.t * 1.6 + p.id) * 0.4;
-    part(r, head, 'puff', 0, -0.088, -0.14, 0.054, 0.054 * s, 0.026, '#4a1518');
-  } else if (L.style === 'clown') {
-    part(r, head, 'box', 0, -0.088, -0.145, 0.125, 0.028, 0.016, '#e03030');
-  } else if (L.style === 'police') {
-    part(r, head, 'box', 0, -0.088, -0.145, 0.078, 0.014, 0.014, '#5e2c28');
-  } else {
-    // Clean stylized smirk/smile
-    part(r, head, 'box', 0, -0.088, -0.145, 0.082, 0.015, 0.014, '#6e322d', { rz: (pick(p.id, 31) - 0.5) * 0.14 });
-  }
+  const [eyes, mouth] = expression(p, L, scared, down);
+  const iris = Math.floor(pick(who(p), 17) * IRISES.length);
+  body(r, head, 'phead', L.skin, 1.14 + pick(who(p), 61) * 0.1, 1.09 + pick(who(p), 67) * 0.07, 1.12, hairNumber(rgb(L.style === 'bald' ? '#5a3a22' : L.hair)), face(eyes, mouth, beardOf(who(p), L), iris));
 
   // Deterministic civilian glasses & facial hair (skip police/dale/clown)
   if (!['police', 'dale', 'clown'].includes(L.style)) {
-    const hasGlasses = pick(p.id, 41) < 0.26;
+    const hasGlasses = pick(who(p), 41) < 0.26;
     if (hasGlasses) {
-      const frameCol = pick(p.id, 43) < 0.5 ? '#1a1920' : '#633f24';
+      const frameCol = pick(who(p), 43) < 0.5 ? '#1a1920' : '#633f24';
       for (const side of [-1, 1]) {
-        part(r, head, 'torus', side * 0.062, 0.032, -0.158, 0.086, 0.074, 0.018, frameCol);
-        part(r, head, 'box', side * 0.138, 0.034, -0.075, 0.012, 0.014, 0.18, frameCol);
+        part(r, head, 'torus', side * 0.052, -0.012, -0.158, 0.088, 0.08, 0.018, frameCol);
+        part(r, head, 'box', side * 0.128, -0.008, -0.075, 0.012, 0.014, 0.18, frameCol);
       }
-      part(r, head, 'box', 0, 0.034, -0.158, 0.044, 0.012, 0.012, frameCol);
-    }
-    const beardRoll = !['long', 'bun'].includes(L.style) ? pick(p.id, 53) : 1;
-    if (beardRoll < 0.15) {
-      part(r, head, 'wedge', 0, -0.06, -0.152, 0.125, 0.034, 0.028, L.hair);
-    } else if (beardRoll < 0.28) {
-      part(r, head, 'head', 0, -0.12, -0.112, 0.165, 0.092, 0.09, L.hair);
-      part(r, head, 'wedge', 0, -0.06, -0.15, 0.115, 0.03, 0.026, L.hair);
+      part(r, head, 'box', 0, -0.008, -0.158, 0.03, 0.012, 0.012, frameCol);
     }
   }
-  hat(r, head, L);
+  hat(r, scale(head, 0.9, 0.97, 0.96), L);
+}
+
+const PLAIN = ['police', 'dale', 'clown'];
+function beardOf(id, L) {
+  if (L.style === 'dale') return 'beard';
+  if (PLAIN.includes(L.style) || ['long', 'bun'].includes(L.style)) return 'none';
+  const roll = pick(id, 53);
+  return roll < 0.14 ? 'mustache' : roll < 0.27 ? 'beard' : roll < 0.36 ? 'goatee' : roll < 0.52 ? 'stubble' : 'none';
+}
+
+// What somebody's face looks like right now: which eyes, and which mouth
+const MOODS = [['open', 'flat'], ['open', 'smile'], ['happy', 'smile'], ['happy', 'grin'], ['smug', 'smirk'], ['open', 'smirk'], ['sad', 'frown'], ['smug', 'flat']];
+function expression(p, L, scared, down) {
+  if (p.pose === 'dead') return ['dead', 'tongue'];
+  if (p.pose === 'stun') return ['dizzy', 'wobbly'];
+  if (p.pose === 'sleep') return ['shut', Math.sin(p.t * 1.6 + p.id) > 0 ? 'snore' : 'flat'];
+  let [eyes, mouth] = L.style === 'police' ? ['open', 'flat'] : L.style === 'clown' ? ['happy', 'clown'] : L.style === 'dale' ? ['open', 'smile'] : MOODS[Math.floor(pick(who(p), 31) * MOODS.length)];
+  if (p.flags & 8) [eyes, mouth] = ['drunk', 'crooked'];
+  if (p.pose === 'cuffed') [eyes, mouth] = ['sad', 'frown'];
+  if (LONG.includes(p.pose)) [eyes, mouth] = ['angry', 'teeth'];
+  if (scared) [eyes, mouth] = ['scared', p.pose === 'up' ? 'wobbly' : 'scream'];
+  else if ((p.t * 0.7 + p.id * 0.37) % 3 < 0.09) eyes = 'shut'; // blink
+  if (p.voice > 0.05 && !down) mouth = p.voice > 0.6 ? 'talk3' : p.voice > 0.3 ? 'talk2' : 'talk1';
+  return [eyes, mouth];
 }
 
 // `lift` swings the whole arm forward, `bend` folds the elbow.
@@ -593,25 +562,23 @@ function drawArms(r, p, up, { down, lean, s, stride, run, wob, sits, aiming, lon
     } else if (down) {
       lift = wob(side + 7) * 2; bend = 0.3 + wob(side); out = side * 0.75;
     }
-    const arm = move(copy(up), side * 0.242 * W, 0.53, 0);
+    const arm = move(copy(up), side * 0.24 * W, 0.505, 0);
     rotZ(arm, out);
     rotY(arm, inward);
     rotX(arm, lift);
-    // Crisp faceted shoulder cap + octagonal upper arm
-    part(r, arm, 'puff', 0, -0.01, 0, 0.168, 0.168, 0.17, sc);
-    part(r, arm, 'limb', 0, -0.14, 0, 0.145, 0.31, 0.15, sc);
+    // Shoulder and upper arm
+    part(r, arm, 'puff', 0, -0.005, 0, 0.15, 0.16, 0.165, sc);
+    body(r, arm, 'pupper', sc, side);
     if (L.style === 'police') {
       part(r, arm, 'box', side * 0.072, -0.1, 0, 0.014, 0.068, 0.056, '#ffd34d'); // police sleeve patch
     }
-    if (!longSleeve) part(r, arm, 'cyl', 0, -0.255, 0, 0.132, 0.036, 0.136, sleeveDark);
     rotX(move(arm, 0, -0.27, 0), bend);
-    part(r, arm, 'limb', 0, -0.12, 0, 0.108, 0.285, 0.112, longSleeve ? sc : L.skin);
-    if (longSleeve) part(r, arm, 'cyl', 0, -0.22, 0, 0.098, 0.034, 0.102, sleeveDark);
+    part(r, arm, 'puff', 0, 0, 0, 0.1, 0.1, 0.11, longSleeve ? sc : L.skin); // elbow
+    body(r, arm, 'plower', longSleeve ? sc : L.skin, side);
     if (side < 0 && p.flags & 4) {
       part(r, arm, 'dome', 0, -0.25, 0, 0.088, 0.055, 0.092, '#b3202c', { rx: Math.PI });
     } else {
-      part(r, arm, 'hand', 0, -0.278, 0, 0.102, 0.118, 0.112, L.skin);
-      part(r, arm, 'box', -side * 0.042, -0.266, -0.034, 0.036, 0.054, 0.038, L.skin, { rz: side * 0.48 }); // thumb
+      body(r, move(copy(arm), 0, -0.232, 0), 'phand', L.skin, side);
     }
     if ((p.flags & 3) === 2 || ((p.flags & 3) === 1 && side < 0)) {
       part(r, arm, 'torus', 0, -0.225, 0, 0.135, 0.135, 0.045, '#d3d8e4', { rx: Math.PI / 2, glow: 0.15 });

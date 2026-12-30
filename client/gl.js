@@ -6,7 +6,8 @@ import { HOME } from '../shared/home.js';
 import { MART, BANK } from '../shared/shops.js';
 import { LAUNDRY, ROOMS } from '../shared/town.js';
 import { skyAt } from './sky.js';
-import { MADE } from './made.js';
+import { MADE, FRONT } from './made.js';
+import { paintFaces, SHEET, IRISES } from './faces.js';
 
 // Shader code for "is this spot inside that building?" so street light stays out and lamp light stays in.
 const indoors = (b) => `(step(${(b.x0 + 0.28).toFixed(2)}, vPos.x) * step(vPos.x, ${(b.x1 - 0.28).toFixed(2)}) *
@@ -405,7 +406,15 @@ layout(location=2) in vec4 m0; layout(location=3) in vec4 m1; layout(location=4)
 layout(location=6) in vec4 aCol; layout(location=7) in float aMat;
 uniform mat4 uVP; uniform mat4 uSunVP;
 out vec3 vPos; out vec3 vNor; out vec4 vCol; flat out float vMat; out vec3 vSh;
+#ifdef FACE
+out vec3 vFace; flat out vec3 vHair;
+#endif
+invariant gl_Position;
 void main() {
+#ifdef FACE
+  vFace = vec3((aPos.xy - vec2(${FRONT[0]}, ${FRONT[1]})) / vec2(${FRONT[2]}, ${FRONT[3]}), aPos.z);
+  vHair = vec3(floor(aCol.a / 1024.0), mod(floor(aCol.a / 32.0), 32.0), mod(aCol.a, 32.0)) / 31.0;
+#endif
   mat4 M = mat4(m0, m1, m2, m3);
   vec4 w = M * vec4(aPos, 1.0);
   vec3 s = vec3(dot(m0.xyz, m0.xyz), dot(m1.xyz, m1.xyz), dot(m2.xyz, m2.xyz));
@@ -433,6 +442,10 @@ vec3 finish(vec3 c) {
 const FRAG = `#version 300 es
 precision highp float; precision highp sampler2DShadow;
 in vec3 vPos; in vec3 vNor; in vec4 vCol; flat in float vMat; in vec3 vSh;
+#ifdef FACE
+in vec3 vFace; flat in vec3 vHair;
+uniform sampler2D uPaint, uTint;
+#endif
 uniform vec3 uEye; uniform int uLights; uniform vec4 uLPos[${MAX_LIGHTS}]; uniform vec4 uLCol[${MAX_LIGHTS}];
 uniform sampler2DShadow uShadow; uniform float uShadowOn;
 uniform vec3 uLight, uUp, uDown; uniform float uLamps, uTime; // see sky.js
@@ -448,6 +461,24 @@ float grid(vec2 p, float w) { // 1 on the lines, fading out when too far away to
   vec2 l = 1.0 - smoothstep(vec2(w), vec2(w) + f * 1.2, d);
   return max(l.x, l.y) * clamp(1.4 - max(f.x, f.y) * 2.2, 0.0, 1.0);
 }
+#ifdef FACE
+vec2 onSheet(float i, vec2 p) { return (vec2(mod(i, ${SHEET}.0), floor(i / ${SHEET}.0)) + vec2(p.x, 1.0 - p.y)) / vec2(${SHEET}.0, 4.0); }
+// Paints a face on the flat front of a head, see faces.js
+vec3 withFace(vec3 skin) {
+  vec2 p = clamp(vFace.xy, 0.004, 0.996);
+  float code = vMat - 16.0;
+  vec2 eyes = onSheet(mod(code, 32.0), p), mouth = onSheet(mod(floor(code / 32.0), 32.0), p), beard = onSheet(mod(floor(code / 1024.0), 32.0), p);
+  vec4 a = texture(uPaint, eyes), b = texture(uPaint, mouth);
+  vec2 t = texture(uTint, eyes).rg, h = texture(uTint, beard).rg;
+  if (vFace.z > ${(FRONT[4] + 0.02).toFixed(4)} || vFace.x < 0.0 || vFace.x > 1.0 || vFace.y < 0.0 || vFace.y > 1.0) return skin;
+  float i = floor(code / 32768.0);
+  vec3 iris = ${IRISES.map((c, k) => `${k < IRISES.length - 1 ? `i < ${k}.5 ? ` : ''}vec3(${rgb(c).map((v) => v.toFixed(3))})`).join(' : ')};
+  skin = mix(skin, pow(vHair, vec3(2.2)), max(t.r, h.r));
+  skin = mix(skin, pow(b.rgb / max(b.a, 0.001), vec3(2.2)), b.a);
+  skin = mix(skin, pow(a.rgb / max(a.a, 0.001), vec3(2.2)), a.a);
+  return mix(skin, pow(iris, vec3(2.2)), t.g);
+}
+#endif
 float between(float v, float a, float b, float w) { return smoothstep(a - w, a + w, v) * (1.0 - smoothstep(b - w, b + w, v)); }
 void main() {
   if (vMat > 5.5 && vMat < 6.5) { // a window with nothing but sky behind it
@@ -459,6 +490,9 @@ void main() {
   vec3 base = pow(vCol.rgb, vec3(2.2));
   float glow = vCol.a, glass = 0.0;
   vec2 uv = a.y > 0.6 ? vPos.xz : a.x > a.z ? vPos.zy : vPos.xy;
+#ifdef FACE
+  base = withFace(base); glow = 0.0;
+#else
   if (vMat > 0.5 && vMat < 1.5) {
     vec2 b = uv / vec2(0.44, 0.17);
     b.x += 0.5 * mod(floor(b.y), 2.0);
@@ -509,6 +543,7 @@ void main() {
     base *= 0.88 + 0.16 * noise(uv * 2.3) + 0.08 * hash(floor(uv / 1.5));
     base *= 1.0 - 0.32 * grid(uv / 1.5, 0.012);
   }
+#endif
   float in1 = ${[BAR, POLICE, HOME, MART, BANK, LAUNDRY, ROOMS].map(indoors).reduce((a, b) => `max(${a}, ${b})`)};
 
   float sun = max(dot(n, uSun), 0.0);
@@ -577,6 +612,9 @@ export class Renderer {
     this.quality = 'high';
     this.sky = skyAt(18.3 * 60);
     this.main = this.program(VERT, FRAG);
+    // Heads get the same light as everything else, plus a face. On their own, so the rest of the city doesn't get slower.
+    const withFace = (code) => code.replace('\n', '\n#define FACE\n');
+    this.heads = this.program(withFace(VERT), withFace(FRAG));
     this.signs = this.program(SIGN_VERT, SIGN_FRAG);
     this.skyP = this.program(SKY_VERT, SKY_FRAG);
     const meshes = shapes();
@@ -587,6 +625,19 @@ export class Renderer {
     this.still = Object.fromEntries(Object.keys(meshes).map((k) => [k, new Pile()]));
     this.squares = [];
     this.seen = { set: set() }; this.shade = { set: set() };
+    // Faces stay on the graphics card's second and third shelf, so nothing else ever has to make room
+    const { paint, tint } = paintFaces();
+    gl.useProgram(this.heads.p);
+    [paint, tint].forEach((sheet, i) => {
+      gl.activeTexture(gl.TEXTURE1 + i); gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, sheet);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+      gl.generateMipmap(gl.TEXTURE_2D);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LOD, 4);
+      gl.uniform1i(this.heads.u[i ? 'uTint' : 'uPaint'], i + 1);
+    });
+    gl.activeTexture(gl.TEXTURE0);
     this.flashes = [];
     this.signList = [];
     this.emptyVao = gl.createVertexArray();
@@ -745,16 +796,7 @@ export class Renderer {
 
     const { p, u } = this.main;
     gl.useProgram(p);
-    gl.uniformMatrix4fv(u.uSunVP, false, sunVP);
     const paint = (u) => { for (const [name, v] of [['uSun', sky.sun], ['uLow', sky.low], ['uMid', sky.mid], ['uTop', sky.top], ['uGlow', sky.glow]]) gl.uniform3fv(u[name], v); };
-    paint(u);
-    gl.uniform3fv(u.uLight, sky.light);
-    gl.uniform3fv(u.uUp, sky.up);
-    gl.uniform3fv(u.uDown, sky.down);
-    gl.uniform1f(u.uLamps, sky.lamps);
-    gl.uniform1f(u.uTime, (performance.now() / 1000) % 3600);
-    gl.uniform3fv(u.uEye, eye);
-    gl.uniform1i(u.uShadow, 0);
     gl.activeTexture(gl.TEXTURE0);
     if (shadows) {
       this.gather(this.shade, sidesOf(sunVP), eye);
@@ -787,16 +829,24 @@ export class Renderer {
       const power = l.power * (l.any || l.inside ? 1 : sky.lamps);
       lc.set([l.color[0] * power, l.color[1] * power, l.color[2] * power, l.any ? 2 : l.inside ? 1 : 0], i * 4);
     });
-    gl.uniformMatrix4fv(u.uVP, false, vp);
-    gl.uniform1f(u.uShadowOn, shadows ? 1 : 0);
-    gl.uniform1i(u.uLights, near.length);
-    gl.uniform4fv(u.uLPos, lp);
-    gl.uniform4fv(u.uLCol, lc);
+    const time = (performance.now() / 1000) % 3600;
+    for (const { p, u } of [this.heads, this.main]) {
+      gl.useProgram(p);
+      gl.uniformMatrix4fv(u.uVP, false, vp); gl.uniformMatrix4fv(u.uSunVP, false, sunVP);
+      paint(u);
+      gl.uniform3fv(u.uLight, sky.light); gl.uniform3fv(u.uUp, sky.up); gl.uniform3fv(u.uDown, sky.down);
+      gl.uniform1f(u.uLamps, sky.lamps); if (u.uTime) gl.uniform1f(u.uTime, time);
+      gl.uniform3fv(u.uEye, eye);
+      gl.uniform1i(u.uShadow, 0); gl.uniform1f(u.uShadowOn, shadows ? 1 : 0);
+      gl.uniform1i(u.uLights, near.length); gl.uniform4fv(u.uLPos, lp); gl.uniform4fv(u.uLCol, lc);
+    }
     // Twice: first only how far away everything is, so the slow part (light and color) skips whatever is behind something else
     for (const paint of [false, true]) {
       gl.colorMask(paint, paint, paint, paint);
-      for (const s of [this.seen.set, this.moving]) for (const b of Object.values(s)) b.draw();
+      for (const s of [this.seen.set, this.moving]) for (const b of Object.values(s)) if (!paint || b !== this.moving.phead) b.draw();
     }
+    gl.useProgram(this.heads.p);
+    this.moving.phead.draw();
 
     gl.useProgram(this.skyP.p);
     gl.uniformMatrix4fv(this.skyP.u.uCam, false, camera);

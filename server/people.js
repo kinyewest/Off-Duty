@@ -147,17 +147,17 @@ export const TALK_LINES = {
   lost: ['Sit down.', 'Nope. Enjoy the bunk.'],
 };
 
-const SKIN = ['#f1c9a5', '#e0ac7e', '#c68b5c', '#9a6440', '#6f4529', '#f6d7be'];
-const HAIR = ['#2b1d16', '#5a3a22', '#a8702f', '#d9b36a', '#8c8c92', '#b0432e', '#3f3352'];
-const SHIRT = ['#c4513f', '#3f76a8', '#d8a23a', '#4f8a5b', '#7a4f96', '#d6d2c8', '#2f3646', '#c97a9a', '#5aa39a'];
-const PANTS = ['#2f3b57', '#4a4238', '#23232b', '#6b5b46', '#4b5a4a'];
-const STYLES = ['short', 'long', 'bald', 'cap', 'bun', 'mohawk'];
+const SKIN = ['#f1c9a5', '#e0ac7e', '#c68b5c', '#9a6440', '#6f4529', '#f6d7be', '#d9a27a', '#5a3825', '#b57a4c'];
+const HAIR = ['#2b1d16', '#5a3a22', '#a8702f', '#d9b36a', '#8c8c92', '#b0432e', '#3f3352', '#17130f', '#7a4a2a', '#e6cf9a', '#d8d6d0'];
+const SHIRT = ['#c4513f', '#3f76a8', '#d8a23a', '#4f8a5b', '#7a4f96', '#d6d2c8', '#2f3646', '#c97a9a', '#5aa39a', '#8c3b3b', '#e08a4a', '#6f8fbf', '#a9b86a'];
+const PANTS = ['#2f3b57', '#4a4238', '#23232b', '#6b5b46', '#4b5a4a', '#7a7468', '#5b2f38', '#54749a'];
+const STYLES = ['short', 'long', 'bald', 'cap', 'bun', 'mohawk', 'afro'];
 
 export function randomLook(rnd) {
   const of = (list) => list[Math.floor(rnd() * list.length)];
   return {
     skin: of(SKIN), hair: of(HAIR), shirt: of(SHIRT), pants: of(PANTS), style: of(STYLES),
-    size: Math.round((0.94 + rnd() * 0.12) * 100) / 100,
+    size: Math.round((0.91 + rnd() * 0.17) * 100) / 100,
     wide: Math.round((0.9 + rnd() * 0.35) * 100) / 100,
   };
 }
@@ -168,7 +168,7 @@ export function lookOf(name, any) {
   if (!name || name === 'Somebody') return any;
   let n = 2166136261;
   for (const c of name) n = Math.imul(n ^ c.charCodeAt(0), 16777619);
-  const own = randomLook(seededRandom(n >>> 0));
+  const own = { ...randomLook(seededRandom(n >>> 0)), seed: n >>> 0 }; // the seed picks their face, see client/models.js
   return COP_TYPE_OF[name] ? { ...own, ...UNIFORM } : own;
 }
 export const DALE_LOOK = { skin: '#e0ac7e', hair: '#8c8c92', shirt: '#5a6b4a', pants: '#3a332c', style: 'dale', size: 1.03, wide: 1.25 };

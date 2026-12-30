@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { cutPerson, weld, FRONT } from './person.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -27,7 +28,8 @@ export function readModel(file) {
   return { corners, triangles };
 }
 
-// Fits it in a box of 1 by 1 by 1 around the middle, like the other shapes, and packs it small
+// Fits it in a box of 1 by 1 by 1 around the middle, like the other shapes, and packs it small.
+// After the corners and triangles come where that middle was and how big the box was
 export function packModel({ corners, triangles }) {
   if (corners.length / 3 > 65535) throw new Error('Way too many corners');
   const low = [0, 1, 2].map((k) => corners.reduce((m, c, i) => (i % 3 === k ? Math.min(m, c) : m), Infinity));
@@ -35,15 +37,28 @@ export function packModel({ corners, triangles }) {
   const size = Math.max(...high.map((h, k) => h - low[k]));
   const at = Int16Array.from(corners, (c, i) => Math.round(((c - (low[i % 3] + high[i % 3]) / 2) / size) * 65534));
   const text = (a) => Buffer.from(a.buffer, a.byteOffset, a.byteLength).toString('base64');
-  return [text(at), text(Uint16Array.from(triangles))];
+  const short = (v) => Number(v.toFixed(5));
+  return [text(at), text(Uint16Array.from(triangles)), low.map((l, k) => short((l + high[k]) / 2)), short(size)];
 }
 
+// Everything out of one file: the person comes in parts, everything else is one thing
+export function shapesIn(name, file) {
+  const model = readModel(file);
+  return name === 'person' ? Object.fromEntries(Object.entries(cutPerson(model)).map(([part, t]) => [part, weld(t)])) : { [name]: model };
+}
+
+// Where the painted face goes on the packed head
+export const frontIn = ([, , mid, size]) => [(FRONT[0] - mid[0]) / size, (FRONT[1] - mid[1]) / size, FRONT[2] / size, FRONT[3] / size, (FRONT[4] - mid[2]) / size].map((v) => Number(v.toFixed(5)));
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  let out = '// Made by scripts/model.js out of models/. Don\'t change it by hand.\n// Each one: where the corners are, and which three make a triangle\nexport const MADE = {\n';
+  const made = {};
+  let out = '// Made by scripts/model.js out of models/. Don\'t change it by hand.\n// Each one: where the corners are, which three make a triangle, where its middle goes and how big it is\nexport const MADE = {\n';
   for (const f of fs.readdirSync(path.join(ROOT, 'models')).filter((f) => f.endsWith('.glb')).sort()) {
-    const model = readModel(fs.readFileSync(path.join(ROOT, 'models', f)));
-    out += `  ${path.basename(f, '.glb')}: ${JSON.stringify(packModel(model)).replaceAll('"', '\'').replace(',', ', ')},\n`;
-    console.log(`${f}: ${model.triangles.length / 3} triangles`);
+    for (const [name, model] of Object.entries(shapesIn(path.basename(f, '.glb'), fs.readFileSync(path.join(ROOT, 'models', f))))) {
+      const packed = made[name] = packModel(model);
+      out += `  ${name}: ${JSON.stringify(packed).replaceAll('"', '\'').replaceAll(',', ', ')},\n`;
+      console.log(`${name}: ${model.triangles.length / 3} triangles, middle ${packed[2]}, size ${packed[3]}`);
+    }
   }
-  fs.writeFileSync(path.join(ROOT, 'client', 'made.js'), `${out}};\n`);
+  fs.writeFileSync(path.join(ROOT, 'client', 'made.js'), `${out}};\n\n// The flat front of the head, in the head's own 1 by 1 by 1 box: left, bottom, width, height, and how far to the front\nexport const FRONT = ${JSON.stringify(frontIn(made.phead)).replaceAll(',', ', ')};\n`);
 }

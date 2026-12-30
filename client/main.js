@@ -75,11 +75,11 @@ function fillVolumes() {
 }
 // The bar in the settings that moves when you talk
 function showMic() {
-  const { state, why, level } = micState(), on = state === 'on' && (micTested() || !!me), put = (id, text) => { if ($(id).textContent !== text) $(id).textContent = text; };
+  const { state, why, level, name } = micState(), on = state === 'on' && (micTested() || !!me), put = (id, text) => { if ($(id).textContent !== text) $(id).textContent = text; };
   $('micBar').classList.toggle('on', on);
   $('micBar').firstChild.style.width = `${on ? Math.round(level * 100) : 0}%`;
   put('micTest', micTested() ? 'Stop' : 'Test it');
-  put('micSays', state === 'broken' ? why : !micTested() ? '' : on ? 'Say something. If the bar moves, it works' : 'Turning on your microphone...');
+  put('micSays', state === 'broken' ? why : !micTested() ? '' : on ? `Listening to ${name}. If the bar moves when you talk, it works` : 'Turning on your microphone...');
   if (state === 'on' && $('micPick').length < 2) fillMics(); // now we may know what they're called
 }
 
