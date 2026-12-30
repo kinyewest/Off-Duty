@@ -6,12 +6,23 @@ import os from 'node:os';
 import { randomInt } from 'node:crypto';
 import { Sim } from './sim.js';
 import { acceptSocket } from './ws.js';
-import { SAVE, TICK_RATE } from '../shared/config.js';
+import { NET, SAVE, TICK_RATE, VOICE } from '../shared/config.js';
 
 export const DISCOVERY_PORT = 47421;
 const LAN_PORT = 47422;
 const MAX_WRONG_CODES = 5;
-const TOKENS_PER_SECOND = 150; // most messages one player may send
+const MESSAGES = 150; // most one player may send every second, not counting their voice
+
+// Says yes that many times a second, and no to the rest. Asking too much makes the wait longer.
+function limit(perSecond) {
+  let left = perSecond, last = Date.now();
+  return () => {
+    const now = Date.now();
+    left = Math.min(perSecond, left + ((now - last) / 1000) * perSecond) - 1;
+    last = now;
+    return left >= 0;
+  };
+}
 
 export class Game {
   constructor({ discoveryPort = DISCOVERY_PORT, door = '0.0.0.0', start = 'morning', slots = null } = {}) {
@@ -79,6 +90,20 @@ export class Game {
     }
   }
 
+  // Somebody said something. In front of the sound goes who it was, and how you're hearing it.
+  passOn(id, sound) {
+    if (!this.sim) return;
+    for (const [to, how] of this.sim.hearers(id)) {
+      const link = this.links.get(to);
+      if (!link || link.behind) continue;
+      const bytes = Buffer.allocUnsafe(5 + sound.length);
+      bytes.writeUInt32LE(id, 0);
+      bytes[4] = how;
+      sound.copy(bytes, 5);
+      link.sendBytes(bytes);
+    }
+  }
+
   stop() {
     this.save();
     clearInterval(this.saver);
@@ -143,20 +168,20 @@ export class Game {
     if (!this.sim || (needCode && this.blocked(address))) return socket.destroy();
     const link = acceptSocket(req, socket);
     if (!link) return;
-    let id = null, tokens = TOKENS_PER_SECOND, last = Date.now();
+    let id = null;
+    const mayAsk = limit(MESSAGES), mayTalk = limit(VOICE.rate);
     const refuse = (why) => { link.send(JSON.stringify({ t: 'no', why })); link.close(); };
     const late = setTimeout(() => { if (!id) link.close(); }, 5000);
+    link.onbytes = (sound) => { if (id && sound.length && sound.length <= VOICE.most && mayTalk()) this.passOn(id, sound); };
     link.onmessage = (m) => {
-      const now = Date.now();
-      tokens = Math.min(TOKENS_PER_SECOND, tokens + ((now - last) / 1000) * TOKENS_PER_SECOND);
-      last = now;
-      if (--tokens < 0) return;
+      if (!mayAsk()) return;
       if (id) return this.sim?.input(id, m);
       if (m?.t !== 'hello') return link.close();
       if (needCode && m.code !== this.code) {
         this.wrongCode(address);
         return refuse('Wrong code');
       }
+      if (m.net !== NET) return refuse(m.net > NET ? 'Your friend needs to get the newest Off Duty first' : 'You need the newest Off Duty to join that game');
       // The player id is only known after joining, so hold the first messages until then.
       const waiting = [];
       const real = this.sim.send;

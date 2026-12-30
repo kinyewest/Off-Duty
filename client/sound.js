@@ -1,14 +1,19 @@
 // Every sound in the game is made up on the spot out of noise and beeps. No sound files needed.
-let ctx, master, noiseBuf, siren, music, motors = [];
-let volume = 0.7;
+import { RATE } from './flow.js';
+
+let ctx, master, voices, noiseBuf, siren, music, motors = [];
+let volume = 0.7, voiceVolume = 1;
 
 export function startSound() {
   if (ctx) { ctx.resume(); return; }
-  ctx = new AudioContext();
+  ctx = new AudioContext({ sampleRate: RATE });
   master = ctx.createGain();
   master.gain.value = volume;
-  const squash = ctx.createDynamicsCompressor();
-  master.connect(squash).connect(ctx.destination);
+  master.connect(ctx.createDynamicsCompressor()).connect(ctx.destination);
+  // Your friends go around all that, so a shotgun doesn't push them away
+  voices = ctx.createGain();
+  voices.gain.value = voiceVolume;
+  voices.connect(ctx.createDynamicsCompressor()).connect(ctx.destination);
   noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
   const d = noiseBuf.getChannelData(0);
   for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
@@ -66,6 +71,9 @@ export function engines(list, t = 0) {
 }
 
 export function setVolume(v) { volume = v; if (master) master.gain.value = v; }
+export function setVoiceVolume(v) { voiceVolume = v; if (voices) voices.gain.value = v; }
+// What voice chat (voice.js) builds on
+export const soundBox = () => (ctx ? { ctx, voices, noise: noiseBuf } : null);
 
 // Dale's jukebox only knows one song: a slow 12-bar blues.
 const CHORDS = [0, 0, 0, 0, 5, 5, 0, 0, 7, 5, 0, 7];
@@ -208,6 +216,9 @@ const SOUNDS = {
   stuck(o) { beep(o, { from: 330, end: 120, len: 0.07 }); noise(o, { from: 2400, end: 300, len: 0.05 }); },
   thwack(o) { noise(o, { from: 3800, end: 260, len: 0.1 }); beep(o, { type: 'triangle', from: 420, end: 90, len: 0.11 }); },
   snap(o) { for (const at of [0, 0.03, 0.07]) noise(o, { type: 'bandpass', from: 4200, end: 1300, len: 0.045, at }); beep(o, { type: 'square', from: 700, end: 160, len: 0.06, vol: 0.5 }); },
+  // Walkie-talkies
+  radioOn(o) { noise(o, { type: 'bandpass', from: 2600, end: 1700, len: 0.05, vol: 0.9 }); beep(o, { type: 'square', from: 1240, len: 0.07, vol: 0.16, at: 0.04 }); },
+  radioOff(o) { noise(o, { type: 'bandpass', from: 1700, end: 2700, len: 0.17, vol: 0.9 }); noise(o, { type: 'bandpass', from: 900, end: 600, len: 0.05, vol: 0.6, at: 0.16 }); },
   // How the night is going
   pills(o) { for (let i = 0; i < 6; i++) noise(o, { type: 'bandpass', from: 5200, end: 3600, len: 0.03, vol: 0.7, at: i * 0.055 }); SOUNDS.drink(o); },
   puke(o) { for (let i = 0; i < 3; i++) { beep(o, { type: 'sawtooth', from: 150 + Math.random() * 40, end: 70, len: 0.24, vol: 0.4, at: i * 0.3 }); noise(o, { type: 'bandpass', from: 900, end: 300, len: 0.28, vol: 0.8, at: 0.05 + i * 0.3 }); } SOUNDS.splash(o); },

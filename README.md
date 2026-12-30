@@ -26,6 +26,8 @@ Your friends get their things back whenever they join, as long as they use the s
 | F | Pick the lock when you're cuffed |
 | 1 2 3 or mouse wheel | Pick from the hotbar |
 | I | Inventory |
+| V | Talk to friends close by |
+| B | Talk on your walkie-talkie |
 
 | In a car | Does |
 |---|---|
@@ -34,6 +36,18 @@ Your friends get their things back whenever they join, as long as they use the s
 | Space | Handbrake |
 | H | Horn (or the siren, in a police cruiser) |
 | E | Get out, moving or not |
+
+## Voice chat
+
+- Hold V, and friends close by hear you. The farther away you are the quieter you get, and walls muffle you.
+- Hold B for the walkie-talkie. Everybody who has one on them hears you, anywhere in town. If the cops took yours,
+  or you dropped it, you're on your own. You can also hold it in your hand and click.
+- In the pause menu or the settings you can pick your microphone and test it, switch to *Always on*, turn the
+  microphone off, and change how loud each friend is.
+- The microphone stays off until you first talk, or until a friend joins if you picked *Always on*. Nothing is sent
+  while you're in another window. Voices only go to the PC that hosts the game and the friends who can hear you, and
+  nothing gets recorded.
+- Use headphones if you can.
 
 ## Days and nights
 
@@ -147,6 +161,8 @@ The first time, this downloads [Electron](https://www.electronjs.org) (159 MB), 
 - `server/people.js`, `server/smalltalk.js`: names, jobs and dialogue
 - `server/saves.js`, `server/slots.js`: what gets saved, and the 5 files it goes in. The app keeps them in
   `%LOCALAPPDATA%\OffDuty\app\saves`
+- `server/voice.js`, `client/voice.js`: who hears who, and the microphone and your friends' voices. `client/flow.js`
+  keeps voices in one piece on bad Wi-Fi, and `client/voicebox.js` runs it next to the sound card
 - `client/models.js`, `client/carmodel.js`: what people, items and cars look like. The shapes they're built from
   are in `client/gl.js`
 - `client/`: graphics, sound, controls and menus (`client/sky.js` is what the sky looks like at every hour)

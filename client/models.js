@@ -516,7 +516,12 @@ function drawHead(r, p, up, down, lean, wob, turn) {
   }
 
   // Crisp low-poly mouth
-  if (scared) {
+  if (p.voice > 0.05 && !down) {
+    // Your friends' mouths move when they talk
+    const wide = 0.085 - p.voice * 0.02, open = 0.018 + p.voice * 0.075;
+    part(r, head, 'puff', 0, -0.088, -0.14, wide, open, 0.028, '#4a1518');
+    if (p.voice > 0.3) part(r, head, 'box', 0, -0.088 + open * 0.3, -0.153, wide * 0.6, 0.012, 0.008, '#f7f3e8');
+  } else if (scared) {
     part(r, head, 'puff', 0, -0.088, -0.14, 0.068, 0.082, 0.028, '#4a1518');
   } else if (p.pose === 'sleep') {
     const s = 0.7 + Math.sin(p.t * 1.6 + p.id) * 0.4;
@@ -559,7 +564,8 @@ function drawArms(r, p, up, { down, lean, s, stride, run, wob, sits, aiming, lon
   const sleeveDark = tint(sc, 0.84);
   for (const side of p.hideArms ? [] : [-1, 1]) {
     let lift = -side * s * stride * 0.9 + breathe, bend = 0.25 + run * 1.1, out = side * 0.1, inward = 0, item = null;
-    if (sits && p.seat === 0 && !down && !(p.pose === 'call' && side > 0)) {
+    const calls = side > 0 && (p.pose === 'call' || p.pose === 'radio');
+    if (sits && p.seat === 0 && !down && !calls) {
       // Hands on the wheel
       lift = 1.33 - lean + side * Math.sin(p.wheel || 0) * 0.2; bend = 0.34; out = 0; inward = side * 0.12 + Math.cos(p.wheel || 0) * side * 0.02;
     } else if (aiming) {
@@ -571,7 +577,7 @@ function drawArms(r, p, up, { down, lean, s, stride, run, wob, sits, aiming, lon
       lift = -0.6; bend = 0.3; out = -side * 0.22;
     } else if (side > 0 && POSES_WITH_ITEMS.includes(p.pose)) {
       lift = 0.45; bend = 1.25; item = p.pose;
-    } else if (p.pose === 'call' && side > 0) {
+    } else if (calls) {
       lift = 0.85; bend = 2.15; out = 0.5; item = 'walkie';
     } else if (p.pose === 'up') {
       lift = 2.75 + Math.sin(p.t * 21 + side) * 0.04; bend = 0.35; out = side * 0.24;
@@ -614,8 +620,8 @@ function drawArms(r, p, up, { down, lean, s, stride, run, wob, sits, aiming, lon
       part(r, arm, 'hex', 0, -0.34, 0.02, 0.014, 0.26, 0.014, '#d3d8e4', { rx: 0.7, rz: side * 0.5 });
       if (side < 0) { part(r, arm, 'box', 0.06, -0.36, -0.03, 0.2, 0.012, 0.26, '#c97a9a', { rx: 0.3 }); part(r, arm, 'box', 0.06, -0.37, 0.14, 0.2, 0.2, 0.014, '#e0b03a', { rx: 0.2 }); }
     } else if (item) {
-      const hand = rotX(move(copy(arm), 0, -0.3, -0.02), -Math.PI / 2);
-      if (!LONG.includes(item)) rotX(hand, item === 'donuts' || item === 'package' ? 0.15 : item === 'cue' ? 1.05 : 0.5);
+      const hand = rotX(move(copy(arm), 0, -0.3, -0.02), calls ? -lift - bend : -Math.PI / 2); // a walkie-talkie stays upright
+      if (!LONG.includes(item) && !calls) rotX(hand, item === 'donuts' || item === 'package' ? 0.15 : item === 'cue' ? 1.05 : 0.5);
       drawItem(r, hand, item);
     }
   }

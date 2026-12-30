@@ -207,8 +207,37 @@ export function drawGoal(g, vp, which = '') {
   el.style.transform = `translate(${((x + 1) / 2) * innerWidth}px, ${((1 - y) / 2) * innerHeight}px) translate(-50%, -100%)`;
 }
 
+// ---- Voice chat -------------------------------------------------------------------------
+// The little microphone, and whoever is on the walkie-talkie right now
+export function drawVoices({ state, how, level, on, open }, names) {
+  const el = $('mic'), broken = state === 'broken';
+  show('mic', on && (how > 0 || open || broken));
+  const looks = how ? (how === 2 ? 'on radio' : 'on') : broken ? 'broken' : '';
+  if (el.className !== looks) el.className = looks;
+  if (how) el.style.setProperty('--loud', level.toFixed(2));
+  const all = names.join('\n');
+  show('air', names.length > 0);
+  if ($('air').dataset.is === all) return;
+  $('air').dataset.is = all;
+  $('air').innerHTML = names.map((n) => `<p>${icon('walkie')}${safe(n)}</p>`).join('');
+}
+// A slider for every friend, in the pause menu
+export function drawVolumes(friends, loud, change) {
+  show('volumes', friends.length > 0);
+  $('volumes').replaceChildren(...friends.map(({ name }) => {
+    const label = document.createElement('label'), input = document.createElement('input'), key = name.toLowerCase();
+    Object.assign(input, { type: 'range', min: 0, max: 2, step: 0.1 });
+    input.value = loud[key] ?? 1;
+    const say = () => { text.data = input.valueAsNumber ? name : `${name} (muted)`; }, text = document.createTextNode('');
+    input.oninput = () => { say(); change(key, input.valueAsNumber); };
+    say();
+    label.append(text, input);
+    return label;
+  }));
+}
+
 const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-export function drawStatus(me, item, tazeLeft, inv, strain, cops) {
+export function drawStatus(me, item, tazeLeft, inv, strain, cops, friends, onAir) {
   $('hp').style.width = `${me.hp}%`;
   show('vest', me.vest > 0);
   $('vestBar').style.width = `${me.vest}%`;
@@ -245,7 +274,7 @@ export function drawStatus(me, item, tazeLeft, inv, strain, cops) {
   if (item?.type === 'darts') ammo = `${'➶'.repeat(item.n || 0)}<small>${what.click}</small>`;
   if (item?.type === 'package') ammo = '<small>Agnes\'s package: don\'t let a cop see it</small>';
   else if (what?.hot) ammo = ammo.replace('</small>', '<br>Don\'t let a cop see it</small>');
-  if (item?.type === 'walkie') ammo = '<small>Walkie-talkie: coming soon</small>';
+  if (item?.type === 'walkie') ammo = onAir && friends ? 'ON AIR<small>Everybody with a walkie-talkie hears you</small>' : `<small>${friends ? 'Hold click to talk on the walkie-talkie' : 'Walkie-talkie: nobody\'s on the other end'}</small>`;
   if (item?.type === 'cuffs') ammo = '<small>Handcuffs: press E on someone</small>';
   if (['key', 'paperclip', 'hand'].includes(item?.type)) ammo = `<small>${what.name}</small>`;
   if ($('ammo').innerHTML !== ammo) $('ammo').innerHTML = ammo;
@@ -257,12 +286,12 @@ const KEYS = {
   ride: 'Mouse to look and shoot out the window · 1-3 pick an item · R reload · E get out',
   pool: 'Mouse aim · Hold click, then let go to shoot · Right click aim carefully · E stop playing',
 };
-export function drawRide(car, armed, away, pool) {
+export function drawRide(car, armed, away, pool, voice) {
   $('keys').classList.toggle('off', away);
   show('ride', !!car);
   show('ammo', !pool);
   show('hotbar', !car?.driving && !pool); // you need both hands, and it's in front of the wheel
-  const keys = KEYS[pool ? 'pool' : !car ? (armed ? 'gun' : 'walk') : car.driving ? 'drive' : 'ride'];
+  const keys = KEYS[pool ? 'pool' : !car ? (armed ? 'gun' : 'walk') : car.driving ? 'drive' : 'ride'] + (voice ? ` · ${voice}` : '');
   if ($('keys').textContent !== keys) $('keys').textContent = keys;
   if (!car) return;
   $('mph').textContent = car.mph;
@@ -296,6 +325,7 @@ export function drawTags(list, vp) {
       $('tags').append(el);
       tags.set(t.key, el);
     }
+    if (el.className !== t.kind) el.className = t.kind;
     const id = `${t.who || ''}|${t.text}`;
     if (el.dataset.id !== id) {
       el.dataset.id = id;

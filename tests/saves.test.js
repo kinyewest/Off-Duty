@@ -10,7 +10,7 @@ import { Sim } from '../server/sim.js';
 import { Game } from '../server/host.js';
 import { Slots } from '../server/slots.js';
 import { tidySave } from '../server/saves.js';
-import { CARD_LIMIT, DAY, ITEMS, PLAYER_COLORS, SAVE } from '../shared/config.js';
+import { CARD_LIMIT, DAY, ITEMS, NET, PLAYER_COLORS, SAVE } from '../shared/config.js';
 import { CELL_SPOTS, POLICE_DOOR, inBack, inBar, inCell } from '../shared/city.js';
 import { RIDE_SPOTS } from '../shared/shops.js';
 import { gapTo } from '../shared/car.js';
@@ -329,10 +329,25 @@ test('the menu can see, start and erase saves, and quitting saves the game', asy
   for (const slot of ['6', '-1', '1.5', 'x', '../1']) assert.equal((await ask(`/api/solo?slot=${encodeURIComponent(slot)}`)).status, 400, slot);
   assert.equal((await ask('/api/solo?slot=2')).status, 200);
   const ws = new WebSocket(`${address.replace('http', 'ws')}play`);
-  await new Promise((r) => { ws.onmessage = (e) => { if (JSON.parse(e.data).t === 'welcome') r(); }; ws.onopen = () => ws.send(JSON.stringify({ t: 'hello', name: 'Ann' })); });
+  await new Promise((r) => { ws.onmessage = (e) => { if (JSON.parse(e.data).t === 'welcome') r(); }; ws.onopen = () => ws.send(JSON.stringify({ t: 'hello', net: NET, name: 'Ann' })); });
   await ask('/api/erase?slot=2');
   await ask('/api/leave');
   const saved = (await ask('/api/saves')).saves;
   assert.deepEqual([saved[0], saved[1].who], [null, ['Ann']], 'you can\'t erase the one you\'re playing');
   assert.deepEqual((await ask('/api/erase?slot=2')).saves, Array(SAVE.slots).fill(null));
+});
+
+test('quitting while you\'re dead doesn\'t get an escaped prisoner out of anything', () => {
+  for (const [by, jailed] of [['cop', true], ['player', false]]) {
+    const one = play(), a = one.join('Ann', true);
+    a.evidence = [{ type: 'shotgun', ammo: 4 }];
+    a.inv.fill(null);
+    Object.assign(a, { wanted: 3, wantedUntil: 0, dead: one.sim.t, hp: 0, downBy: by });
+    const two = one.again(), b = two.join('Ann', true);
+    assert.equal(!!b.jail, jailed, by);
+    assert.ok(!have(b).includes('shotgun'), 'the cops still have it');
+    assert.ok(b.evidence.some((i) => i.type === 'shotgun'));
+    if (!jailed) assert.equal(b.wanted, 3);
+    assert.equal(b.dead, 0);
+  }
 });

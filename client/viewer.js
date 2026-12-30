@@ -229,6 +229,7 @@ const POSE_LIST = [
   { label: 'hands up', pose: 'up', speed: 0, walk: 0 },
   { label: 'cuffed', pose: 'cuffed', speed: 0, walk: 0, flags: 2 },
   { label: 'call', pose: 'call', speed: 0, walk: 0 },
+  { label: 'radio', pose: 'radio', speed: 0, walk: 0, voice: 0.7 },
   { label: 'flee', pose: 'flee', speed: 4.4, walk: 1.4 },
   { label: 'sleep', pose: 'sleep', speed: 0, walk: 0 },
   { label: 'stun', pose: 'stun', speed: 0, walk: 0, downFor: 0.4 },

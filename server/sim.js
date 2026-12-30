@@ -1,7 +1,7 @@
 // The game itself. One Sim runs on the host's PC and decides everything that matters:
 // who got hit, who's wanted, who has which item. Players only send what they're trying to do.
 import {
-  MAX_PLAYERS, PLAYER, GUNS, SHOTGUN, TASER, COP, PED, CAR, WANTED, INVENTORY, ITEMS, STARTING_ITEMS, STARTING_CASH, PLAYER_COLORS, MONEY, FRIENDS, BUZZ, DRUGS,
+  MAX_PLAYERS, NET, PLAYER, GUNS, SHOTGUN, TASER, COP, PED, CAR, WANTED, INVENTORY, ITEMS, STARTING_ITEMS, STARTING_CASH, PLAYER_COLORS, MONEY, FRIENDS, BUZZ, DRUGS,
 } from '../shared/config.js';
 import { SHOPS, DALES } from '../shared/shops.js';
 import { REGULARS, levelOf } from '../shared/town.js';
@@ -20,6 +20,7 @@ import { buzzMethods, SOBER } from './buzz.js';
 import { friendMethods } from './friends.js';
 import { mobMethods } from './mob.js';
 import { barMethods } from './bar.js';
+import { voiceMethods } from './voice.js';
 import { saveMethods, friendsFirst } from './saves.js';
 
 const SLOTS = INVENTORY.hotbar + INVENTORY.bag;
@@ -80,13 +81,13 @@ export class Sim {
       cuffing: null, heldBy: 0, struggle: 0, lost: false, picking: null,
       talk: null, noTalkUntil: 0, ran: false, jail: null, evidence: [], cleared: false,
       car: 0, seat: 0, fling: null, flungUntil: 0, rest: null, restAt: 0, upAt: null, downBy: '',
-      ...SOBER(), lookAt: 0, friends: {}, chats: {}, favors: {}, job: null, jobs: 0, pool: false, round: null,
+      ...SOBER(), lookAt: 0, friends: {}, chats: {}, favors: {}, job: null, jobs: 0, pool: false, round: null, mic: 0,
     };
     p.hair = { style: p.look.style, hair: p.look.hair };
     this.players.set(p.id, p);
     const old = this.recall(p, host && ![...this.players.values()].some((o) => o.name.toLowerCase() === this.host));
     if (!old) this.giveKit(p);
-    this.send(p.id, { t: 'welcome', id: p.id, flat: p.flat, cell: this.cellOpen, back: this.backOpen, people: [...this.npcs.values()].map((n) => this.card(n)),
+    this.send(p.id, { t: 'welcome', net: NET, id: p.id, flat: p.flat, cell: this.cellOpen, back: this.backOpen, people: [...this.npcs.values()].map((n) => this.card(n)),
       cars: [...this.cars.values(), ...this.scrapped.map((s) => s.car)].map((c) => this.carCard(c)), wall: !!this.wallDown, props: [...this.downProps.keys()] });
     this.arrive(p, old);
     this.sendInv(p);
@@ -175,6 +176,7 @@ export class Sim {
     if (!p || !m || typeof m !== 'object') return;
     if (m.t === 'move') return this.move(p, m);
     if (m.t === 'aim') { p.aim = !!m.on; return; }
+    if (m.t === 'mic') { p.mic = m.how === 1 || m.how === 2 ? m.how : 0; return; }
     if (p.dead) return;
     if (m.t === 'drive') return this.drive(p, m);
     if (m.t === 'bump') return this.bump(p, m);
@@ -323,7 +325,7 @@ export class Sim {
 
   fire(p, m) {
     const it = this.held(p), gun = GUNS[it?.type];
-    if (!it || (p.car && p.seat === 0)) return;
+    if (!it || (p.car && p.seat === 0) || this.onAir(p)) return;
     const thrown = ['darts', 'cue', 'boombox'].includes(it.type);
     if (ITEMS[it.type].click && !thrown) return this.useUp(p, it);
     if ((!gun && it.type !== 'taser' && !thrown) || (thrown && p.car)) return;
@@ -888,7 +890,7 @@ export class Sim {
     if (c.rest && c.rest !== 'work') return 'sleep';
     if (c.pool) return 'cue';
     if (this.cuffs.size && this.handsCuffed(c) === 2) return 'cuffed';
-    if (c.kind === 'player') return p2(c);
+    if (c.kind === 'player') return this.onAir(c) ? 'radio' : p2(c);
     if (c.upUntil > this.t) return 'up';
     if (c.angryUntil > this.t) return 'gun';
     if (c.state === 'call') return 'call';
@@ -944,7 +946,7 @@ export class Sim {
   }
 }
 
-Object.assign(Sim.prototype, cuffMethods, jailMethods, carMethods, nightMethods, moneyMethods, buzzMethods, friendMethods, mobMethods, barMethods, saveMethods);
+Object.assign(Sim.prototype, cuffMethods, jailMethods, carMethods, nightMethods, moneyMethods, buzzMethods, friendMethods, mobMethods, barMethods, voiceMethods, saveMethods);
 
 // What a player is holding, as other people see it.
 function p2(p) {

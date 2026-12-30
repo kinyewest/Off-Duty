@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Game, findGame } from '../server/host.js';
+import { NET } from '../shared/config.js';
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -10,7 +11,7 @@ function join(port, hello) {
     const got = [];
     const ws = new WebSocket(`ws://127.0.0.1:${port}/play`);
     const done = () => resolve({ ws, got, send: (m) => ws.send(JSON.stringify(m)), last: (t) => got.filter((m) => m.t === t).at(-1) });
-    ws.onopen = () => ws.send(JSON.stringify({ t: 'hello', ...hello }));
+    ws.onopen = () => ws.send(JSON.stringify({ t: 'hello', net: NET, ...hello }));
     ws.onmessage = (e) => { const m = JSON.parse(e.data); got.push(m); if (m.t === 'welcome' || m.t === 'no') done(); };
     ws.onclose = done;
     ws.onerror = () => {};
@@ -47,6 +48,18 @@ test('host with a code, find it, join it, see each other, leave', async () => {
     await wait(250);
     assert.deepEqual(a.last('roster').players.map((p) => p.name), ['Ann']);
     a.ws.close();
+  } finally { game.stop(); }
+});
+
+test('players with an older version hear why they can\'t join', async () => {
+  const game = new Game({ discoveryPort: 47923 });
+  game.start();
+  try {
+    const code = await game.openLan();
+    const old = await join(game.lanPort, { name: 'Old', code, net: undefined }), newer = await join(game.lanPort, { name: 'New', code, net: NET + 1 });
+    assert.match(old.last('no').why, /You need the newest/);
+    assert.match(newer.last('no').why, /Your friend needs/);
+    assert.equal(game.sim.players.size, 0);
   } finally { game.stop(); }
 });
 

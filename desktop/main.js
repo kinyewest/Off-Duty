@@ -74,8 +74,10 @@ function listenToMenu() {
 
 async function open() {
   Menu.setApplicationMenu(null); // no File/Edit/View, and no shortcuts like Ctrl+W that would close the game
-  session.defaultSession.setPermissionRequestHandler((page, what, answer) => answer(what === 'pointerLock'));
-  session.defaultSession.setPermissionCheckHandler((page, what) => what === 'pointerLock');
+  // The game gets to hold on to your mouse, and to hear you if you use the voice chat. No camera or anything else
+  const fine = (what, kinds) => what === 'pointerLock' || (what === 'media' && kinds.length > 0 && kinds.every((k) => k === 'audio'));
+  session.defaultSession.setPermissionRequestHandler((page, what, answer, more) => answer(fine(what, more?.mediaTypes || [])));
+  session.defaultSession.setPermissionCheckHandler((page, what, from, more) => fine(what, [more?.mediaType]));
   win = new BrowserWindow({
     title: 'Off Duty', width: 1280, height: 720, minWidth: 900, minHeight: 660, fullscreen: settings.full,
     backgroundColor: '#17122a', icon: path.join(import.meta.dirname, 'icon.ico'),

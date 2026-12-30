@@ -24,6 +24,7 @@ class Connection {
     this.buf = Buffer.alloc(0);
     this.open = true;
     this.onmessage = () => {};
+    this.onbytes = () => {}; // voices. Everything else is text
     this.onclose = () => {};
     this.lastHeard = Date.now();
     socket.on('data', (d) => this.read(d));
@@ -59,6 +60,7 @@ class Connection {
         try { msg = JSON.parse(body.toString('utf8')); } catch { return this.close(); }
         this.onmessage(msg);
       }
+      if (op === 2) this.onbytes(body);
     }
   }
 
@@ -75,8 +77,10 @@ class Connection {
   }
 
   send(text) { this.frame(1, Buffer.from(text)); }
+  sendBytes(bytes) { this.frame(2, bytes); }
   ping() { this.frame(9, Buffer.alloc(0)); }
   get backedUp() { return this.socket.writableLength > 512 * 1024; }
+  get behind() { return this.socket.writableLength > 32 * 1024; } // too late for a voice, but not for the rest
 
   close() {
     if (!this.open) return;

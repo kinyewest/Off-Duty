@@ -23,7 +23,7 @@ export const saveMethods = {
       cash: p.cash, debt: p.debt, frozen: p.frozen, advanced: p.advanced, vest: p.vest, lost: p.lost, drunk: p.drunk,
       friends: p.friends, favors: p.favors, jobs: p.jobs,
       wanted: p.wanted, left: p.wanted ? Math.max(0, p.wantedUntil - this.t) : 0, jail: p.jail ? Math.max(1, p.jail.until - this.t) : 0, cleared: p.cleared,
-      day: this.day, morning: this.isMorning(), at: p.dead ? null : [at.x, at.z, at.yaw],
+      day: this.day, morning: this.isMorning(), at: p.dead ? null : [at.x, at.z, at.yaw], by: p.dead ? p.downBy : '',
     };
   },
   // Leaving doesn't pay your debt, and it doesn't get you out of jail either.
@@ -56,7 +56,13 @@ export const saveMethods = {
 
   // Where you show up: at home in the morning, at the bar at night, or right where you were if time didn't move on without you
   arrive(p, old) {
-    if (old?.at && old.day === this.day && old.morning === this.isMorning()) {
+    const same = old && old.day === this.day && old.morning === this.isMorning();
+    // You left while you were dead. That doesn't change how it ends
+    if (same && !old.at) {
+      Object.assign(p, { uniform: old.uniform, wanted: old.wanted, wantedUntil: this.t + old.left, downBy: old.by });
+      return this.spawn(p);
+    }
+    if (same) {
       Object.assign(p, { uniform: old.uniform, cleared: old.cleared });
       if (old.jail) {
         p.jail = { until: this.t + old.jail };
@@ -164,7 +170,7 @@ function tidyPerson(o) {
     inv: Array.from({ length: SLOTS }, (_, i) => tidyItem(list(o.inv, SLOTS)[i])), evidence: list(o.evidence, 60).map(tidyItem).filter(Boolean),
     cash: whole(o.cash, 0, RICHEST), debt: whole(o.debt, 0, MONEY.most), frozen: o.frozen === true || o.debt >= CARD_LIMIT, advanced: whole(o.advanced, 0, 1e6), vest: num(o.vest, 0, 200),
     lost: o.lost === true, drunk: num(o.drunk, 0, 99), friends: points(o.friends), favors: points(o.favors), jobs: whole(o.jobs, 0, 9999),
-    wanted: whole(o.wanted, 0, 3), left: num(o.left, 0, 3600), jail: num(o.jail, 0, 3600), cleared: o.cleared === true, day: whole(o.day, 1, 1e6), morning: o.morning === true, at: spot(o.at),
+    wanted: whole(o.wanted, 0, 3), left: num(o.left, 0, 3600), jail: num(o.jail, 0, 3600), cleared: o.cleared === true, day: whole(o.day, 1, 1e6), morning: o.morning === true, at: spot(o.at), by: word(o.by, 16),
   };
 }
 

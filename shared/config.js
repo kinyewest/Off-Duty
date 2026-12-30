@@ -2,6 +2,7 @@
 
 export const MAX_PLAYERS = 6; // you + up to 5 friends
 export const TICK_RATE = 20;
+export const NET = 9; // goes up when players with an older version can't join anymore
 
 // The clock. It only runs in the morning and at night: work and sleep get skipped.
 // Times of day are minutes after midnight, and keep counting up past it, so 28 * 60 is 4 AM.
@@ -241,6 +242,17 @@ export const MOB = {
   boombox: 1, couch: 2, tommy: 3, // how many jobs until Agnes trusts you with these
   file: 400, // what it costs to make your police file disappear. Works even after a jailbreak
   sight: 16, // how close a cop has to be to see what you're holding
+};
+
+// ---- Talking to each other -------------------------------------------------------------
+export const VOICE = {
+  reach: 28, // how far your voice carries. A walkie-talkie works all over town
+  close: 2.5, // getting any closer than this doesn't make you louder
+  bits: 32000, // how much sound you send every second you're talking
+  piece: 0.02, // ...in pieces this long, in seconds
+  most: 400, // bytes in one piece. Anything bigger isn't a voice
+  rate: 60, // most pieces a second from one player
+  near: 1, radio: 2, // how you're hearing somebody. 3 is both at once
 };
 
 export const SAVE = {
