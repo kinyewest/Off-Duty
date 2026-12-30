@@ -11,7 +11,7 @@ const START = [['{"t":"snap"', SNAP], ['{"t":"me"', ME], ['{"t":"move"', MOVE], 
 const kindOf = (text) => START.find(([s]) => text.startsWith(s))?.[1] || 0;
 const words = new TextEncoder(), read = new TextDecoder();
 const through = async (bytes, machine) => new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(machine)).arrayBuffer());
-let packed = { text: '', bytes: null }; // everybody gets the same city, so it only needs squeezing once
+let packed = { text: '', bytes: null }; // squeezing the same thing twice would be a waste
 function pack(text) {
   if (packed.text !== text) packed = { text, bytes: through(words.encode(text), new CompressionStream('deflate-raw')) };
   return packed.bytes;

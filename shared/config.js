@@ -254,7 +254,7 @@ export const MOB = {
 
 // ---- Playing with friends somewhere else --------------------------------------------------
 export const ONLINE = {
-  meet: '', // where PCs find each other, like 'wss://offduty-meet.example.workers.dev'. See online/README.md. Empty: only on the same Wi-Fi
+  meet: 'wss://offduty-meet.tipsycity.workers.dev', // where PCs find each other. See online/README.md. Empty: only on the same Wi-Fi
 };
 
 // ---- Talking to each other -------------------------------------------------------------

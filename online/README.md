@@ -8,13 +8,15 @@ who guessed too many wrong codes in the last 15 minutes.
 - `worker.js`, `wrangler.jsonc`: running it on Cloudflare
 - `../scripts/meet.js`: running it on your own PC, to test
 
-## Putting it online
+Ours runs at `offduty-meet.tipsycity.workers.dev`, and Cloudflare updates it whenever `main` changes.
+
+## Putting up your own
 
 It fits in Cloudflare's free plan, which allows 100,000 requests a day. Joining a game takes a handful.
 
 1. Make a free account at https://dash.cloudflare.com/sign-up.
 2. Go to *Workers & Pages*, create a Worker, and pick importing a repository from GitHub. Choose this repository.
-3. Set the *root directory* to `online`. Leave the deploy command on `npx wrangler deploy`, and deploy.
+3. Under *Advanced settings*, set the *path* to `online`. Empty the build command, leave the deploy command on `npx wrangler deploy`, and deploy.
 4. You get an address like `offduty-meet.your-name.workers.dev`. Put it in `ONLINE.meet` in `shared/config.js` as
    `wss://offduty-meet.your-name.workers.dev`, and release a new version of the game.
 
