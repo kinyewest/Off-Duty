@@ -5,7 +5,8 @@ const MAGIC = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
 const MAX_MESSAGE = 4096; // players only ever send tiny messages
 
 // Turns an HTTP "upgrade" request into a connection, or returns null if it isn't a valid one.
-export function acceptSocket(req, socket) {
+// `most` is the longest message we take, and with `text` you get messages just like they came in.
+export function acceptSocket(req, socket, { most = MAX_MESSAGE, text = false } = {}) {
   const key = req.headers['sec-websocket-key'];
   if (!key || String(req.headers.upgrade).toLowerCase() !== 'websocket' || req.headers['sec-websocket-version'] !== '13') {
     socket.destroy();
@@ -15,12 +16,12 @@ export function acceptSocket(req, socket) {
   socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`);
   socket.setNoDelay(true);
   socket.setTimeout(0);
-  return new Connection(socket);
+  return new Connection(socket, most, text);
 }
 
 class Connection {
-  constructor(socket) {
-    this.socket = socket;
+  constructor(socket, most, text) {
+    Object.assign(this, { socket, most, text });
     this.buf = Buffer.alloc(0);
     this.open = true;
     this.onmessage = () => {};
@@ -47,7 +48,7 @@ class Connection {
         at = 4;
       }
       // Browsers always mask and never need to split messages this small.
-      if (!(b1 & 128) || !(b0 & 128) || len > MAX_MESSAGE) return this.close();
+      if (!(b1 & 128) || !(b0 & 128) || len > this.most) return this.close();
       if (this.buf.length < at + 4 + len) return;
       const mask = this.buf.subarray(at, at + 4);
       const body = Buffer.from(this.buf.subarray(at + 4, at + 4 + len));
@@ -55,7 +56,8 @@ class Connection {
       this.buf = this.buf.subarray(at + 4 + len);
       if (op === 8) return this.close();
       if (op === 9) this.frame(10, body);
-      if (op === 1) {
+      if (op === 1 && this.text) this.onmessage(body.toString('utf8'));
+      else if (op === 1) {
         let msg;
         try { msg = JSON.parse(body.toString('utf8')); } catch { return this.close(); }
         this.onmessage(msg);

@@ -222,9 +222,10 @@ export function drawVoices({ state, how, level, on, open }, names) {
   $('air').innerHTML = names.map((n) => `<p>${icon('walkie')}${safe(n)}</p>`).join('');
 }
 // A slider for every friend, in the pause menu
-export function drawVolumes(friends, loud, change) {
+// How loud every friend is. If it's your game you can also kick them out: `kick(id)`
+export function drawVolumes(friends, loud, change, kick) {
   show('volumes', friends.length > 0);
-  $('volumes').replaceChildren(...friends.map(({ name }) => {
+  $('volumes').replaceChildren(...friends.map(({ id, name }) => {
     const label = document.createElement('label'), input = document.createElement('input'), key = name.toLowerCase();
     Object.assign(input, { type: 'range', min: 0, max: 2, step: 0.1 });
     input.value = loud[key] ?? 1;
@@ -232,7 +233,14 @@ export function drawVolumes(friends, loud, change) {
     input.oninput = () => { say(); change(key, input.valueAsNumber); };
     say();
     label.append(text, input);
-    return label;
+    if (!kick) return label;
+    const row = document.createElement('div'), out = document.createElement('button');
+    out.textContent = 'Kick';
+    out.title = `Kick ${name} out and change the join code`;
+    // The first click only asks
+    out.onclick = () => { if (out.dataset.sure) return kick(id); out.dataset.sure = 1; out.textContent = 'Sure?'; setTimeout(() => { delete out.dataset.sure; out.textContent = 'Kick'; }, 3000); };
+    row.append(label, out);
+    return row;
   }));
 }
 

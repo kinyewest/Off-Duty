@@ -6,10 +6,10 @@ import { addIcons, fixIcons } from './icons.js';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 // "Off Duty.exe" --game-port=47499 runs a separate copy next to the normal one, for testing.
-// Add --evening to skip the first morning.
+// Add --evening to skip the first morning, or --meet=ws://127.0.0.1:47430 to test online play (scripts/meet.js).
 const port = app.commandLine.getSwitchValue('game-port');
 const HOME = path.join(process.env.LOCALAPPDATA || app.getPath('appData'), 'OffDuty', port ? `test-${port}` : 'app');
-const options = ['--saves', path.join(HOME, 'saves'), ...(port ? ['--port', port, '--only-this-pc'] : []), ...(app.commandLine.hasSwitch('evening') ? ['--evening'] : [])];
+const options = ['--saves', path.join(HOME, 'saves'), ...(port ? ['--port', port, '--only-this-pc'] : []), ...(port && app.commandLine.hasSwitch('meet') ? ['--meet', app.commandLine.getSwitchValue('meet')] : []), ...(app.commandLine.hasSwitch('evening') ? ['--evening'] : [])];
 app.setPath('userData', HOME);
 app.commandLine.appendSwitch('force_high_performance_gpu'); // laptops often have a slow graphics card and a fast one
 

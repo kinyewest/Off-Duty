@@ -1,5 +1,6 @@
 // Runs a game on this PC. Solo games stay on this PC only. Hosting opens a second door that
-// friends on the same Wi-Fi can come through, but only with the 4-digit code.
+// friends on the same Wi-Fi can come through, but only with the 4-digit code. Friends from somewhere else
+// come in through the host's own window (client/online.js), and still need the code.
 import http from 'node:http';
 import dgram from 'node:dgram';
 import os from 'node:os';
@@ -123,9 +124,9 @@ export class Game {
   }
 
   // Lets friends on the same network in. Returns the code to give them.
-  async openLan() {
+  async openLan(want) {
     if (this.code) return this.code;
-    const code = String(randomInt(0, 10000)).padStart(4, '0');
+    const code = isCode(want) ? want : anyCode();
     this.lan = http.createServer((req, res) => { res.writeHead(404); res.end(); });
     this.lan.on('upgrade', (req, socket) => {
       socket.on('error', () => {});
@@ -151,6 +152,22 @@ export class Game {
     return code;
   }
 
+  // The old code stops working. People who are in already stay in.
+  setCode(want) {
+    if (!this.code) return null;
+    this.code = isCode(want) ? want : anyCode();
+    for (const link of this.links.values()) link.send(JSON.stringify({ t: 'code', code: this.code }));
+    return this.code;
+  }
+
+  kick(id) {
+    const link = this.links.get(id);
+    if (!link || link.owner) return;
+    this.sim.tell({ t: 'note', text: `${this.sim.players.get(id)?.name} got kicked out` });
+    link.send(JSON.stringify({ t: 'kicked' }));
+    link.close();
+  }
+
   blocked(address) {
     const w = this.wrong.get(address);
     return !!w && w.count >= MAX_WRONG_CODES && Date.now() < w.until;
@@ -163,22 +180,26 @@ export class Game {
     this.wrong.set(address, { count, until: Date.now() + 60000 });
   }
 
-  connect(req, socket, { needCode }) {
-    const address = req.socket.remoteAddress;
+  // With `online` it's a friend from somewhere else. The meeting point counts their wrong codes
+  connect(req, socket, { needCode, online = false }) {
+    const address = online ? 'online' : req.socket.remoteAddress;
+    if (online && !this.code) return socket.destroy();
     if (!this.sim || (needCode && this.blocked(address))) return socket.destroy();
     const link = acceptSocket(req, socket);
     if (!link) return;
     let id = null;
+    link.owner = !needCode;
     const mayAsk = limit(MESSAGES), mayTalk = limit(VOICE.rate);
     const refuse = (why) => { link.send(JSON.stringify({ t: 'no', why })); link.close(); };
     const late = setTimeout(() => { if (!id) link.close(); }, 5000);
     link.onbytes = (sound) => { if (id && sound.length && sound.length <= VOICE.most && mayTalk()) this.passOn(id, sound); };
     link.onmessage = (m) => {
       if (!mayAsk()) return;
+      if (id && link.owner && m?.t === 'kick') return this.kick(m.id);
       if (id) return this.sim?.input(id, m);
       if (m?.t !== 'hello') return link.close();
       if (needCode && m.code !== this.code) {
-        this.wrongCode(address);
+        if (!online) this.wrongCode(address);
         return refuse('Wrong code');
       }
       if (m.net !== NET) return refuse(m.net > NET ? 'Your friend needs to get the newest Off Duty first' : 'You need the newest Off Duty to join that game');
@@ -189,7 +210,7 @@ export class Game {
       try { id = this.sim.addPlayer(m.name, !needCode); } finally { this.sim.send = real; }
       if (!id) return refuse('That game is full');
       this.links.set(id, link);
-      for (const msg of waiting) link.send(JSON.stringify(msg));
+      for (const msg of waiting) link.send(JSON.stringify(msg.t === 'welcome' ? { ...msg, owner: link.owner } : msg));
     };
     link.onclose = () => {
       clearTimeout(late);
@@ -199,6 +220,9 @@ export class Game {
     };
   }
 }
+
+const isCode = (code) => typeof code === 'string' && /^\d{4}$/.test(code);
+const anyCode = () => String(randomInt(0, 10000)).padStart(4, '0');
 
 export function listen(server, port, address) {
   return new Promise((resolve, reject) => {

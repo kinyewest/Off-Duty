@@ -13,7 +13,7 @@ The game starts in full screen. F11 switches to a window and back.
 
 **With friends:** click *Host for friends* and give them the 4-digit code. Everyone has to be on the same Wi-Fi
 and have the same version. The first time you host, Windows may ask about network access for Off Duty. Allow it
-on private networks.
+on private networks. To kick somebody out, pause and look for their name. That also changes the code.
 
 **Saves:** there are 5 slots, and the game saves by itself while you play. When you host, the save is on your PC.
 Your friends get their things back whenever they join, as long as they use the same name.
@@ -159,6 +159,7 @@ The first time, this downloads [Electron](https://www.electronjs.org) (159 MB), 
 - `server/bar.js`, `server/buzz.js`: pool, darts, and what drinks and other things do to you
 - `server/friends.js`, `server/mob.js`: making friends, hideouts, and errands for the Knitting Circle
 - `server/people.js`, `server/smalltalk.js`: names, jobs and dialogue
+- `client/online.js`, `online/`: playing with friends who aren't on your Wi-Fi. It needs [setting up](online/README.md)
 - `server/saves.js`, `server/slots.js`: what gets saved, and the 5 files it goes in. The app keeps them in
   `%LOCALAPPDATA%\OffDuty\app\saves`
 - `server/voice.js`, `client/voice.js`: who hears who, and the microphone and your friends' voices. `client/flow.js`

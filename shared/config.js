@@ -244,6 +244,11 @@ export const MOB = {
   sight: 16, // how close a cop has to be to see what you're holding
 };
 
+// ---- Playing with friends somewhere else --------------------------------------------------
+export const ONLINE = {
+  meet: '', // where PCs find each other, like 'wss://offduty-meet.example.workers.dev'. See online/README.md. Empty: only on the same Wi-Fi
+};
+
 // ---- Talking to each other -------------------------------------------------------------
 export const VOICE = {
   reach: 28, // how far your voice carries. A walkie-talkie works all over town

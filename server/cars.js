@@ -82,7 +82,7 @@ export const carMethods = {
     Object.assign(c, { car: car.id, seat, crouch: false, speed: 0 });
     this.seatPeople(car);
     if (c.kind !== 'player') return;
-    if (seat === 0) { car.n++; car.ai = null; car.by = c.id; car.heardAt = this.t; }
+    if (seat === 0) { car.n++; car.ai = null; car.by = c.id; car.heardAt = this.t; car.lag = 0; }
     this.sendRide(c);
     this.tell({ t: 'door', x: round(car.x), z: round(car.z) });
   },
@@ -197,7 +197,10 @@ export const carMethods = {
     if (!car || p.seat !== 0 || m.n !== car.n || ![m.x, m.z, m.yaw, m.vx, m.vz, m.w, m.steer].every(isNum)) return;
     const late = this.t - car.heardAt, was = { vx: car.vx, vz: car.vz };
     // Their window sends the moment they were there. Move it to our clock, so it looks smooth to everyone.
-    const age = isNum(m.at) ? clamp(this.t - m.at, -0.06, 0.1) : 0;
+    // From far away it's always a bit old. Then we only even out what changes, or cars would jump through walls.
+    const old = isNum(m.at) ? clamp(this.t - m.at, -0.06, 1) : 0;
+    car.lag = old < (car.lag ?? 0) ? old : (car.lag ?? 0) + (old - (car.lag ?? 0)) * 0.02;
+    const age = clamp(old - Math.max(0, car.lag - 0.06), -0.06, 0.15);
     const x = m.x + m.vx * age, z = m.z + m.vz * age, speed = Math.hypot(m.vx, m.vz);
     const near = speed < 45 && Math.abs(m.w) < 30 && Math.hypot(x - car.x, z - car.z) < 32 * Math.min(1, late) + 3;
     if (near) this.plow({ ...car, x, z, yaw: m.yaw, vx: m.vx, vz: m.vz }, Math.max(speed, car.fast));

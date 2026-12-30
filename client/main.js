@@ -13,6 +13,7 @@ import { skyAt } from './sky.js';
 import { drawPerson, drawHands, drawItem, drawUniform } from './models.js';
 import { mat, copy, move, rotX, rotY, rotZ, scale, perspective, lerp, lerpAngle, clamp } from './math.js';
 import { startSound, setVolume, setVoiceVolume, play, ambience } from './sound.js';
+import { hostOnline, joinOnline } from './online.js';
 import { setupVoice, voiceKey, wantsRadio, stepVoice, leaveVoice, hearFriend, micState, voiceOf, isTalking, overRadio, testMic, micTested, changeMic, listMics, peekVoice } from './voice.js';
 import { setupCars, showroom, startCars, setRide, riding, driving, stopDriving, sitDown, tilt, seated, carOf, placeCars, driveCar, bumped, pushOut, aimAtCar, ownedCars, carMessages, poseCars, drawCars, hearCars, carHud, peekCars } from './cars.js';
 import { barMessages, clearBar, leaveTable, aimPool, stepPool, playPool, poolCamera, drawTable, drawDarts, dartTags, drawBooms, peekBar } from './bar.js';
@@ -22,7 +23,7 @@ import { $, setupBag, drawSlots, resetBag, feed, big, blackout, drawStatus, draw
 import { setupShop, openShop, closeShop, shopping, shopKey } from './shop.js';
 import { busy, cuffing, cuffTarget, talkingTo, stopGames, startCuff, endCuff, drawCuffing, aimCuff, startPick, pressPick, startTalk, gameKey, stepGames, peek } from './games.js';
 
-const DELAY = 0.1; // others are drawn a blink in the past so they move smoothly
+const DELAY = [0.1, 0.45]; // others are drawn a blink in the past so they move smoothly. Longer if the connection is bumpy
 const debug = new URLSearchParams(location.search).has('debug');
 const city = buildCity();
 let gfx;
@@ -69,7 +70,7 @@ async function fillMics() {
   $('micPick').value = names.includes(settings.mic) ? settings.mic : '';
 }
 function fillVolumes() {
-  drawVolumes(me ? [...roster.values()].filter((p) => p.id !== me.id) : [], settings.loud, (key, v) => { settings.loud[key] = v; save(); });
+  drawVolumes(me ? [...roster.values()].filter((p) => p.id !== me.id) : [], settings.loud, (key, v) => { settings.loud[key] = v; save(); }, me?.owner && kick);
 }
 // The bar in the settings that moves when you talk
 function showMic() {
@@ -100,7 +101,7 @@ let ws = null, screen = 'menu'; // menu, play, bag, shop, pause
 let me = null; // you
 let people = new Map(); // everyone else: id -> { card, look, now, ... }
 let roster = new Map();
-let snaps = [], clockGap = null, items = [];
+let snaps = [], clockGap = null, delay = DELAY[0], bumpy = 0, items = [];
 const EMPTY = { slots: [], sel: 0, cash: 0, card: 0, whose: '', debt: 0, frozen: false };
 let inv = EMPTY, status = null;
 let effects = [], bubbles = new Map(), aimed = null, left = false;
@@ -111,9 +112,9 @@ let shake = 0, links = [], strain = 0, cellOpen = false, doorSlide = 0, backOpen
 const MENU_SKY = skyAt(18.3 * 60);
 setupCars({ city, send: (m) => send(m), burst: (...a) => burst(...a), hear: (x, z) => (me ? hear(x, z) : { d: 999, pan: 0 }), jolt: (hard) => { shake = Math.max(shake, Math.min(2, hard * 0.11)); } });
 
-function newMe({ id, flat }) {
+function newMe({ id, flat, owner }) {
   return {
-    id, flat, bedYaw: 0, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, grounded: true, tp: -1, crouch: 0, walk: 0,
+    id, flat, owner, bedYaw: 0, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, grounded: true, tp: -1, crouch: 0, walk: 0,
     sel: 0, fireAt: 0, tazeAt: 0, reloadAt: 0, kick: 0, ads: 0, lower: 1, item: null, swayX: 0, swayY: 0, recoil: 0,
     look: { shirt: '#d8553f', skin: '#e0ac7e' }, aiming: false, useAt: 0, use: 0, side: 0, low: 1, pull: 0, pulling: false, onAir: false, air: 0,
   };
@@ -133,6 +134,41 @@ async function choose(how) {
   if (!saves) return start(how);
   openSlots(how === 'solo' ? 'Play solo' : 'Host for friends', saves, { play: (slot) => start(how, slot), erase: async (slot) => (await api(`/api/erase?slot=${slot}`)).saves });
 }
+// ---- Friends from anywhere, see online.js. The code on your screen works for them and for friends on your Wi-Fi ----
+let door = null, kicked = false;
+function showCode(code) {
+  $('code').hidden = !code;
+  if (!code) return;
+  const b = document.createElement('b');
+  b.textContent = code;
+  $('code').replaceChildren(door && !door.up ? 'Join code (Wi-Fi only)' : 'Join code', b);
+}
+// Asks the meeting point for a code. Gives up waiting after a few seconds, but keeps trying while you play.
+function openDoor(address) {
+  return new Promise((resolve) => {
+    const mine = door = { up: false, code: '' };
+    const wait = setTimeout(resolve, 5000);
+    Object.assign(mine, hostOnline(address, {
+      code: async (code) => {
+        if (door !== mine) return;
+        Object.assign(mine, { up: true, code });
+        clearTimeout(wait);
+        resolve(code);
+        if (mine.open) { await api(`/api/code?code=${code}`); showCode(code); }
+      },
+      trouble: () => { mine.up = false; resolve(); if (mine.open && door === mine) showCode(mine.code); },
+    }));
+  });
+}
+api('/api/online').then(({ meet }) => { if (meet) $('where').textContent = 'Friends can join from anywhere with your code.'; }, () => {});
+function closeDoor() { door?.close(); door = null; }
+addEventListener('pagehide', () => { closeDoor(); ws?.close(); }); // say goodbye, or your friends wait 15 seconds for you
+// Kicking somebody also changes the code, or they'd be right back
+async function kick(id) {
+  send({ t: 'kick', id });
+  if (door?.up) door.newCode(); else await api('/api/code');
+}
+
 async function start(how, slot = 0) {
   startSound();
   settings.name = $('name').value.trim();
@@ -141,38 +177,45 @@ async function start(how, slot = 0) {
   const buttons = document.querySelectorAll('#menu button');
   buttons.forEach((b) => { b.disabled = true; });
   try {
-    let url = `ws://${location.host}/play`, code;
+    let to = `ws://${location.host}/play`, code;
+    const { meet } = how === 'solo' ? {} : await api('/api/online');
     if (how === 'solo') await api(`/api/solo?slot=${slot}`);
-    if (how === 'host') { note('Opening your game to the Wi-Fi...'); code = (await api(`/api/host?slot=${slot}`)).code; }
+    closeDoor();
+    if (how === 'host') {
+      note('Opening your game to your friends...');
+      code = (await api(`/api/host?slot=${slot}&code=${(meet && await openDoor(meet)) || ''}`)).code;
+      if (door) {
+        door.open = true;
+        if (!door.up) { door.code = code; door.want(code); } else if (door.code !== code) ({ code } = await api(`/api/code?code=${door.code}`)); // it came in just now
+      }
+    }
     if (how === 'join') {
       code = $('joinCode').value.trim();
       if (!/^\d{4}$/.test(code)) throw new Error('Type the 4-digit code your friend sees.');
       note('Looking for that game...');
-      const g = await api(`/api/find?code=${code}`);
-      url = `ws://${g.host}:${g.port}/play`;
+      const near = await api(`/api/find?code=${code}${meet ? '&quick=1' : ''}`).catch((e) => { if (!meet) throw e; });
+      to = near ? `ws://${near.host}:${near.port}/play` : await joinOnline(meet, code);
     }
-    await connect(url, code);
-    $('code').hidden = !code;
-    if (code) {
-      $('code').textContent = 'Join code';
-      const b = document.createElement('b');
-      b.textContent = code;
-      $('code').append(b);
-    }
+    await connect(to, code);
+    showCode(code);
+    if (door && !door.up) feed('Couldn\'t get online. For now, only friends on your Wi-Fi can join');
     note('');
   } catch (e) {
+    closeDoor();
     note(e.message);
   } finally {
     buttons.forEach((b) => { b.disabled = false; });
   }
 }
-function connect(url, code) {
+// `to` is an address, or somebody we're already connected to
+function connect(to, code) {
   return new Promise((resolve, reject) => {
-    const sock = new WebSocket(url);
+    const sock = typeof to === 'string' ? new WebSocket(to) : to;
     sock.binaryType = 'arraybuffer';
     let joined = false, why = 'Could not connect to that game.';
     const giveUp = setTimeout(() => sock.close(), 6000);
-    sock.onopen = () => sock.send(JSON.stringify({ t: 'hello', net: NET, name: settings.name, code }));
+    const hello = () => sock.send(JSON.stringify({ t: 'hello', net: NET, name: settings.name, code }));
+    if (sock.readyState === 1) hello(); else sock.onopen = hello;
     sock.onmessage = (e) => {
       if (typeof e.data !== 'string') { if (ws === sock) hearFriend(e.data); return; }
       const m = JSON.parse(e.data);
@@ -191,7 +234,7 @@ function connect(url, code) {
     sock.onclose = () => {
       clearTimeout(giveUp);
       if (!joined) return reject(new Error(why));
-      if (ws === sock) toMenu(left ? '' : 'Lost the connection to the game.');
+      if (ws === sock) toMenu(kicked ? 'You got kicked out of that game.' : left ? '' : 'Lost the connection to the game.');
     };
   });
 }
@@ -201,7 +244,7 @@ function enter(m) {
   me = newMe(m);
   people = new Map(m.people.map((p) => [p.id, person(p)]));
   roster.clear(); bubbles.clear();
-  snaps = []; clockGap = null; items = []; effects = []; status = null; left = false;
+  snaps = []; clockGap = null; delay = DELAY[0]; bumpy = 0; items = []; effects = []; status = null; left = kicked = false;
   links = []; strain = 0; upAt = 0; inv = EMPTY;
   friends = new Map(); jobsDone = 0; records = {}; loves = []; tipped = false;
   stopGames();
@@ -219,6 +262,7 @@ function enter(m) {
   setScreen('play');
 }
 function toMenu(text) {
+  closeDoor();
   ws = null; me = null; status = null;
   keys.clear();
   stopGames();
@@ -246,6 +290,8 @@ const hear = (x, z) => {
 };
 const at = (id) => (id === me.id ? me : people.get(id));
 const on = {
+  code(m) { showCode(m.code); },
+  kicked() { left = true; kicked = true; },
   roster(m) {
     roster = new Map(m.players.map((p) => [p.id, p]));
     for (const p of m.players) {
@@ -264,12 +310,21 @@ const on = {
     const gap = m.at - now();
     // Trust the quickest messages; slow ones just had a bad trip.
     clockGap = clockGap === null || Math.abs(gap - clockGap) > 0.5 ? gap : gap > clockGap ? lerp(clockGap, gap, 0.3) : lerp(clockGap, gap, 0.01);
-    snaps.push({ at: m.at, people: new Map(m.people.map((p) => [p[0], p])), cars: new Map(m.cars.map((c) => [c[0], c])), booms: m.booms });
+    // How far back do we need to be to always have the next one in time?
+    let i = snaps.length;
+    while (i > 0 && snaps[i - 1].at > m.at) i--; // over the internet a newer one can overtake it
+    const latest = i === snaps.length;
+    if (i) bumpy = Math.max(bumpy - 0.0005, Math.min(0.5, clockGap - gap + m.at - snaps[i - 1].at));
+    snaps.splice(i, 0, { at: m.at, people: new Map(m.people.map((p) => [p[0], p])), cars: new Map(m.cars.map((c) => [c[0], c])), booms: m.booms });
     if (snaps.length > 30) snaps.shift();
+    if (!latest) return;
     items = m.items;
     links = m.links;
     const alive = snaps.at(-1).people;
-    for (const [id, p] of people) if (p.card.kind !== 'player' && !alive.has(id) && snaps.length > 3) people.delete(id);
+    for (const [id, p] of people) {
+      p.missed = alive.has(id) ? 0 : (p.missed || 0) + 1; // news about somebody new can overtake the first time we see them
+      if (p.card.kind !== 'player' && p.missed > 8 && snaps.length > 3) people.delete(id);
+    }
   },
   me(m) { status = m; },
   inv(m) {
@@ -606,7 +661,7 @@ function tryFire(t) {
   const d = facing(), spread = gun ? (0.012 + Math.hypot(me.vx, me.vz) * 0.004 + (me.grounded ? 0 : 0.03)) * (1 - me.ads * 0.85) : 0;
   for (let i = 0; i < 3; i++) d[i] += (Math.random() - 0.5) * 2 * spread;
   const l = Math.hypot(...d);
-  send({ t: 'fire', d: d.map((v) => v / l), at: clockGap === null ? undefined : now() + clockGap - DELAY });
+  send({ t: 'fire', d: d.map((v) => v / l), at: clockGap === null ? undefined : now() + clockGap - delay });
   play(it.type, null, 0.8);
   muzzleFlash(muzzle(me, true), it.type);
   me.kick = 1;
@@ -734,7 +789,7 @@ function tugOnCuffs(dt, sprinting) {
 // The two messages from the host on either side of what's on screen now, and how far along we are.
 function between() {
   if (clockGap === null || !snaps.length) return null;
-  const t = now() + clockGap - DELAY;
+  const t = now() + clockGap - delay;
   let i = snaps.length - 1;
   while (i > 0 && snaps[i].at > t) i--;
   const a = snaps[i], b = snaps[Math.min(i + 1, snaps.length - 1)];
@@ -1044,6 +1099,7 @@ function frame(ms) {
     gfx.draw({ camera, projection });
     return;
   }
+  delay += clamp(clamp(bumpy + 0.03, ...DELAY) - delay, -0.05 * dt, 0.15 * dt); // slowly, so nobody notices
   const moment = between();
   if (moment) placeCars(moment.a, moment.b, moment.k, dt, t);
   talk(dt);

@@ -347,7 +347,7 @@ export class Sim {
     }
     const eye = p.y + (p.crouch ? PLAYER.crouchEye : PLAYER.eye);
     // Check against where everyone was on the shooter's screen, so lag doesn't eat your shots.
-    const when = isNum(m.at) ? Math.max(this.t - 0.4, Math.min(this.t, m.at)) : this.t;
+    const when = isNum(m.at) ? Math.max(this.t - 0.6, Math.min(this.t, m.at)) : this.t;
     const me = p.car ? this.pastPosition(p, when) : p; // out of a moving car, that includes you
     if (it.type === 'shotgun') this.blast(p, me.x, eye - p.y + me.y, me.z, d, when);
     else this.shoot(p, it.type, me.x, eye - p.y + me.y, me.z, d, when);
@@ -922,11 +922,11 @@ export class Sim {
   status(p) {
     const hands = this.handsCuffed(p), a = hands ? this.anchor(p) : null;
     return {
-      day: this.day, clock: round(this.clock), goal: this.goalOf(p), uniform: p.uniform,
+      t: 'me', day: this.day, clock: round(this.clock), goal: this.goalOf(p), uniform: p.uniform,
       rest: p.rest ? { how: p.rest, wait: this.stillUp().map((o) => o.name) } : 0,
       hold: p.talk ? 'talk' : p.heldBy ? 'cuff' : p.rest ? 'rest' : p.pool ? 'pool' : '', cuff: hands ? { hands, at: a && [round(a.x), round(a.z), a.id, a.max] } : 0,
       leash: p.cuffing ? 0 : this.leashOf(p)?.a || 0, jail: p.jail ? Math.max(1, Math.ceil(p.jail.until - this.t)) : 0, lost: p.lost,
-      t: 'me', hp: Math.ceil(p.hp), wanted: p.wanted, hot: p.wanted > 0 && this.t - p.seenAt < WANTED.lostAfter,
+      hp: Math.ceil(p.hp), wanted: p.wanted, hot: p.wanted > 0 && this.t - p.seenAt < WANTED.lostAfter,
       left: p.wanted && p.wanted < 3 ? Math.ceil(p.wantedUntil - this.t) : 0,
       dead: p.dead ? Math.max(0, round(p.dead + PLAYER.respawn - this.t)) : 0,
       drunk: Math.ceil(p.drunk), high: Math.ceil(p.high), out: p.out ? Math.max(0.1, round(p.out - this.t)) : 0, slow: Math.max(0, Math.ceil(p.slowUntil - this.t)), head: Math.max(0, Math.ceil(p.headUntil - this.t)),

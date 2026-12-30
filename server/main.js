@@ -3,6 +3,7 @@
 //   node server/main.js --port 47420
 // With --only-this-pc nobody else on the Wi-Fi can join, so Windows doesn't ask about the firewall.
 // With --evening the first day starts at the bar, for when you don't feel like going to work.
+// With --meet <address> friends meet somewhere else than what's in shared/config.js. See scripts/meet.js.
 // With --saves <folder> there are 5 save slots, and that's where they go.
 import http from 'node:http';
 import fs from 'node:fs';
@@ -10,6 +11,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Game, listen, findGame } from './host.js';
 import { Slots } from './slots.js';
+import { ONLINE } from '../shared/config.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml' };
@@ -40,12 +42,14 @@ const server = http.createServer(async (req, res) => {
       if (url.pathname === '/api/saves') return reply(200, { saves: slots?.list() || null });
       if (url.pathname === '/api/erase') { if (slot && !(game.sim && game.slot === slot)) slots.erase(slot); return reply(200, { saves: slots?.list() || null }); }
       if (url.pathname === '/api/solo') { game.start(slot); return reply(200, { ok: true }); }
-      if (url.pathname === '/api/host') { game.start(slot); return reply(200, { code: await game.openLan() }); }
+      if (url.pathname === '/api/online') return reply(200, { meet: option('--meet') ?? ONLINE.meet });
+      if (url.pathname === '/api/host') { game.start(slot); return reply(200, { code: await game.openLan(url.searchParams.get('code')) }); }
+      if (url.pathname === '/api/code') return reply(200, { code: game.setCode(url.searchParams.get('code')) });
       if (url.pathname === '/api/leave') { game.stop(); return reply(200, { ok: true }); }
       if (url.pathname === '/api/find') {
         const code = url.searchParams.get('code') || '';
         if (!/^\d{4}$/.test(code)) return reply(400, { error: 'Codes are 4 digits' });
-        const found = await findGame(code);
+        const found = await findGame(code, { wait: url.searchParams.has('quick') ? 1200 : 2500 });
         return found ? reply(200, found) : reply(404, { error: 'No game with that code on this Wi-Fi' });
       }
       return reply(404, { error: 'not found' });
@@ -64,8 +68,9 @@ const server = http.createServer(async (req, res) => {
 
 server.on('upgrade', (req, socket) => {
   socket.on('error', () => {});
-  if (!ours(req) || req.url !== '/play') return socket.destroy();
-  game.connect(req, socket, { needCode: false });
+  if (!ours(req) || !['/play', '/friend'].includes(req.url)) return socket.destroy();
+  const online = req.url === '/friend';
+  game.connect(req, socket, { needCode: online, online });
 });
 
 port = await listen(server, Number(option('--port') ?? 47420), '127.0.0.1');
