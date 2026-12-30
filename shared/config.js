@@ -2,7 +2,7 @@
 
 export const MAX_PLAYERS = 6; // you + up to 5 friends
 export const TICK_RATE = 20;
-export const NET = 10; // goes up when players with an older version can't join anymore
+export const NET = 11; // goes up when players with an older version can't join anymore
 
 // The city is big, so people nobody can see move to where somebody can. Distances from the closest player.
 export const CROWD = {
@@ -97,17 +97,23 @@ export const COP = {
   shift: 15, // seconds between them walking out of the station
   hp: 120,
   walk: 1.6,
-  run: 5.3,
-  sight: 38,
-  fov: Math.cos((65 * Math.PI) / 180), // sees 65 degrees to each side
-  closeSense: 5, // notices a wanted player this close, even from behind
+  run: 4.9,
+  sight: 28,
+  knows: 13, // ...but one who isn't chasing you yet has to be this close to recognize you
+  aim: 1.8, // seconds before the first shot
+  chasers: 5, // more than this don't join in, unless you run right into them
+  shooters: 2, // only this many shoot at once. The rest just yell
+  radio: 70, // once one of them sees you, everybody this close joins in
+  fov: Math.cos((55 * Math.PI) / 180), // sees 55 degrees to each side
+  closeSense: 3.5, // notices a wanted player this close, even from behind
+  ears: 9, // turns around if you do something bad this close
   grabRange: 1.5,
-  grabTime: 1.0,
-  gunRange: 22,
-  gunCooldown: 1.0,
-  gunDamage: 13,
+  grabTime: 1.7,
+  gunRange: 18,
+  gunCooldown: 1.4,
+  gunDamage: 9,
   taserRange: 6.5,
-  taserCooldown: 6,
+  taserCooldown: 9,
   respawn: 25,
 };
 
@@ -116,16 +122,17 @@ export const PED = {
   hp: 70,
   walk: 1.35,
   run: 4.4,
-  witnessRange: 28,
-  callDelay: [4, 7], // how long a witness runs before phoning the cops
-  callTime: 3, // how long the call takes (your window to stop it)
+  witnessRange: 17,
+  callDelay: [8, 12], // how long a witness runs before phoning the cops
+  callTime: 5, // how long the call takes (your window to stop it)
   respawn: 18,
 };
 
 export const WANTED = {
-  duration: 600, // 10 minutes, restarts whenever a cop sees you
-  lostAfter: 4, // cops stop knowing exactly where you are after this
-  searchTime: 20,
+  duration: 75, // seconds, restarts whenever a cop sees you
+  worse: 120, // ...if you shot somebody
+  lostAfter: 2.5, // cops stop knowing exactly where you are after this
+  searchTime: 10,
 };
 
 export const CUFFS = {
@@ -142,8 +149,8 @@ export const CUFFS = {
 };
 
 export const JAIL = {
-  sentence: 180, // how long until they let you go on their own
-  extra: 60, // ...and how much longer if they found something on you that you shouldn't have
+  sentence: 120, // how long until they let you go on their own
+  extra: 40, // ...and how much longer if they found something on you that you shouldn't have
   morning: 25, // ...and how long you still have to sit there if you slept it off
   doorOpen: 12, // the cell door swings shut again after this
   rebuild: 100, // how long the hole in the wall stays after someone drives through it
@@ -154,6 +161,9 @@ export const TALK = {
   seconds: 10, // to pick an answer
   bribe: 20,
   bigBribe: 100, // if you shot somebody
+  hugeBribe: 250, // if you broke out of jail
+  lookAway: 40, // to a cop who isn't after you yet
+  blind: 180, // how long a cop you paid sees nothing at all
   retry: 20, // how long a cop ignores you after a bad attempt from the cell
   shoveTime: 1.8,
 };
@@ -280,7 +290,10 @@ export const PLAYER_COLORS = ['#d8553f', '#3f86c4', '#e0b03a', '#53a05f', '#9458
 
 export const UNIFORM = { shirt: '#2b3f73', pants: '#1d2540', style: 'police' };
 
-export const INVENTORY = { hotbar: 3, bag: 9 };
+// `stash` is the slot number of your prison wallet. It comes after all the pockets, and cops never look there.
+export const INVENTORY = { hotbar: 3, bag: 9, stash: 12 };
+// What it takes to make a cop forget about you
+export const bribePrice = (wanted) => [TALK.lookAway, TALK.bribe, TALK.bigBribe, TALK.hugeBribe][wanted];
 
 // `click` is what clicking does while you're holding it, for things that aren't weapons.
 export const ITEMS = {

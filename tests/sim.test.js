@@ -100,7 +100,7 @@ test('a crime a cop sees gets you wanted; one nobody sees does not', () => {
   for (const seen of [true, false]) {
     const { sim, ps: [p], put, shoot } = setup();
     const ped = sim.addNpc('ped', { x: 5, z: Z }), cop = sim.addNpc('cop', { x: seen ? 14 : -40, z: seen ? Z : -36 });
-    put(p, 0, Z); put(ped, 5, Z); put(cop, cop.x, cop.z);
+    put(p, 0, Z); put(ped, 5, Z); put(cop, cop.x, cop.z, Math.PI / 2);
     shoot(p, ped, 1.62);
     assert.ok(ped.dead);
     assert.equal(p.wanted, seen ? 2 : 0);
@@ -159,7 +159,7 @@ test('cops shoot back at killers', () => {
   assert.ok(log.some((m) => m.t === 'hurt' && m.id === p.id));
 });
 
-test('hiding: cops lose you, but you stay wanted for 10 minutes', () => {
+test('hiding: cops lose you, but you stay wanted for a while', () => {
   const { sim, ps: [p], put, run } = setup();
   put(p, 0, Z);
   sim.report(p, 1);

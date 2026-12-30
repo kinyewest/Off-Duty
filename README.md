@@ -24,7 +24,7 @@ Your friends get their things back whenever they join, as long as they use the s
 | Left / right click | Use what's in your hand / aim |
 | E, Q, R | Interact, drop, reload |
 | F | Pick the lock when you're cuffed |
-| 1 2 3 or mouse wheel | Pick from the hotbar |
+| 1 2 3 or mouse wheel | Pick from the hotbar. The same number again, or H, puts it away |
 | I | Inventory |
 | M | Map. Click it to put a pin somewhere |
 | V | Talk to friends close by |
@@ -108,7 +108,7 @@ Your friends get their things back whenever they join, as long as they use the s
 | BAIL BONDS | Gets a friend out of jail |
 | FIRST TIPSY BANK | Pay back your card, or get cash from it |
 | CHOP SHOP AUTO (cash) | Buys any car you leave out front |
-| CASH 4 STUFF (cash) | Buys your gear |
+| CASH 4 STUFF (cash) | Buys your gear. Across Badge St from the station |
 | VINNY'S MEATS (cash) | Buys hands |
 | BURGER MORGUE | Hot dogs, coffee and donuts. No burgers |
 | GROUNDS FOR ARREST | Coffee and donuts, downtown |
@@ -138,9 +138,16 @@ players are, so it's busy everywhere.
 - Cuffing someone gives you the key. Press E on them again to let them out.
 - Cuffed to something? Pick the lock with F. Sprint against it for too long and your hand comes off:
   pick it up and take it to the hospital.
-- When a cop catches you, talk your way out. Every cop has a weakness, and their first line hints at it.
+- Every cop takes a bribe. Press E on one while they're after you and everybody calls it off: $20, $100 if you shot
+  somebody, $250 if you broke out of jail. Hold your wallet and press E on a cop who isn't after you, and for $40 that
+  one won't notice a thing for 3 minutes.
+- When a cop catches you, you can pay, or talk your way out. Every cop has a weakness, and their first line hints at it.
+- The cops lose you when nobody has seen you for a few seconds. Stay out of sight for a minute or two and they give up.
+- The slot at the bottom of your inventory is your prison wallet. It fits one thing, and it stays there when you go to
+  jail. A paperclip is a good idea. So is your real wallet, because then you keep your cash too.
 - In the cell you can talk to a passing cop, pick the lock with a paperclip, wait it out, or have a friend
-  open it from outside (with their hands, or with a car). Your things are in the evidence locker.
+  open it from outside (with their hands, or with a car). Your things are in the evidence
+  room, down the hallway behind the desks. That hallway also has a back door.
 
 ## Make it yourself
 
@@ -161,6 +168,7 @@ The first time, this downloads [Electron](https://www.electronjs.org) (159 MB), 
 - `shared/map.js`: where the streets, lanes and blocks are. `shared/districts.js` builds what's on the blocks
 - `shared/city.js`, `shared/home.js`: the old town in the middle, and the building everybody lives in
 - `shared/near.js`: quickly finds the walls close to something
+- `shared/station.js`: the police station, room by room
 - `shared/shops.js`: every store, who runs it and what things cost
 - `shared/car.js`: how cars drive and crash
 - `shared/town.js`, `shared/rooms.js`: who's always in the same spot, and the hideouts behind their doors

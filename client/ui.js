@@ -52,7 +52,7 @@ let slots = [], picked = -1, drag = null, onSwap = () => {};
 
 export function setupBag(swap) {
   onSwap = swap;
-  for (const id of ['bagHot', 'bagRest']) {
+  for (const id of ['bagHot', 'bagRest', 'bagStash']) {
     $(id).addEventListener('pointerdown', (e) => {
       const from = slotOf(e.target);
       if (from >= 0) { e.preventDefault(); drag = { from, x: e.clientX, y: e.clientY, moved: false }; }
@@ -92,7 +92,8 @@ const slotHtml = (i, sel) => {
 };
 let lastSel = 0;
 export function drawSlots(inv, sel) {
-  slots = inv.slots;
+  slots = [...inv.slots];
+  slots[INVENTORY.stash] = inv.stash || null;
   lastSel = sel;
   $('hotbar').innerHTML = [0, 1, 2].map((i) => slotHtml(i, sel).replace('<button type="button"', '<div').replace('</button>', '</div>')).join('');
   $('money').textContent = `${dollars(inv.cash)} cash · ${plastic(inv)}`;
@@ -119,7 +120,8 @@ export function pop(amount) {
 function drawBag() {
   const n = INVENTORY.hotbar;
   $('bagHot').innerHTML = slots.slice(0, n).map((_, i) => slotHtml(i, lastSel)).join('');
-  $('bagRest').innerHTML = slots.slice(n).map((_, i) => slotHtml(i + n, -1)).join('');
+  $('bagRest').innerHTML = slots.slice(n, INVENTORY.stash).map((_, i) => slotHtml(i + n, -1)).join('');
+  $('bagStash').innerHTML = slotHtml(INVENTORY.stash, -1);
 }
 export function resetBag() { picked = -1; drag?.ghost?.remove(); drag = null; }
 
@@ -257,6 +259,7 @@ export function drawStatus(me, item, tazeLeft, inv, strain, cops, friends, onAir
     $('wanted').classList.toggle('cool', !me.hot);
     $('stars').textContent = ['', 'WANTED', 'WANTED: ARMED & DANGEROUS', 'ESCAPED PRISONER'][me.wanted];
     $('heat').textContent = me.hot ? 'Cops know where you are' : me.wanted >= 3 ? 'They lost you. Stay out of sight' : `They lost you. Lay low for ${clock(me.left)}`;
+    if (me.hot) $('heat').textContent += '. Run, or press E on a cop to bribe them';
   }
   const bar = strain > 0.05 ? strain : me.grab || me.rob, robbing = strain <= 0.05 && !me.grab;
   show('grab', bar > 0.02);
@@ -288,8 +291,8 @@ export function drawStatus(me, item, tazeLeft, inv, strain, cops, friends, onAir
   if ($('ammo').innerHTML !== ammo) $('ammo').innerHTML = ammo;
 }
 const KEYS = {
-  walk: 'WASD move · Shift run · Space jump · C crouch · E interact · Q drop · I inventory · M map · R reload',
-  gun: 'Click shoot · Right click aim, and rob people up close · R reload · E interact · Q drop · I inventory · M map · Shift run',
+  walk: 'WASD move · Shift run · Space jump · C crouch · E interact · Q drop · H empty hands · I inventory · M map · R reload',
+  gun: 'Click shoot · Right click aim, and rob people up close · R reload · E interact · Q drop · H put it away · I inventory · M map · Shift run',
   drive: 'W gas · S brake and reverse · A/D steer · Space handbrake · H horn · E get out',
   ride: 'Mouse to look and shoot out the window · 1-3 pick an item · R reload · E get out',
   pool: 'Mouse aim · Hold click, then let go to shoot · Right click aim carefully · E stop playing',

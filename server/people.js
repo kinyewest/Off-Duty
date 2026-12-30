@@ -110,12 +110,20 @@ export const SHOP_LINES = {
   loser: 'Nothing. That\'s how they get you.',
 };
 
-// How each cop thinks. `likes` scores what you say to them, and `hint` is how you can tell.
+// When you slip them some cash
+export const BRIBE_LINES = {
+  took: ['Never saw you before in my life.', 'What crime? I see no crime.', 'Dispatch? False alarm. Yep. Just a raccoon.', 'My kid needs braces. GO.', 'Pleasure doing business, citizen.'],
+  away: ['You know what? I think I\'ve got something in my eye.', 'I\'m on break. A LONG break.', 'Whatever you\'re about to do, I\'m looking at that cloud.'],
+  again: ['I\'m not looking! See? Not looking.', 'You already paid. Go be a menace.'],
+  broke: ['That\'s it? That\'s INSULTING.', 'I make more than that finding quarters.', 'Come back with real money.'],
+};
+
+// How each cop thinks. Everybody takes a bribe. `likes` scores what you say to them, and `hint` is how you can tell.
 export const COP_TYPES = {
-  greedy: { best: 'bribe', likes: { bribe: 2, friend: 1, guilt: 0, excuse: -1 }, hint: 'And with what they pay me...' },
-  softie: { best: 'guilt', likes: { guilt: 2, friend: 1, excuse: 0, bribe: -1 }, hint: 'I hate this part of the job.' },
-  buddy: { best: 'friend', likes: { friend: 2, excuse: 1, guilt: 0, bribe: -1 }, hint: 'I thought we were friends, man.' },
-  joker: { best: 'excuse', likes: { excuse: 2, guilt: 1, friend: 0, bribe: -1 }, hint: 'This better be a good story.' },
+  greedy: { best: 'bribe', likes: { bribe: 3, friend: 1, guilt: 0, excuse: -1 }, hint: 'And with what they pay me...' },
+  softie: { best: 'guilt', likes: { guilt: 2, friend: 1, excuse: 0, bribe: 3 }, hint: 'I hate this part of the job.' },
+  buddy: { best: 'friend', likes: { friend: 2, excuse: 1, guilt: 0, bribe: 3 }, hint: 'I thought we were friends, man.' },
+  joker: { best: 'excuse', likes: { excuse: 2, guilt: 1, friend: 0, bribe: 3 }, hint: 'This better be a good story.' },
 };
 export const COP_TYPE_OF = {
   'Officer Dunn': 'greedy', 'Officer Mills': 'softie', 'Sgt. Kowalski': 'buddy', 'Officer Park': 'joker',

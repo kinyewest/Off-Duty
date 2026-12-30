@@ -1,5 +1,5 @@
 // The game window: reads your keyboard and mouse, talks to the host, and draws what's going on.
-import { NET, PLAYER, GUN, GUNS, TASER, TICK_RATE, CUFFS, DAY, UNIFORM, ITEMS, MONEY, DRINKS, DRUGS, CUE } from '../shared/config.js';
+import { NET, PLAYER, GUN, GUNS, TASER, TICK_RATE, CUFFS, DAY, UNIFORM, ITEMS, MONEY, DRINKS, DRUGS, CUE, bribePrice } from '../shared/config.js';
 import { buildCity, inBar, inBack, inStation, groundHeight, setCellDoor, setBackDoor, CELL, BACK_DOOR, DALE } from '../shared/city.js';
 import { FLATS, inHome } from '../shared/home.js';
 import { SHOPS, inStore } from '../shared/shops.js';
@@ -325,6 +325,8 @@ const on = {
   },
   gone(m) { people.delete(m.id); }, // for good. People who are just far away aren't in the news, but they'll be back
   me(m) { status = m; },
+  // Somebody handed you something while your hands were empty
+  hand(m) { me.sel = m.slot; },
   inv(m) {
     const more = m.cash - inv.cash;
     if (more && inv !== EMPTY) {
@@ -561,7 +563,8 @@ addEventListener('keydown', (e) => {
   if (['Space', 'Tab', 'KeyS', 'KeyF', 'KeyR', 'KeyD'].includes(e.code) || e.ctrlKey) e.preventDefault();
   if (e.repeat) return;
   keys.add(e.code);
-  if (/^Digit[123]$/.test(e.code)) pick(Number(e.code[5]) - 1);
+  if (/^Digit[123]$/.test(e.code)) { const slot = Number(e.code[5]) - 1; pick(slot === me.sel ? -1 : slot); } // the same one again puts it away
+  if (e.code === 'KeyH' && !riding()) pick(me.sel < 0 ? me.last ?? 0 : -1);
   if (e.code === 'KeyR') reload();
   if (e.code === 'KeyQ' && inv.slots[me.sel]) { send({ t: 'drop' }); play('drop'); }
   if (e.code === 'KeyE' && riding()) send({ t: 'exit' });
@@ -594,11 +597,12 @@ addEventListener('mousemove', (e) => {
   me.swayX = clamp(me.swayX - e.movementX * 0.00012, -0.03, 0.03);
   me.swayY = clamp(me.swayY + e.movementY * 0.00012, -0.03, 0.03);
 });
-addEventListener('wheel', (e) => { if (screen === 'play' && me) pick((me.sel + (e.deltaY > 0 ? 1 : 2)) % 3); }, { passive: true });
+addEventListener('wheel', (e) => { if (screen === 'play' && me) pick(((me.sel + 1 + (e.deltaY > 0 ? 1 : 3)) % 4) - 1); }, { passive: true });
 
 function pick(slot) {
   if (slot === me.sel || busy() || atTable()) return;
-  me.sel = slot;
+  if (me.sel >= 0) me.last = me.sel;
+  me.sel = slot; // -1 is empty hands
   me.pulling = false;
   me.reloadAt = me.use = 0;
   me.lower = 1;
@@ -875,6 +879,10 @@ function personText(id, p) {
     if (p.cuff && inv.slots.some((i) => i?.type === 'key' && i.cuff === p.cuff)) return `Uncuff ${name}`;
     if (p.cuff && inv.slots.some((i) => i?.type === 'cutters')) return `Cut ${name}'s cuffs`;
     if (inv.slots[me.sel]?.type === 'cuffs') return `Cuff ${name}`;
+  }
+  if (p.card.kind === 'cop' && p.pose !== 'stun' && !status.jail && (status.wanted || me.item === 'wallet')) {
+    const price = dollars(bribePrice(status.wanted)), short = inv.cash < bribePrice(status.wanted) ? ` (you have ${dollars(inv.cash)})` : '';
+    return status.wanted ? `Bribe ${name}: ${price}${short}` : `Pay ${name} ${price} to look the other way${short}`;
   }
   if (p.card.kind === 'dale' && !backOpen && needsHiding()) return 'Ask Dale to hide you';
   if (p.card.kind === 'dale' && !morning() && status.cuff?.hands !== 2) return 'Order a drink';

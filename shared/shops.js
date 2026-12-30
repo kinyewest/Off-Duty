@@ -69,7 +69,7 @@ export const SHOPS = {
     thanks: ['Thank you! Please leave slowly.', 'The bank loves you. Legally.', 'There. That wasn\'t so scary.'],
   },
   stuff: {
-    name: 'CASH 4 STUFF', verb: 'Sell your stuff', x: -21.5, z: 21, face: 's', sketchy: true, paint: 0x8a7a4e,
+    name: 'CASH 4 STUFF', verb: 'Sell your stuff', x: -43, z: 13.75, face: 'e', sketchy: true, paint: 0x8a7a4e,
     who: ['Penny Nichols', 'buys anything', 'grumpy'], look: look('#c68b5c', '#2b1d16', 'long', '#b9812d', '#4a4238', 1.15),
     hello: ['Put it on the counter. Let me see.', 'I\'ll give you half of what it\'s worth. Half of that, actually.', 'I don\'t ask where you got it.'],
     thanks: ['Pleasure.', 'It\'s mine now. No take-backs.', 'Sold. To me.'],

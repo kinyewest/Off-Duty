@@ -5,6 +5,7 @@
 // This file is the old town in the middle. The streets are in map.js, and the rest of the city is in districts.js.
 
 import { CAR } from './config.js';
+import { buildStation } from './station.js';
 import { inHome, buildHome } from './home.js';
 import { SHOPS, COUNTER, DECOR, OUT, MART, BANK, buildStores } from './shops.js';
 import { LAUNDRY, inLaundry, lairAt } from './town.js';
@@ -34,11 +35,13 @@ export const CURB = 0.12;
 export const BAR = { x0: -12, x1: 8, z0: 5, z1: 21, h: 4.4 };
 export const DALE = { x: -9.9, z: 15.5, yaw: -Math.PI / 2 };
 export const POLICE = { x0: -27, x1: -5, z0: -21, z1: 1, h: 4.4 };
+// ...and the back half of the station, on the other side of the cells. See station.js for what's inside.
+export const WING = { x0: -27, x1: -16, z0: 1, z1: 21, h: 4.4 };
 // The holding cell. Its door is in the bars along z0, centered on `door`.
 export const CELL = { x0: -18.2, x1: -9.8, z0: -5, z1: 0.7, door: -14, doorWidth: 1.4 };
 // The bit of the cell's back wall that a car can go through. It's at the end of the alley next to Dale's.
-// It's wider than the alley, so you can back out again even if you came in crooked.
-export const WEAK = { x0: -17.3, x1: -10.7, z0: 0.7, z1: 1, h: 2.7 };
+// It's a bit wider than the alley, so you can back out again even if you came in crooked.
+export const WEAK = { x0: -16, x1: -10.7, z0: 0.7, z1: 1, h: 2.7 };
 // Where prisoners go: off to the sides, so a rescue doesn't flatten anyone who stays put.
 export const CELL_SPOTS = [
   { x: -16.9, z: -2.4 }, { x: -11.6, z: -2.4 }, { x: -16.9, z: -3.7 },
@@ -51,7 +54,7 @@ export const BACK_DOOR = { x: -7.7, z: 11, wide: 1.4, h: 2.5 };
 export const BACK_BEDS = [{ x: -11.05, y: 0.5, z: 8.4, yaw: Math.PI }, { x: -9.75, y: 0.16, z: 8.7, yaw: Math.PI }, { x: -8.65, y: 0.16, z: 8.7, yaw: Math.PI }];
 export const BACK_SPOTS = [{ x: -10.2, z: 10.3 }, { x: -9.2, z: 10.3 }, { x: -7.2, z: 9.4 }, { x: -7.3, z: 8.4 }, { x: -9.2, z: 7.1 }, { x: -10.2, z: 7.1 }];
 // Where the jailer hangs around. The first three are right by the cell.
-export const JAILER_POSTS = [{ x: -14, z: -6.1 }, { x: -16, z: -6.1 }, { x: -12, z: -6.2 }, { x: -8, z: -3 }, { x: -20, z: -16.5 }];
+export const JAILER_POSTS = [{ x: -14, z: -6.1 }, { x: -16, z: -6.1 }, { x: -12, z: -6.2 }, { x: -20.3, z: -6 }, { x: -20, z: -16.8 }];
 export const POLICE_DOOR = { x: -16, z: -22.6 };
 
 // Cars waiting at the curb, facing the way traffic goes on their side of the street.
@@ -78,7 +81,7 @@ export const SPAWNS = [
 ];
 
 export const inBar = (x, z) => x > BAR.x0 && x < BAR.x1 && z > BAR.z0 && z < BAR.z1;
-export const inStation = (x, z) => x > POLICE.x0 && x < POLICE.x1 && z > POLICE.z0 && z < POLICE.z1;
+export const inStation = (x, z) => [POLICE, WING].some((b) => x > b.x0 && x < b.x1 && z > b.z0 - (b === WING ? 0.1 : 0) && z < b.z1);
 export const inCell = (x, z) => x > CELL.x0 && x < CELL.x1 && z > CELL.z0 && z < CELL.z1 + 0.3;
 // Things that are out of the way get parked underground, where nobody can bump into them.
 const hide = (solid, gone, top) => { solid.y0 = gone ? -100 : 0; solid.y1 = gone ? -99 : top; };
@@ -235,7 +238,7 @@ export function buildCity() {
 
   // Middle block
   building(12, 5, 27, 21, 8.6, 0x9c5a4a, 's', 'TIPSY MART', { awning: 0x2f7d5b, sign: '#8dffbd', open: MART.h });
-  building(-27, 5, -16, 21, 11.4, 0x6d6a86, 's', 'CASH 4 STUFF', { awning: 0xb9812d });
+  building(-27, 1, -16, 21, 11.4, 0x7d859b, 's', 'POLICE', { mat: MAT.rough, awning: 0x24407a, sign: '#9fc4ff', open: WING.h });
   building(-27, -21, -5, 1, 9, 0x8b93a8, 'n', 'TIPSY CITY POLICE', {
     mat: MAT.rough, awning: 0x24407a, sign: '#9fc4ff', open: POLICE.h,
   });
@@ -273,7 +276,7 @@ export function buildCity() {
       backs.push({ x0: a, x1: b, z0: -EDGE.z - 12, z1: -EDGE.z, h, color: c, south: false });
       building(a, -EDGE.z - 12, b, -EDGE.z, h, c, 's', n, pick(n));
     });
-  row(['KARAOKE JAIL', 'WIGS', 'CHOP SHOP AUTO', 'NOODLE HOLE'],
+  row(['KARAOKE JAIL', 'WIGS', 'CHOP SHOP AUTO', 'CASH 4 STUFF'],
     -37, 21, (a, b, h, c, n) => building(-55, a, -43, b, h, c, 'e', n, pick(n)));
   row(['PET PSYCHIC', "MOE'S PAWN", 'GOLD TOOTH DENTAL', 'TINY GYM', 'LAST CALL TAXI'],
     -21, 37, (a, b, h, c, n) => building(43, a, 55, b, h, c, 'w', n, pick(n)));
@@ -284,7 +287,6 @@ export function buildCity() {
   buildLairs({ box, deco, solid, show, signs, lights, spots, MAT, CURB });
 
   // ---- Dale's bar ---------------------------------------------------------------------
-  let cellWall;
   const { x0: bx0, x1: bx1, z0: bz0, z1: bz1, h: bh } = BAR;
   const brick = 0x7b3f35, inner = 0x5a3b2e, t = 0.3;
   const wall = (x0, y0, z0, x1, y1, z1) => box(x0, y0, z0, x1, y1, z1, brick, { mat: MAT.brick });
@@ -441,100 +443,7 @@ export function buildCity() {
   lights.push({ x: -2, y: 4.6, z: bz1 + 2, color: [1.0, 0.36, 0.55], power: 2.4, radius: 11 });
 
   // ---- Police station -----------------------------------------------------------------
-  {
-    const { x0, x1, z0, z1, h } = POLICE, c = CELL;
-    const pwall = (a, y0, b, a1, y1, b1, color = 0x8b93a8) => box(a, y0, b, a1, y1, b1, color, { mat: MAT.rough });
-    deco(x0, 0, z0, x1, CURB + 0.01, z1, 0x6f7686, { mat: MAT.tile });
-    // Front, with the main door and two windows
-    pwall(x0, 0, z0, -25.5, h, z0 + t); pwall(-19, 0, z0, -17, h, z0 + t);
-    pwall(-17, 2.65, z0, -15, h, z0 + t); pwall(-15, 0, z0, -13, h, z0 + t); pwall(-6.5, 0, z0, x1, h, z0 + t);
-    for (const [a, b] of [[-25.5, -19], [-13, -6.5]]) {
-      pwall(a, 0, z0, b, 1, z0 + t); pwall(a, 2.7, z0, b, h, z0 + t);
-      solid(a, 1, z0, b, 2.7, z0 + t, { glass: true });
-      for (let x = a; x <= b + 0.01; x += (b - a) / 4) deco(x - 0.05, 1, z0 + 0.1, x + 0.05, 2.7, z0 + 0.2, 0x24407a);
-    }
-    // The back wall, behind the cell. The city went with the cheapest offer on the middle bit.
-    pwall(x0, 0, z1 - t, WEAK.x0, h, z1, 0x7d7f8c); pwall(WEAK.x1, 0, z1 - t, x1, h, z1, 0x7d7f8c);
-    pwall(WEAK.x0, WEAK.h, z1 - t, WEAK.x1, h, z1, 0x7d7f8c);
-    cellWall = piece(0, 0, () => {
-      for (const [a, b, y, l, turn] of [[-15.2, 1.1, 0.9, 0.9, 0.9], [-14.7, 1.55, 1.0, 0.7, -0.6], [-14.2, 1.2, 1.0, 0.8, 0.8], [-13.6, 1.75, 1.0, 0.8, 0.5], [-13.2, 1.3, 1.0, 0.7, -1.0], [-14.9, 0.55, 1.0, 0.6, -0.4], [-16.3, 1.5, 1.0, 0.8, 0.7], [-16.8, 0.8, 1.0, 0.6, -0.8], [-12, 1.1, 1.0, 0.9, -0.5], [-11.4, 1.7, 1.0, 0.6, 0.9]]) {
-        show('box', a, b, z1 + 0.005, l, 0.035, 0.02, 0x3a3b44, { rot: [0, 0, turn] });
-      }
-      pwall(WEAK.x0, 0, z1 - t, WEAK.x1, WEAK.h, z1, 0x90887c);
-    });
-    Object.assign(cellWall.solid, { breaks: CAR.smash, slows: 0.62 });
-    signs.push({ text: 'BUILT BY THE LOWEST BIDDER', w: 3.3, h: 0.34, face: 's', color: '#ffd166', x: -14, y: 3.1, z: z1 + 0.03 });
-    pwall(x0, 0, z0 + t, x0 + t, h, z1 - t);
-    // East side, with a side door onto the alley
-    pwall(x1 - t, 0, z0 + t, x1, h, -14.2); pwall(x1 - t, 2.5, -14.2, x1, h, -12.6); pwall(x1 - t, 0, -12.6, x1, h, z1 - t);
-    // Wall between the lobby and the back
-    for (const [a, b] of [[x0 + t, -22], [-20.4, -9], [-7.4, x1 - t]]) pwall(a, 0, -11, b, h, -10.8, 0x5d6b8c);
-    for (const [a, b] of [[-22, -20.4], [-9, -7.4]]) pwall(a, 2.5, -11, b, h, -10.8, 0x5d6b8c);
-    // Front desk
-    box(-24, CURB, -15.6, -18, 1.15, -14.9, 0x5b4030, { mat: MAT.wood });
-    deco(-24.1, 1.15, -15.75, -17.9, 1.22, -14.8, 0x8a5a34, { mat: MAT.wood });
-    deco(-21.8, 1.22, -15.3, -21.2, 1.62, -15.2, 0x20222b); deco(-21.75, 1.27, -15.19, -21.25, 1.58, -15.17, 0x7fd4ff, { glow: 0.8 });
-    signs.push({ text: 'TAKE A NUMBER', w: 2.6, h: 0.42, face: 'n', color: '#dfe8ff', x: -21, y: 0.75, z: -15.62 });
-    // Where you clock in
-    deco(-19.55, 1.22, -15.5, -19.05, 1.8, -15.2, 0x59607a); deco(-19.48, 1.5, -15.52, -19.12, 1.72, -15.5, 0x9dffb0, { glow: 0.9 });
-    deco(-19.45, 1.3, -15.53, -19.15, 1.34, -15.5, 0x17131d);
-    signs.push({ text: 'CLOCK IN', w: 0.34, h: 0.13, face: 'n', color: '#0d2a18', x: -19.3, y: 1.61, z: -15.53 });
-    spots.push({ id: 'work', kind: 'work', x: -19.3, y: 1.5, z: -15.4 });
-    for (const x of [-12, -11, -10]) {
-      show('bevel', x, 0.5, -19.8, 0.7, 0.14, 0.6, 0x3d5fa0); show('bevel', x, 0.9, -20.1, 0.7, 0.7, 0.12, 0x35538e);
-      for (const dx of [-0.26, 0.26]) deco(x + dx - 0.03, CURB, -20.0, x + dx + 0.03, 0.45, -19.6, 0x2c2e38);
-      solid(x - 0.35, 0, -20.2, x + 0.35, 0.57, -19.5);
-    }
-    // Office desks and cabinets: good cover if you're sneaking a friend out
-    for (const [x, z] of [[-24, -8.2], [-20.7, -4.4], [-23.6, -2.4]]) {
-      box(x - 0.9, CURB, z - 0.45, x + 0.9, 0.88, z + 0.45, 0x77614a, { mat: MAT.wood });
-      show('bevel', x, 1.12, z - 0.01, 0.62, 0.42, 0.09, 0x222530); // monitor
-      deco(x - 0.26, 0.96, z - 0.06, x + 0.26, 1.28, z - 0.04, 0x7fd4ff, { glow: 0.4 }); // screen
-      deco(x + 0.45, 0.88, z - 0.25, x + 0.75, 0.95, z + 0.15, 0xe9e4d6);
-      show('cup', x - 0.6, 0.94, z + 0.1, 0.1, 0.12, 0.1, 0xd8553f);
-    }
-    for (const [x, z] of [[-15.4, -10], [-14.6, -10], [-6, 0.1], [-6.8, 0.1]]) {
-      box(x - 0.36, CURB, z - 0.36, x + 0.36, 1.75, z + 0.36, 0x59607a);
-      for (let y = 0.5; y < 1.7; y += 0.4) deco(x - 0.1, y, z - 0.38, x + 0.1, y + 0.05, z - 0.36, 0xc3c8d4);
-    }
-    // Evidence locker
-    box(x0 + t, CURB, -6.6, -26.1, 2.3, -4.6, 0x3e4a68);
-    for (let z = -6.35; z < -4.8; z += 0.65) deco(-26.12, 0.3, z, -26.06, 2.15, z + 0.5, 0x5d6b8c);
-    signs.push({ text: 'EVIDENCE', w: 1.7, h: 0.36, face: 'e', color: '#ffd166', x: -26.05, y: 2.55, z: -5.6 });
-    deco(x0 + t, 2.32, -6.6, -26.07, 2.78, -4.6, 0x18161f);
-    spots.push({ id: 'evidence', kind: 'evidence', x: -26, y: 1.3, z: -5.6 });
-    // The cell
-    const bar = (x, z) => show('hex', x, 1.5, z, 0.05, 2.8, 0.05, 0x9aa0ae);
-    const rail = (ax, az, bx, bz) => { for (const y of [0.35, 1.5, 2.9]) deco(ax - 0.04, y, az - 0.04, bx + 0.04, y + 0.07, bz + 0.04, 0x7d8390); };
-    const dl = c.door - c.doorWidth / 2, dr = c.door + c.doorWidth / 2;
-    for (let x = c.x0; x <= c.x1; x += 0.19) if (x < dl || x > dr) bar(x, c.z0);
-    rail(c.x0, c.z0, dl, c.z0); rail(dr, c.z0, c.x1, c.z0);
-    deco(c.x0 - 0.06, 2.97, c.z0 - 0.06, c.x1 + 0.06, h, c.z0 + 0.06, 0x5d6b8c);
-    for (const x of [c.x0, c.x1]) {
-      for (let z = c.z0 + 0.19; z < c.z1; z += 0.19) bar(x, z);
-      rail(x, c.z0, x, c.z1);
-      deco(x - 0.06, 2.97, c.z0, x + 0.06, h, c.z1, 0x5d6b8c);
-      solid(x - 0.06, 0, c.z0, x + 0.06, 3, c.z1, { glass: true });
-    }
-    // You can see, talk and shoot through bars, just not walk through them.
-    solid(c.x0 - 0.06, 0, c.z0 - 0.06, dl, 3, c.z0 + 0.06, { glass: true });
-    solid(dr, 0, c.z0 - 0.06, c.x1, 3, c.z0 + 0.06, { glass: true });
-    solid(dl, 0, c.z0 - 0.06, dr, 3, c.z0 + 0.06, { glass: true });
-    spots.push({ id: 'cell', kind: 'cell', x: c.door, y: 1.3, z: c.z0 });
-    // Bunk, toilet, and the thoughts of previous guests
-    box(-10.96, 0.45, -3.6, -9.86, 0.55, -1.4, 0x59607a);
-    deco(-10.91, 0.55, -3.55, -9.91, 0.7, -1.45, 0xb9b4a4); show('bevel', -10.41, 0.76, -1.8, 0.8, 0.16, 0.5, 0xe9e4d6);
-    spots.push({ id: 'bunk', kind: 'bunk', x: -10.4, y: 0.75, z: -2.5 });
-    show('cup', -17.7, 0.35, 0.2, 0.44, 0.46, 0.44, 0xe9ecf2);
-    show('ring', -17.7, 0.58, 0.2, 0.44, 0.44, 0.06, 0xf5f7fa, { rot: [Math.PI / 2, 0, 0] }); // toilet seat
-    show('bevel', -17.7, 0.82, 0.52, 0.5, 0.5, 0.2, 0xe9ecf2); // tank
-    solid(-17.9, 0, -0.02, -17.5, 0.58, 0.7);
-    signs.push({ text: 'DALE WAS HERE', w: 1.8, h: 0.34, face: 'n', color: '#4a4c58', x: -12.6, y: 3.15, z: c.z1 - 0.02 }); // nobody knows how he got up there
-    for (const [x, z] of [[-21, -17.5], [-10, -16.5], [-21.5, -6.5], [-14, -8], [-7.4, -6.5], [-14, -2]]) {
-      deco(x - 0.9, h - 0.12, z - 0.15, x + 0.9, h - 0.04, z + 0.15, 0xe8f3ff, { glow: 1.5 });
-      lights.push({ x, y: h - 0.5, z, color: [0.72, 0.86, 1.0], power: 1.7, radius: 9, inside: true });
-    }
-  }
+  const cellWall = buildStation({ box, deco, solid, show, signs, lights, spots, piece, MAT, CURB });
   spots.push({ id: 'hospital', kind: 'hospital', x: 21.5, y: 1.4, z: -21.1 });
 
   // Pipes: handy if you've got one end of a pair of handcuffs
@@ -572,7 +481,7 @@ export function buildCity() {
     for (const s of [-0.94, 0.94]) show('box', x + s, 0.78, z, 0.08, 0.18, 0.38, 0x1e4a32); // fork pockets
     solid(x - 0.9, 0.12, z - 0.55, x + 0.9, 1.25, z + 0.55);
   };
-  dumpster(0.5, 3.9); dumpster(-22.5, 4.2); dumpster(14.7, -6);
+  dumpster(0.5, 3.9); dumpster(-8.2, 4.3); dumpster(14.7, -6);
 
   // Everything from here to the trees goes flying when a car hits it. `slows` is how much of its
   // speed the car keeps.

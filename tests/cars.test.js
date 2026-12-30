@@ -174,7 +174,7 @@ test('ramming the back of the jail breaks your friend out', () => {
   assert.ok(inCell(b.x, b.z), 'the wall works until somebody breaks it');
   put(b, -16.9, -2.4);
   const jailer = add('cop', -14, -7);
-  jailer.yaw = Math.PI;
+  Object.assign(jailer, { yaw: Math.PI, waitUntil: 1e9 }); // keeping an eye on the cell
   getIn(a, c);
   const go = wheel(sim, a);
   go(1.9, GAS);

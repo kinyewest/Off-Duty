@@ -2,6 +2,7 @@
 import { MAP, ROADS, BLOCKS, AREAS, HALF, areaAt } from '../shared/map.js';
 import { SHOPS } from '../shared/shops.js';
 import { HOME } from '../shared/home.js';
+import { POLICE, WING } from '../shared/city.js';
 import { LAUNDRY } from '../shared/town.js';
 import { $ } from './ui.js';
 
@@ -63,7 +64,8 @@ function drawPaper(w, h, k) {
     if (s.glass || s.x0 > 900 || s.y0 > 1 || s.y1 < 3 || s.x1 - s.x0 < 2.5 || s.z1 - s.z0 < 2.5) continue;
     rect(s.x0, s.z0, s.x1, s.z1, s.y1 > 24 ? '#b9b3c9' : s.y1 > 12 ? '#a39db2' : '#8f899c');
   }
-  for (const b of [{ x0: -12, x1: 8, z0: 5, z1: 21 }]) rect(b.x0, b.z0, b.x1, b.z1, '#d9603f');
+  rect(-12, 5, 8, 21, '#d9603f');
+  for (const b of [POLICE, WING]) rect(b.x0, b.z0, b.x1, b.z1, '#4f7fd0');
   for (const r of ROADS) r.x !== undefined ? rect(r.x - HALF, r.from - HALF, r.x + HALF, r.to + HALF, '#2c2738') : rect(r.from - HALF, r.z - HALF, r.to + HALF, r.z + HALF, '#2c2738');
   g.textAlign = 'center'; g.textBaseline = 'middle';
   g.font = `700 ${Math.max(8, 5.4 * k)}px "Segoe UI", sans-serif`; g.fillStyle = '#c9bccb';

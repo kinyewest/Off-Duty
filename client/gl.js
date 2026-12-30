@@ -1,7 +1,7 @@
 // The renderer: takes a pile of simple shapes and turns them into the picture on screen.
 // Everything in the game is one of four shapes (box, cylinder, sphere, soft box), stretched and colored.
 import { mat, move, rotX, rotY, rotZ, scale, mul, ortho, invertRigid, rgb } from './math.js';
-import { BAR, POLICE } from '../shared/city.js';
+import { BAR, POLICE, WING } from '../shared/city.js';
 import { HOME } from '../shared/home.js';
 import { MART, BANK } from '../shared/shops.js';
 import { LAUNDRY, ROOMS } from '../shared/town.js';
@@ -544,7 +544,7 @@ void main() {
     base *= 1.0 - 0.32 * grid(uv / 1.5, 0.012);
   }
 #endif
-  float in1 = ${[BAR, POLICE, HOME, MART, BANK, LAUNDRY, ROOMS].map(indoors).reduce((a, b) => `max(${a}, ${b})`)};
+  float in1 = ${[BAR, POLICE, { ...WING, z0: 0.4 }, HOME, MART, BANK, LAUNDRY, ROOMS].map(indoors).reduce((a, b) => `max(${a}, ${b})`)};
 
   float sun = max(dot(n, uSun), 0.0);
   if (uShadowOn > 0.5 && sun > 0.0) {

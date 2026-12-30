@@ -676,7 +676,7 @@ export function drawHands(r, camera, v) {
   move(m, 0.17 * (1 - a) + v.swayX, -0.15 * (1 - a) - (v.item === 'tommy' ? 0.112 : long ? 0.097 : 0.0915) * a + v.swayY - v.lower * 0.35, -0.42 + 0.02 * a + v.kick * 0.07);
   rotX(m, v.kick * 0.22 - v.lower * 0.9 + (v.reload > 0 ? Math.sin(v.reload * Math.PI) * 0.45 : 0));
   rotZ(m, v.reload > 0 ? Math.sin(v.reload * Math.PI) * 0.5 : 0);
-  if (!v.item) move(m, 0.07, -0.13, 0.08);
+  if (!v.item) { move(m, 0.05, -0.05, 0); rotX(m, 0.12); rotY(m, 0.22); rotZ(m, 0.35); }
   else if (v.item === 'cue') { rotY(m, 0.2 - (v.use || 0) * 1.4); rotX(m, 0.85 - (v.use || 0) * 0.85); move(m, 0, 0, -(v.use || 0) * 0.15); }
   else if (v.item === 'darts') { move(m, -0.02, 0.05 + (v.pull || 0) * 0.05, (v.pull || 0) * 0.12 - (v.use || 0) * 0.24); rotX(m, (v.use || 0) * -0.2); }
   else if (v.item === 'boombox') move(m, -0.02, 0.07 + (v.use || 0) * 0.2, -0.2);
@@ -685,7 +685,18 @@ export function drawHands(r, camera, v) {
   const drop = v.reload > 0.12 && v.reload < 0.72 ? (v.reload < 0.42 ? (v.reload - 0.12) / 0.3 : (0.72 - v.reload) / 0.3) : 0;
   if (v.item) drawItem(r, m, v.item, { slide: v.kick * 0.045, mag: drop * 0.24, ready: v.ready });
   // Crisp flat-shaded low-poly right hand & arm
-  part(r, m, 'hand', 0.004, -0.035, 0.03, 0.064, 0.092, 0.078, skin);
+  if (v.item) part(r, m, 'hand', 0.004, -0.035, 0.03, 0.064, 0.092, 0.078, skin);
+  else {
+    // Nothing in it: just your hand, held out
+    part(r, m, 'bevel', 0, -0.035, 0.012, 0.086, 0.034, 0.1, skin);
+    for (let i = 0; i < 4; i++) {
+      const f = rotY(rotX(move(copy(m), -0.031 + i * 0.0208, -0.032, -0.038), 0.1), (1.5 - i) * 0.07), long = [0.072, 0.084, 0.079, 0.06][i];
+      part(r, f, 'limb', 0, 0, -long * 0.4, 0.021, long, 0.023, skin, { rx: Math.PI / 2 });
+      part(r, f, 'limb', 0, -0.007, -long * 0.95, 0.019, long * 0.62, 0.021, skin, { rx: Math.PI / 2 - 0.3 });
+    }
+    const th = rotY(move(copy(m), -0.046, -0.038, 0.022), 0.75);
+    part(r, th, 'limb', 0, 0, -0.03, 0.025, 0.082, 0.027, skin, { rx: Math.PI / 2 });
+  }
   if (aiming) {
     for (let i = 0; i < 3; i++) part(r, m, 'bevel', -0.003, -0.012 - i * 0.021, -0.016 + i * 0.005, 0.056, 0.02, 0.034, skin);
     part(r, m, 'bevel', -0.02, 0.012, -0.012, 0.018, 0.022, 0.066, skin);

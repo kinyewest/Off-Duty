@@ -1,8 +1,8 @@
 // Getting caught, talking your way out of it, and the holding cell.
-import { INVENTORY, ITEMS, JAIL, TALK, CUFFS, PLAYER, WANTED, MONEY } from '../shared/config.js';
+import { INVENTORY, ITEMS, JAIL, TALK, CUFFS, PLAYER, WANTED, MONEY, bribePrice } from '../shared/config.js';
 import { SHOPS } from '../shared/shops.js';
 import { CELL, CELL_SPOTS, POLICE_DOOR, setCellDoor, inCell } from '../shared/city.js';
-import { COP_TYPES, TALK_LINES, CAR_LINES } from './people.js';
+import { COP_TYPES, TALK_LINES, CAR_LINES, BRIBE_LINES } from './people.js';
 import { SOBER } from './buzz.js';
 import { CHAT } from './smalltalk.js';
 
@@ -38,7 +38,7 @@ export const jailMethods = {
     const k = p.talk, cop = this.npcs.get(k.npc);
     const line = (type) => ({ type, text: this.of(TALK_LINES.say[type]).replace('$N', `$${this.bribe(p)}`) });
     if (k.goal === 'cell') {
-      k.options = [{ type: 'out', text: 'Come on, let me out of here.' }, { type: 'clip', text: 'Got a paperclip I could borrow?' }, { type: 'bye', text: 'Never mind.' }];
+      k.options = [...(p.cash >= TALK.bigBribe ? [{ type: 'pay', text: `Here's $${TALK.bigBribe}. Open the door.` }] : []), { type: 'out', text: 'Come on, let me out of here.' }, { type: 'clip', text: 'Got a paperclip I could borrow?' }, { type: 'bye', text: 'Never mind.' }];
     } else {
       const types = ['bribe', 'friend', 'guilt', 'excuse'].filter((t) => !k.used.includes(t) && (t !== 'bribe' || this.canBribe(p)));
       k.options = types.sort(() => this.rnd() - 0.5).slice(0, 3).map(line);
@@ -56,7 +56,25 @@ export const jailMethods = {
     this.send(p.id, { t: 'talk', id: cop.id, name: cop.name, text, options: k.options.map((o) => o.text), seconds: TALK.seconds });
   },
 
-  bribe(p) { return p.wanted >= 2 ? TALK.bigBribe : TALK.bribe; },
+  // It costs more if you're already locked up
+  bribe(p) { return p.jail ? TALK.bigBribe : bribePrice(Math.max(1, p.wanted)); },
+  // Walk up to any cop and slip them some cash. If they're after you, everybody calls it off. If they're not, that one
+  // won't see what you do next.
+  payOff(p, n) {
+    const price = bribePrice(p.wanted), chased = p.wanted > 0;
+    if (!chased && this.paidOff(n, p)) return this.say(n, this.of(BRIBE_LINES.again));
+    if (p.cash < price) {
+      this.say(n, this.of(BRIBE_LINES.broke));
+      return this.note(p, `${n.name} wants $${price}. You have $${p.cash}`);
+    }
+    p.cash -= price;
+    this.sendInv(p);
+    if (chased) this.settle(p);
+    n.paid.set(p.id, this.t + TALK.blind);
+    this.say(n, this.of(chased ? BRIBE_LINES.took : BRIBE_LINES.away));
+    this.note(p, chased ? `${n.name} called it off. Nobody's looking for you` : `${n.name} won't notice a thing for the next ${TALK.blind / 60} minutes`);
+  },
+  paidOff(n, p) { return n.paid.get(p.id) > this.t; },
   canBribe(p) { return p.cash >= this.bribe(p); },
   hasDonuts(p) { return p.inv.some((i) => i?.type === 'donuts'); },
 
@@ -79,10 +97,12 @@ export const jailMethods = {
       k.need = o.type === 'out' ? 3 : 1;
       return this.ask(p, `${o.type === 'out' ? 'You know I can\'t do that.' : 'A paperclip. In a jail cell. Why?'} ${type.hint}`);
     }
-    if (o.type === 'bribe') {
+    if (o.type === 'bribe' || o.type === 'pay') {
       if (!this.canBribe(p)) return;
       p.cash -= this.bribe(p);
       this.sendInv(p);
+      if (k.goal === 'arrest') cop.paid.set(p.id, this.t + TALK.blind);
+      if (o.type === 'pay') { k.goal = 'out'; return this.wonTalk(p, cop); }
     }
     if (o.type === 'donut') {
       if (!this.hasDonuts(p)) return;
@@ -158,8 +178,9 @@ export const jailMethods = {
     // Everything on you goes in the evidence locker. What you shouldn't have had in the first place doesn't come back.
     const hot = p.inv.filter((i) => ITEMS[i?.type]?.hot);
     p.evidence = [...(p.evidence || []), ...p.inv.filter((i) => i && i.type !== 'paperclip' && !hot.includes(i))];
-    if (p.cash) p.evidence.push({ type: 'cash', amount: p.cash });
-    p.cash = 0;
+    // Nobody checks your prison wallet. If that's where your real wallet is, you keep your cash too.
+    const hidden = p.stash?.type === 'wallet' && p.stash.owner === p.id;
+    if (p.cash && !hidden) { p.evidence.push({ type: 'cash', amount: p.cash }); p.cash = 0; }
     p.inv = new Array(INVENTORY.hotbar + INVENTORY.bag).fill(null);
     if (p.pool) this.leavePool(p);
     if (hot.length) this.note(p, `They found the ${ITEMS[hot[0].type].name.toLowerCase()} on you. That's extra`);
@@ -169,6 +190,7 @@ export const jailMethods = {
     this.teleport(p, spot.x, spot.z, 0);
     this.tell({ t: 'note', text: `${cop.name} locked up ${p.name}` });
     if (!quiet) this.send(p.id, { t: 'busted', by: cop.name });
+    if (p.stash) this.note(p, `They didn't find the ${ITEMS[p.stash.type].name.toLowerCase()} in your prison wallet`);
   },
 
   openCell() {

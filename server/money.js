@@ -173,7 +173,7 @@ export const moneyMethods = {
     this.takeEvidence(p);
     p.evidence = [];
     const missing = [...STARTING_ITEMS], lost = [];
-    for (const i of p.inv) {
+    for (const i of [...p.inv, p.stash]) {
       const at = missing.indexOf(i?.type);
       if (at >= 0 && (i.type !== 'wallet' || i.owner === p.id)) missing.splice(at, 1);
       if (GUNS[i?.type]) i.ammo = GUNS[i.type].mag;
@@ -245,7 +245,9 @@ export const moneyMethods = {
   },
   // Puts something right in your hand, and what you were holding in your bag. False if there's no room.
   handOver(p, item) {
-    const slot = p.inv.indexOf(null), held = p.inv[p.sel];
+    const slot = p.inv.indexOf(null);
+    if (p.sel < 0 && slot >= 0) { p.sel = slot < INVENTORY.hotbar ? slot : 0; this.send(p.id, { t: 'hand', slot: p.sel }); } // your hands were empty
+    const held = p.inv[p.sel];
     if (slot < INVENTORY.hotbar || !held) return this.give(p, item);
     p.inv[slot] = held;
     p.inv[p.sel] = { ...item, was: held.type, back: slot };

@@ -143,6 +143,7 @@ export const cuffMethods = {
         given ||= p === to;
         changed = true;
       });
+      if (isKey(p.stash)) { p.stash = p === to && !given ? { type: 'cuffs' } : null; given ||= p === to; changed = true; }
       if (p.evidence) p.evidence = p.evidence.filter((i) => !isKey(i));
       if (changed) this.sendInv(p);
     }

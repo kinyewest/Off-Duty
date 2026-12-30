@@ -60,6 +60,10 @@ label input, label select { color: var(--ink); }
 #bag .slot.on { transform: none; }
 #bag { width: min(500px, 94vw); }
 #bagRest { border-top: 2px solid rgb(255 255 255 / 0.12); padding-top: 14px; }
+#stash { display: flex; align-items: center; gap: 14px; border-top: 2px solid rgb(255 255 255 / 0.12); padding-top: 14px; text-align: left; }
+#stash p { margin: 0; font-size: 0.92rem; color: var(--dim); }
+#stash b { display: block; color: var(--gold); }
+#stash .slot { border-style: dashed; border-color: var(--neon); }
 #money { font-size: 1.05rem; text-align: center; color: var(--gold); }
 #shop { left: auto; right: 28px; transform: translateY(-50%); width: min(460px, 94vw); padding: 22px 24px; gap: 12px; }
 #shopName { color: var(--gold); line-height: 1.1; }

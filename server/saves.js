@@ -19,7 +19,7 @@ export const saveMethods = {
   keep(p) {
     const at = p.rest && p.rest !== 'work' && p.upAt ? p.upAt : p; // not in the bed, next to it
     return {
-      id: p.id, name: p.name, look: p.look, hair: p.hair, uniform: p.uniform, inv: p.inv, evidence: p.evidence,
+      id: p.id, name: p.name, look: p.look, hair: p.hair, uniform: p.uniform, inv: p.inv, stash: p.stash, evidence: p.evidence,
       cash: p.cash, debt: p.debt, frozen: p.frozen, advanced: p.advanced, vest: p.vest, lost: p.lost, drunk: p.drunk,
       friends: p.friends, favors: p.favors, jobs: p.jobs,
       wanted: p.wanted, left: p.wanted ? Math.max(0, p.wantedUntil - this.t) : 0, jail: p.jail ? Math.max(1, p.jail.until - this.t) : 0, cleared: p.cleared,
@@ -38,10 +38,10 @@ export const saveMethods = {
     if (host) this.host = mine;
     if (!old) return null;
     this.gone.delete(key);
-    const { hair, inv, evidence, cash, debt, frozen, advanced, vest, lost, drunk, friends, favors, jobs } = old;
-    Object.assign(p, { hair, inv, evidence, cash, debt, frozen, advanced, vest, lost, drunk, friends, favors, jobs });
+    const { hair, inv, stash, evidence, cash, debt, frozen, advanced, vest, lost, drunk, friends, favors, jobs } = old;
+    Object.assign(p, { hair, inv, stash, evidence, cash, debt, frozen, advanced, vest, lost, drunk, friends, favors, jobs });
     p.look = { ...old.look, shirt: p.look.shirt };
-    const theirs = [...this.items.values()].map((i) => i.item).concat(...[...this.players.values(), ...this.gone.values()].flatMap((o) => [o.inv, o.evidence]));
+    const theirs = [...this.items.values()].map((i) => i.item).concat(...[...this.players.values(), ...this.gone.values()].flatMap((o) => [o.inv, o.evidence, o.stash]));
     for (const i of theirs) if (i?.owner === old.id) Object.assign(i, { owner: p.id, name: p.name });
     for (const c of this.cars.values()) if (c.own === old.name) c.own = p.name;
     for (const s of this.stores.values()) if (s.mad.delete(old.id)) s.mad.add(p.id);
@@ -103,7 +103,7 @@ export const saveMethods = {
     const item = (i) => (!i || i.type === 'package' ? null : i.type === 'key' ? { type: 'cuffs' } : 'owner' in i ? { ...i, owner: names.get(i.owner) || '' } : i);
     return {
       v: SAVE.version, saved: Date.now(), host: this.host, day: this.day, clock: round(this.clock), records: this.records, chopped: this.chopped,
-      people: people.map(({ id, ...o }) => ({ ...o, inv: o.inv.map(item), evidence: o.evidence.map(item) })),
+      people: people.map(({ id, ...o }) => ({ ...o, inv: o.inv.map(item), stash: item(o.stash), evidence: o.evidence.map(item) })),
       items: [...this.items.values()].map((i) => [item(i.item), round(i.x), round(i.y), round(i.z)]).filter(([i]) => i),
       cars: [...this.cars.values()].filter((c) => c.own).map((c) => ({ style: c.style, color: c.color, own: c.own, hp: Math.round(c.hp), at: [c.x, c.z, c.yaw].map(round), home: c.home })),
       stores: [...this.stores].map(([id, s]) => ({ id, till: s.till, mad: [...s.mad].map((o) => names.get(o)).filter(Boolean) })),
@@ -119,7 +119,7 @@ export const saveMethods = {
       this.gone.set(o.name.toLowerCase(), o);
     }
     const whose = (i) => { if (i && 'owner' in i) i.owner = ids.get(i.owner.toLowerCase()) || 0; return i; };
-    for (const o of d.people) { o.inv.forEach(whose); o.evidence.forEach(whose); }
+    for (const o of d.people) { o.inv.forEach(whose); whose(o.stash); o.evidence.forEach(whose); }
     for (const [i, x, y, z] of d.items) this.placeItem(whose(i), x, y, z);
     for (const c of d.cars) {
       const home = RIDE_SPOTS.find((s) => s.x === c.home?.x && s.z === c.home?.z) || this.lot();
@@ -167,7 +167,7 @@ function tidyPerson(o) {
   const look = { skin: color(l.skin, '#e0ac7e'), hair: color(l.hair, '#4a2c20'), shirt: color(l.shirt, PLAYER_COLORS[0]), pants: color(l.pants, '#33363f'), style: word(l.style, 16) || 'short', size: 1, wide: 1 };
   return {
     name, look, hair: { style: word(o.hair?.style, 16) || look.style, hair: color(o.hair?.hair, look.hair) }, uniform: o.uniform === true,
-    inv: Array.from({ length: SLOTS }, (_, i) => tidyItem(list(o.inv, SLOTS)[i])), evidence: list(o.evidence, 60).map(tidyItem).filter(Boolean),
+    inv: Array.from({ length: SLOTS }, (_, i) => tidyItem(list(o.inv, SLOTS)[i])), stash: tidyItem(o.stash), evidence: list(o.evidence, 60).map(tidyItem).filter(Boolean),
     cash: whole(o.cash, 0, RICHEST), debt: whole(o.debt, 0, MONEY.most), frozen: o.frozen === true || o.debt >= CARD_LIMIT, advanced: whole(o.advanced, 0, 1e6), vest: num(o.vest, 0, 200),
     lost: o.lost === true, drunk: num(o.drunk, 0, 99), friends: points(o.friends), favors: points(o.favors), jobs: whole(o.jobs, 0, 9999),
     wanted: whole(o.wanted, 0, 3), left: num(o.left, 0, 3600), jail: num(o.jail, 0, 3600), cleared: o.cleared === true, day: whole(o.day, 1, 1e6), morning: o.morning === true, at: spot(o.at), by: word(o.by, 16),
