@@ -144,7 +144,7 @@ const whole = (...a) => Math.round(num(...a));
 const word = (v, most = 40) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f]/g, '').slice(0, most) : '');
 const list = (v, most) => (Array.isArray(v) ? v.slice(0, most) : []);
 const color = (v, or) => (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v : or);
-const spot = (v) => (Array.isArray(v) && v.length === 3 && v.every((n) => typeof n === 'number' && Math.abs(n) < 1000) ? v : null);
+const spot = (v) => (Array.isArray(v) && v.length === 3 && v.every((n) => typeof n === 'number' && Math.abs(n) < 2000) ? v : null);
 const has = (o, k) => typeof k === 'string' && Object.hasOwn(o, k);
 
 function tidyItem(i) {
@@ -181,7 +181,7 @@ export function tidySave(d) {
   return {
     v: SAVE.version, saved: num(d.saved, 0, 1e14), host: word(d.host, 24).toLowerCase(), day: whole(d.day, 1, 1e6), clock: num(d.clock, DAY.wake, DAY.end - 1), chopped: whole(d.chopped, 0, 99),
     records: { darts: record(d.records?.darts, 'points'), pool: record(d.records?.pool, 'shots') }, people,
-    items: list(d.items, 80).filter((i) => Array.isArray(i) && i.slice(1).every((n) => typeof n === 'number' && Math.abs(n) < 1000)).map(([i, x, y, z]) => [tidyItem(i), x, y, z]).filter(([i]) => i),
+    items: list(d.items, 80).filter((i) => Array.isArray(i) && i.slice(1).every((n) => typeof n === 'number' && Math.abs(n) < 2000)).map(([i, x, y, z]) => [tidyItem(i), x, y, z]).filter(([i]) => i),
     cars: list(d.cars, 12).filter((c) => RIDES.some((r) => r.style === c?.style) && word(c.own, 24) && spot(c.at)).map((c) => ({ style: c.style, color: color(c.color, '#d8553f'), own: word(c.own, 24), hp: num(c.hp, 0, 100, 100), at: c.at, home: c.home })),
     stores: list(d.stores, 40).filter((s) => has(SHOPS, s?.id)).map((s) => ({ id: s.id, till: whole(s.till, 0, 5000), mad: list(s.mad, 40).map((n) => word(n, 24)) })),
   };

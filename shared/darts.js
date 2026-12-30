@@ -1,6 +1,7 @@
 // The dartboard at Dale's, what each bit of it is worth, and how things fly when you throw them.
 import { BOOM, PLAYER } from './config.js';
 import { groundHeight } from './city.js';
+import { near } from './near.js';
 
 // It hangs on the east wall. `line` is how close you may stand if you want it to count.
 export const BOARD = { x: 7.6, y: 1.72, z: 13.4, r: 0.26, rim: 0.33, line: 5.3 };
@@ -34,7 +35,7 @@ export const TOSS = 1 / 60, HALF = 0.16;
 // Moves `b` ({x,y,z,vx,vy,vz}) one TOSS further. Returns how hard it hit something, if it did.
 export function toss(b, solids) {
   let bump = 0;
-  const inside = () => solids.find((s) => b.x + HALF > s.x0 && b.x - HALF < s.x1 && b.y + HALF > s.y0 && b.y - HALF < s.y1 && b.z + HALF > s.z0 && b.z - HALF < s.z1);
+  const inside = () => near(solids, b.x - HALF, b.z - HALF, b.x + HALF, b.z + HALF).find((s) => b.x + HALF > s.x0 && b.x - HALF < s.x1 && b.y + HALF > s.y0 && b.y - HALF < s.y1 && b.z + HALF > s.z0 && b.z - HALF < s.z1);
   b.vy -= PLAYER.gravity * TOSS;
   for (const [at, v, lo, hi] of [['x', 'vx', 'x0', 'x1'], ['z', 'vz', 'z0', 'z1'], ['y', 'vy', 'y0', 'y1']]) {
     b[at] += b[v] * TOSS;

@@ -11,7 +11,7 @@ const N = 0, S = Math.PI, E = -Math.PI / 2, W = Math.PI / 2;
 // Lucky's Laundry, on the southwest corner. It's a real laundromat. Mostly.
 export const LAUNDRY = { x0: -46, x1: -32.4, z0: 37, z1: 47.6, h: 4.4, door: -42.86 };
 export const inLaundry = (x, z) => x > LAUNDRY.x0 && x < LAUNDRY.x1 && z > LAUNDRY.z0 - 0.1 && z < LAUNDRY.z1;
-// Where Agnes wants her cars: the dead end right outside
+// Where Agnes wants her cars: at the curb right outside
 export const DROP = { x: -42.4, z: 30.6, r: 5 };
 
 // Places to hide. The owner of each one stands next to it, and lets you in once you're friends.
@@ -31,14 +31,14 @@ export const outOf = (h) => ({ x: -Math.sin(h.yaw), z: -Math.cos(h.yaw) });
 // What's behind those doors. The rooms are way outside of town, so nobody can look in.
 export const ROOM = { wide: 7, deep: 6, h: 3 };
 HIDEOUTS.forEach((h, i) => {
-  const x = 200 + i * 14, z = 0;
+  const x = 1000 + i * 14, z = 0;
   h.room = {
     x0: x, x1: x + ROOM.wide, z0: z, z1: z + ROOM.deep, door: { x: x + 1.5, z: z + ROOM.deep },
     spots: [[1.5, 4.7], [2.7, 4.4], [1.4, 3.6], [2.6, 3.3], [3.7, 4.2], [3.6, 3.1]].map(([a, b]) => ({ x: x + a, z: z + b })),
     beds: [{ x: x + 6.24, y: 0.62, z: z + 1.4, yaw: S }, { x: x + 5.1, y: 0.2, z: z + 1.4, yaw: S }],
   };
 });
-export const ROOMS = { x0: 199, x1: 199 + HIDEOUTS.length * 14, z0: -1, z1: ROOM.deep + 1, h: ROOM.h };
+export const ROOMS = { x0: 999, x1: 999 + HIDEOUTS.length * 14, z0: -1, z1: ROOM.deep + 1, h: ROOM.h };
 // Which of them you're in, if any
 export const lairAt = (x, z) => (x < ROOMS.x0 ? undefined : HIDEOUTS.find(({ room: r }) => x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1));
 

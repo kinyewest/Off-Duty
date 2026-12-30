@@ -15,6 +15,8 @@ const STRIDE = 21; // matrix (16) + color (3) + glow + material
 const MAX_LIGHTS = 32;
 const SHADOW_HALF = 36;
 const SQUARE = 12; // the city gets cut into squares this many meters wide, so the ones nobody can see get skipped
+// Small things are too small to see from far away: [up to this size, drawn up to this many meters away]
+const SIZES = [[0.45, 60], [1.1, 105], [3.2, 190], [Infinity, Infinity]];
 
 function shapes() {
   const make = () => ({ v: [], i: [] });
@@ -417,7 +419,7 @@ precision highp float; precision highp sampler2DShadow;
 in vec3 vPos; in vec3 vNor; in vec4 vCol; flat in float vMat; in vec3 vSh;
 uniform vec3 uEye; uniform int uLights; uniform vec4 uLPos[${MAX_LIGHTS}]; uniform vec4 uLCol[${MAX_LIGHTS}];
 uniform sampler2DShadow uShadow; uniform float uShadowOn;
-uniform vec3 uLight, uUp, uDown; uniform float uLamps; // see sky.js
+uniform vec3 uLight, uUp, uDown; uniform float uLamps, uTime; // see sky.js
 out vec4 color;
 ${SKY}
 float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -430,8 +432,9 @@ float grid(vec2 p, float w) { // 1 on the lines, fading out when too far away to
   vec2 l = 1.0 - smoothstep(vec2(w), vec2(w) + f * 1.2, d);
   return max(l.x, l.y) * clamp(1.4 - max(f.x, f.y) * 2.2, 0.0, 1.0);
 }
+float between(float v, float a, float b, float w) { return smoothstep(a - w, a + w, v) * (1.0 - smoothstep(b - w, b + w, v)); }
 void main() {
-  if (vMat > 5.5) { // a window with nothing but sky behind it
+  if (vMat > 5.5 && vMat < 6.5) { // a window with nothing but sky behind it
     vec3 d = normalize(vPos - uEye);
     color = vec4(finish(sky(normalize(vec3(d.x, max(d.y, 0.02), d.z)))), 1.0);
     return;
@@ -453,6 +456,29 @@ void main() {
     float row = floor(b.y / 0.19);
     base *= 0.8 + 0.25 * hash(vec2(row, 3.0)) + 0.16 * noise(vec2(b.x * 2.0 + row * 7.0, b.y * 26.0));
     base *= 1.0 - 0.45 * grid(vec2(0.5, b.y / 0.19), 0.03);
+  } else if (vMat > 7.5) { // water
+    vec2 q = vPos.xz * 0.55; float t = uTime * 0.35, near = 1.0 / (1.0 + length(uEye - vPos) * 0.03);
+    vec2 bump = vec2(noise(q + t) - noise(q * 1.7 - t * 1.3), noise(q.yx - t * 0.8) - noise(q.yx * 1.9 + t));
+    if (a.y > 0.5) n = normalize(vec3(bump.x * 0.16 * near, 1.0, bump.y * 0.16 * near));
+    base *= 0.75 + 0.5 * noise(q * 0.6 + t * 0.4);
+    glass = 1.0; glow = 0.0;
+  } else if (vMat > 6.5) { // a wall full of windows. The glow says which kind of building it is
+    float kind = glow; glow = 0.0;
+    base *= 0.9 + 0.16 * noise(uv * 1.3);
+    if (a.y < 0.5) {
+      vec2 cell = vec2(uv.x, uv.y - 4.5) / 3.0, f = fract(cell), w = fwidth(cell) * 0.6, id = floor(cell);
+      float side = floor((a.x > a.z ? vPos.x : vPos.z) * 0.5 + 0.25) + 17.0 * step(0.5, a.x);
+      float pane = kind < 0.2 ? between(f.x, 0.27, 0.73, w.x) * between(f.y, 0.24, 0.78, w.y) : kind < 0.6 ? between(f.y, 0.26, 0.86, w.y) : between(f.y, 0.05, 0.97, w.y) * between(f.x, 0.02, 0.98, w.x);
+      float bar = kind < 0.2 ? max(1.0 - smoothstep(0.014, 0.014 + w.x * 1.5, abs(f.x - 0.5)), 1.0 - smoothstep(0.014, 0.014 + w.y * 1.5, abs(f.y - 0.52))) : 1.0 - smoothstep(0.02, 0.02 + w.x * 1.5, 0.5 - abs(f.x - 0.5));
+      pane *= 1.0 - bar * clamp(1.0 - max(w.x, w.y) * 4.0, 0.0, 1.0);
+      if (kind < 0.2) base = mix(base, base * 1.35, between(f.x, 0.23, 0.77, w.x) * between(f.y, 0.17, 0.24, w.y)); // window sills
+      float h = hash(id + side), lit = step(kind < 0.2 ? 0.52 : 0.62, h);
+      vec3 room = mix(vec3(1.0, 0.62, 0.26), vec3(0.8, 0.88, 1.0), step(0.86, fract(h * 37.0)) + (kind < 0.2 ? 0.0 : 0.35)) * (0.35 + 0.5 * fract(h * 91.0));
+      vec3 dark = mix(vec3(0.03, 0.045, 0.075), base * 0.25, kind > 0.6 ? 0.6 : 0.2);
+      base = mix(base, mix(dark, room, lit * uLamps), pane);
+      glow = pane * lit * uLamps * 0.42;
+      glass = pane;
+    }
   } else if (vMat > 4.5) { // only lights up after dark
     glass = step(a.y, 0.5);
     if (glass > 0.5 && vPos.y < 2.75) { // shop windows have shelves and boxes and who knows what behind them
@@ -494,10 +520,10 @@ void main() {
   vec3 view = normalize(uEye - vPos);
   vec3 c = base * light + base * glow * 1.8;
   // Glass reflects a bit of sky
-  if (glass > 0.5) { vec3 r = reflect(-view, n); r.y = abs(r.y) + 0.12; c += sky(normalize(r)) * (0.16 + 0.6 * pow(1.0 - max(dot(n, view), 0.0), 3.0)); }
+  if (glass > 0.02) { vec3 r = reflect(-view, n); r.y = abs(r.y) + 0.12; c += glass * sky(normalize(r)) * (0.16 + 0.6 * pow(1.0 - max(dot(n, view), 0.0), 3.0)); }
   c += uUp * 0.2 * pow(1.0 - max(dot(n, view), 0.0), 3.0) * (1.0 - in1);
   float dist = length(uEye - vPos);
-  float fog = (1.0 - exp(-pow(dist / 95.0, 1.8))) * 0.85;
+  float fog = max((1.0 - exp(-pow(dist / 185.0, 1.7))) * 0.85, smoothstep(260.0, 430.0, dist));
   c = mix(c, sky(normalize(vec3(-view.x, max(-view.y, 0.02), -view.z))), fog * (1.0 - in1));
   color = vec4(finish(c), 1.0);
 }`;
@@ -506,8 +532,8 @@ const SIGN_VERT = `#version 300 es
 layout(location=0) in vec3 aPos; layout(location=1) in vec2 aUv; uniform mat4 uVP; out vec2 vUv;
 void main() { vUv = aUv; gl_Position = uVP * vec4(aPos, 1.0); }`;
 const SIGN_FRAG = `#version 300 es
-precision highp float; in vec2 vUv; uniform sampler2D uTex; uniform float uGlow; out vec4 color;
-void main() { vec4 t = texture(uTex, vUv); if (t.a < 0.02) discard; color = vec4(min(t.rgb * uGlow, 1.0), t.a); }`;
+precision highp float; in vec2 vUv; uniform sampler2D uTex; uniform float uGlow, uFade; out vec4 color;
+void main() { vec4 t = texture(uTex, vUv); if (t.a < 0.02) discard; color = vec4(min(t.rgb * uGlow, 1.0), t.a * uFade); }`;
 const SKY_VERT = `#version 300 es
 uniform mat4 uCam; uniform vec3 uTan; out vec3 vDir;
 void main() {
@@ -544,7 +570,7 @@ export class Renderer {
     // The whole city, the squares it's cut into, and the bits of it that you see and that make a shadow right now
     this.still = Object.fromEntries(Object.keys(meshes).map((k) => [k, new Pile()]));
     this.squares = [];
-    this.seen = { set: set(), key: '' }; this.shade = { set: set(), key: '' };
+    this.seen = { set: set() }; this.shade = { set: set() };
     this.flashes = [];
     this.signList = [];
     this.emptyVao = gl.createVertexArray();
@@ -587,13 +613,14 @@ export class Renderer {
     const gl = this.gl, squares = new Map();
     for (const v of city.visuals) {
       const r = Math.hypot(v.sx, v.sy, v.sz) / 2, half = v.rot ? [r, r, r] : [v.sx / 2, v.sy / 2, v.sz / 2];
-      const key = Math.max(...half) > SQUARE ? v : `${Math.floor(v.x / SQUARE)},${Math.floor(v.z / SQUARE)}`; // the biggest things are a square of their own
-      if (!squares.has(key)) squares.set(key, { box: [1, 1, 1, -1, -1, -1].map((s) => s * Infinity), list: [] });
+      const size = SIZES.findIndex(([most]) => r <= most), wide = size < 2 ? SQUARE : SQUARE * 2;
+      const key = Math.max(...half) > SQUARE ? v : `${size},${Math.floor(v.x / wide)},${Math.floor(v.z / wide)}`; // the biggest things are a square of their own
+      if (!squares.has(key)) squares.set(key, { far: SIZES[size][1], box: [1, 1, 1, -1, -1, -1].map((s) => s * Infinity), list: [] });
       const { box, list } = squares.get(key);
       [v.x, v.y, v.z].forEach((c, i) => { box[i] = Math.min(box[i], c - half[i]); box[i + 3] = Math.max(box[i + 3], c + half[i]); });
       list.push(v);
     }
-    this.squares = [...squares.values()].map(({ box, list }, id) => {
+    this.squares = [...squares.values()].map(({ far, box, list }) => {
       const parts = {};
       for (const v of list) {
         const m = move(mat(), v.x, v.y, v.z), pile = this.still[v.shape];
@@ -602,18 +629,21 @@ export class Renderer {
         pile.add(scale(m, v.sx, v.sy, v.sz), v.color, v.glow, v.mat);
         parts[v.shape][1] = pile.count;
       }
-      return { id, box, parts: Object.entries(parts) };
+      return { far, box, parts: Object.entries(parts) };
     });
     this.lights = city.lights;
+    const drawn = new Map(); // signs that say the same thing share a picture
     const right = { s: [1, 0], n: [-1, 0], e: [0, -1], w: [0, 1] };
     for (const s of city.signs) {
+      const tall = !s.small ? 128 : s.h < 0.6 ? 64 : 96, look = [s.text, s.color, tall, (s.w / s.h).toFixed(2)].join('|');
+      const paint = () => {
       const c = document.createElement('canvas');
-      c.height = 128; c.width = Math.min(2048, Math.round((128 * s.w) / s.h));
+      c.height = tall; c.width = Math.min(2048, Math.round((tall * s.w) / s.h));
       const g = c.getContext('2d');
-      let size = 100;
+      let size = Math.round(tall * 0.78);
       do { g.font = `900 ${size}px "Arial Black", Impact, sans-serif`; size -= 4; } while (g.measureText(s.text).width > c.width * 0.96 && size > 12);
       g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = s.color;
-      g.fillText(s.text, c.width / 2, 68);
+      g.fillText(s.text, c.width / 2, tall * 0.53);
       const tex = gl.createTexture();
       gl.bindTexture(gl.TEXTURE_2D, tex);
       gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
@@ -622,7 +652,10 @@ export class Renderer {
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-      const [rx, rz] = right[s.face], v = [];
+      return tex;
+      };
+      if (!drawn.has(look)) drawn.set(look, paint());
+      const tex = drawn.get(look), [rx, rz] = right[s.face], v = [];
       for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]]) {
         v.push(s.x + (rx * a * s.w) / 2, s.y + (b * s.h) / 2, s.z + (rz * a * s.w) / 2, (a + 1) / 2, (1 - b) / 2);
       }
@@ -650,10 +683,11 @@ export class Renderer {
   }
 
   // Pile up the squares of the city that are in view. If nothing changed, it's still the pile from the last frame.
-  gather(pile, sides) {
-    const squares = this.squares.filter((s) => boxIn(sides, s.box)), key = squares.map((s) => s.id).join();
-    if (key === pile.key) return;
-    pile.key = key;
+  gather(pile, sides, eye) {
+    const close = (s) => { const b = s.box, dx = Math.max(b[0] - eye[0], 0, eye[0] - b[3]), dz = Math.max(b[2] - eye[2], 0, eye[2] - b[5]); return dx * dx + dz * dz < s.far * s.far; };
+    const squares = this.squares.filter((s) => close(s) && boxIn(sides, s.box)), old = pile.squares;
+    if (old && old.length === squares.length && squares.every((s, i) => s === old[i])) return;
+    pile.squares = squares;
     for (const b of Object.values(pile.set)) b.count = 0;
     for (const s of squares) for (const [shape, [from, to]] of s.parts) pile.set[shape].take(this.still[shape], from, to);
     for (const b of Object.values(pile.set)) b.upload();
@@ -678,7 +712,7 @@ export class Renderer {
     const eye = [camera[12], camera[13], camera[14]];
     for (const s of [this.moving, this.hands]) for (const b of Object.values(s)) b.upload();
     const viewM = invertRigid(camera), vp = mul(projection, viewM), sides = sidesOf(vp);
-    this.gather(this.seen, sides);
+    this.gather(this.seen, sides, eye);
 
     // Where the sun is looking from. Snapped to whole shadow pixels so edges don't crawl.
     const { sky } = this, [sx, sy, sz] = sky.sun;
@@ -702,11 +736,12 @@ export class Renderer {
     gl.uniform3fv(u.uUp, sky.up);
     gl.uniform3fv(u.uDown, sky.down);
     gl.uniform1f(u.uLamps, sky.lamps);
+    gl.uniform1f(u.uTime, (performance.now() / 1000) % 3600);
     gl.uniform3fv(u.uEye, eye);
     gl.uniform1i(u.uShadow, 0);
     gl.activeTexture(gl.TEXTURE0);
     if (shadows) {
-      this.gather(this.shade, sidesOf(sunVP));
+      this.gather(this.shade, sidesOf(sunVP), eye);
       gl.bindTexture(gl.TEXTURE_2D, null);
       gl.bindFramebuffer(gl.FRAMEBUFFER, this.shadowFb);
       gl.viewport(0, 0, this.shadowSize, this.shadowSize);
@@ -765,7 +800,9 @@ export class Renderer {
     for (const s of this.signList) {
       const dx = eye[0] - s.x, dz = eye[2] - s.z;
       if (dx * s.out[0] + dz * s.out[1] <= 0 || Math.hypot(dx, dz) > s.far || !ballIn(sides, s.x, s.y, s.z, s.r)) continue;
+      const d = Math.hypot(dx, dz);
       gl.uniform1f(this.signs.u.uGlow, s.glow);
+      gl.uniform1f(this.signs.u.uFade, Math.exp(-((d / 185) ** 1.7)) * Math.min(1, (s.far - d) / 8)); // the haze gets them too
       gl.bindTexture(gl.TEXTURE_2D, s.tex);
       gl.bindVertexArray(s.vao);
       gl.drawArrays(gl.TRIANGLES, 0, 6);

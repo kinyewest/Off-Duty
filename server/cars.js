@@ -2,9 +2,11 @@
 //
 // If a player is driving, their own game window moves the car and tells us where it is. We move all
 // the others: traffic, parked cars that got hit, and cars somebody jumped out of.
-import { CAR, CAR_STYLES, PLAYER, JAIL } from '../shared/config.js';
-import { PARKED, LANES, WEAK, EDGE, inTown, groundHeight, setCellWall, setProp, inCell } from '../shared/city.js';
+import { CAR, CAR_STYLES, CROWD, PLAYER, JAIL } from '../shared/config.js';
+import { PARKED, LANES, WEAK, onMap, inTown, groundHeight, setCellWall, setProp, inCell } from '../shared/city.js';
 import { rayBox, canSee } from '../shared/physics.js';
+import { CORNERS, lanesAt } from '../shared/map.js';
+import { near, between } from '../shared/near.js';
 import { SEATS, SEAT_DROP, fromCar, toCar, speedOf, forwardSpeed, gapTo, massOf, wheelHeights, steerLimit, overlap, stepCars, rayCar } from '../shared/car.js';
 import { CAR_LINES } from './people.js';
 
@@ -30,9 +32,11 @@ export const carMethods = {
     this.downProps = new Map(); // street stuff that got knocked over -> when
     this.traffic = traffic;
     this.slowAt = this.parkAt = 0;
+    this.taken = new Map(); // corners somebody is driving across right now -> who, and since when
     if (parked) for (const o of PARKED) this.addCar({ ...o, home: { x: o.x, z: o.z, yaw: o.yaw } });
     for (let i = 0; i < traffic; i++) {
-      const lane = i % 2, at = Math.floor(((i + 0.4) / traffic) * LANES[lane].length);
+      // A few around the old town, and the rest anywhere
+      const lane = i < 6 ? i % 2 : Math.floor(this.rnd() * LANES.length), at = Math.floor(((i + 0.4) / (i < 6 ? Math.min(6, traffic) : traffic)) * LANES[lane].length);
       const car = this.addCar({ ...TRAFFIC[i % TRAFFIC.length], x: 0, z: 0, yaw: 0 });
       this.toLane(car, this.addNpc('ped', LANES[lane][at]), lane, at);
     }
@@ -57,7 +61,7 @@ export const carMethods = {
   toLane(car, driver, lane, i) {
     const l = LANES[lane], a = l[i], b = l[(i + 1) % l.length];
     this.carReset(car, a.x, a.z, Math.atan2(-(b.x - a.x), -(b.z - a.z)));
-    car.ai = { lane, i, side: 0, want: 0, wait: 0, stuck: 0, back: 0, tries: 0, dazed: 0, honkAt: 0, passed: 0, sayAt: 0 };
+    car.ai = { lane, i, side: 0, want: 0, wait: 0, stuck: 0, back: 0, tries: 0, dazed: 0, corner: -1, honkAt: 0, passed: 0, sayAt: 0 };
     Object.assign(driver, { state: 'walk', path: null, dodge: null });
     this.sit(driver, car, 0);
   },
@@ -146,13 +150,13 @@ export const carMethods = {
   },
   canStand(x, z, r = 0.34) {
     if (!inTown(x, z, r)) return false;
-    if (this.city.solids.some((s) => s.y0 < 1.7 && s.y1 > 0.5 && x + r > s.x0 && x - r < s.x1 && z + r > s.z0 && z - r < s.z1)) return false;
+    if (near(this.city.solids, x - r, z - r, x + r, z + r).some((s) => s.y0 < 1.7 && s.y1 > 0.5 && x + r > s.x0 && x - r < s.x1 && z + r > s.z0 && z - r < s.z1)) return false;
     return ![...this.cars.values()].some((c) => gapTo(c, x, z) < r - 0.02);
   },
   // Nothing solid in between, bars and windows included
   canWalk(a, b) {
     const dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz) || 1;
-    return !this.city.solids.some((s) => s.y0 < 1.2 && s.y1 > 0.5 && rayBox(a.x, 0.8, a.z, dx / d, 0, dz / d, s) < d);
+    return !between(this.city.solids, a.x, a.z, b.x, b.z).some((s) => s.y0 < 1.2 && s.y1 > 0.5 && rayBox(a.x, 0.8, a.z, dx / d, 0, dz / d, s) < d);
   },
 
   // Returns false if there's no way out.
@@ -202,9 +206,9 @@ export const carMethods = {
     car.lag = old < (car.lag ?? 0) ? old : (car.lag ?? 0) + (old - (car.lag ?? 0)) * 0.02;
     const age = clamp(old - Math.max(0, car.lag - 0.06), -0.06, 0.15);
     const x = m.x + m.vx * age, z = m.z + m.vz * age, speed = Math.hypot(m.vx, m.vz);
-    const near = speed < 45 && Math.abs(m.w) < 30 && Math.hypot(x - car.x, z - car.z) < 32 * Math.min(1, late) + 3;
-    if (near) this.plow({ ...car, x, z, yaw: m.yaw, vx: m.vx, vz: m.vz }, Math.max(speed, car.fast));
-    const legal = near && Math.abs(x) < EDGE.x && Math.abs(z) < EDGE.z && !this.city.solids.some((s) => s.y0 < 1 && s.y1 > 0.5 && m.x > s.x0 && m.x < s.x1 && m.z > s.z0 && m.z < s.z1);
+    const close = speed < 45 && Math.abs(m.w) < 30 && Math.hypot(x - car.x, z - car.z) < 32 * Math.min(1, late) + 3;
+    if (close) this.plow({ ...car, x, z, yaw: m.yaw, vx: m.vx, vz: m.vz }, Math.max(speed, car.fast));
+    const legal = close && onMap(x, z) && !near(this.city.solids, m.x, m.z).some((s) => s.y0 < 1 && s.y1 > 0.5 && m.x > s.x0 && m.x < s.x1 && m.z > s.z0 && m.z < s.z1);
     if (!legal) { car.n++; this.tell({ t: 'wall', down: !!this.wallDown }); return this.sendRide(p); }
     Object.assign(car, { x, z, yaw: m.yaw + m.w * age, vx: m.vx, vz: m.vz, w: m.w, steer: clamp(m.steer, -1, 1), heardAt: this.t, brakes: !!m.b });
     if (m.h) car.horn = this.t + 0.15;
@@ -320,7 +324,7 @@ export const carMethods = {
   stepFling(c, dt) {
     const f = c.fling, x = c.x + f.vx * dt, z = c.z + f.vz * dt;
     const hit = !inTown(x, z) ||
-      this.city.solids.some((s) => s.y0 < c.y + 0.6 && s.y1 > c.y + 0.3 && x + 0.25 > s.x0 && x - 0.25 < s.x1 && z + 0.25 > s.z0 && z - 0.25 < s.z1);
+      near(this.city.solids, x - 0.25, z - 0.25, x + 0.25, z + 0.25).some((s) => s.y0 < c.y + 0.6 && s.y1 > c.y + 0.3 && x + 0.25 > s.x0 && x - 0.25 < s.x1 && z + 0.25 > s.z0 && z - 0.25 < s.z1);
     if (hit) { f.vx *= -0.3; f.vz *= -0.3; } else { c.x = x; c.z = z; }
     f.vy -= PLAYER.gravity * dt;
     c.y += f.vy * dt;
@@ -365,9 +369,38 @@ export const carMethods = {
     return null;
   },
 
+  // One car at a time across a busy corner. Returns how far away it is if we have to wait for somebody.
+  giveWay(car, far) {
+    const ai = car.ai, l = LANES[ai.lane];
+    if (l[ai.i].corner >= 0) ai.corner = l[ai.i].corner; // already on it
+    for (let k = l[ai.i].corner >= 0 ? 0 : 1; k < far + 3; k++) {
+      const id = l[(ai.i + k) % l.length].corner;
+      if (id < 0) continue;
+      const c = CORNERS[id], had = this.taken.get(id), other = had && had.car !== car.id && this.cars.get(had.car);
+      const waiting = other && other.ai && this.driverOf(other) && Math.hypot(other.x - c.x, other.z - c.z) < 20 && other.ai.corner === id && (this.t - had.at < 9 || LANES[other.ai.lane][other.ai.i].corner === id);
+      if (waiting && k > 0) return k - HZ - 1.2;
+      if (!waiting && had?.car !== car.id) {
+        // It's ours. This is also where drivers decide where they're really going
+        if (k > 1 && !ai.want && !ai.side) {
+          const others = lanesAt(ai.lane, ai.i);
+          if (others.length > 1) { 
+            const [lane, i] = this.of(others), to = LANES[lane], off = (j) => { const p = to[(j + to.length) % to.length]; return Math.hypot(p.x - car.x, p.z - car.z); };
+            ai.lane = lane;
+            ai.i = ([-2, -1, 0, 1, 2].reduce((a, k) => (off(i + k) < off(a) ? i + k : a), i) + to.length) % to.length;
+          }
+        }
+        this.taken.set(id, { car: car.id, at: this.t });
+        ai.corner = id;
+      }
+      return Infinity;
+    }
+    return Infinity;
+  },
+
   // Follow the lane, don't hit anybody, and complain about everything.
   steerTraffic(car, n, dt) {
-    const ai = car.ai, l = LANES[ai.lane], u = forwardSpeed(car);
+    const ai = car.ai, u = forwardSpeed(car);
+    let l = LANES[ai.lane];
     if (n.dead || n.stun > this.t) { car.input = null; return; }
     if (car.hp <= 0 || ai.tries > 4 || ai.wait > 28) { car.input = null; return this.quitDriving(n, car); }
     this.phone(n);
@@ -393,7 +426,10 @@ export const carMethods = {
     let bend = false;
     for (let k = 0; k < 4 + Math.max(0, u); k++) bend ||= l[(best + k) % l.length].bend;
     let want = CAR.cruise * CAR_STYLES[car.style].top * (scared ? 1.75 : 1) * (bend ? (scared ? 0.6 : 0.62) : 1);
-    const far = 5 + (u * u) / 12 + Math.max(0, u) * 0.4, block = this.ahead(car, ai.side, far);
+    const far = 5 + (u * u) / 12 + Math.max(0, u) * 0.4, wait = this.giveWay(car, far), block = this.ahead(car, ai.side, far);
+    if (wait < Infinity) want = Math.min(want, Math.sqrt(11 * Math.max(0, wait)));
+    // Standing in line for a corner? Then nobody should try to get around us, or around whoever's behind us
+    if (wait < 6 || this.t - (block?.car?.ai?.inLine ?? -99) < 0.3) ai.inLine = this.t;
     if (block && !(scared && block.who)) {
       // Following a moving car is fine. Just don't end up in its trunk.
       const lead = block.car ? Math.max(0, -block.car.vx * Math.sin(car.yaw) - block.car.vz * Math.cos(car.yaw)) : 0;
@@ -410,7 +446,7 @@ export const carMethods = {
       }
       // Go around a parked car, or creep up on someone who won't move
       const theirs = block?.car && this.driverOf(block.car);
-      if (block?.car && ai.wait > (theirs && !theirs.dead ? 7 : 1.8) && !ai.want && !this.ahead(car, 2.8, 15)) { ai.want = 2.8; ai.passed = 0; }
+      if (block?.car && this.t - (ai.inLine ?? -99) > 1 && l[(best + 14) % l.length].corner < 0 && ai.wait > (theirs && !theirs.dead ? 7 : 1.8) && !ai.want && !this.ahead(car, 2.8, 15)) { ai.want = 2.8; ai.passed = 0; }
       if (block?.who && ai.wait > 6) want = 1.2;
     } else if (u > 1.5) ai.wait = 0;
     if (ai.want) {
@@ -506,16 +542,32 @@ export const carMethods = {
       const h = car.home, away = h && Math.hypot(car.x - h.x, car.z - h.z) > 1.5, gone = this.t - car.leftAt;
       if (h && (away || car.hp < CAR.hp) && gone > CAR.tow && this.unseen(car.x, car.z) && this.unseen(h.x, h.z) && this.roomFor(h.x, h.z, h.yaw, car)) this.carReset(car, h.x, h.z, h.yaw);
     }
+    this.moveTraffic();
     if (driving >= this.traffic) return;
     // Somebody who isn't doing much takes an abandoned car back out on the road.
     const sold = this.scrapped.find((s) => !s.car.home && this.t > s.at);
     const car = sold?.car || [...this.cars.values()].find((c) => !c.home && !c.ai && !c.seats.some(Boolean) && this.t - c.leftAt > 25 && this.unseen(c.x, c.z));
     const who = car && [...this.npcs.values()].find((n) => n.kind === 'ped' && !n.shop && !n.post && !n.car && !n.dead && n.state === 'walk' && n.stun <= this.t && !n.fling && !n.report && !this.cuffOf(n) && !n.heldBy && this.unseen(n.x, n.z));
     if (!who) return;
-    const lane = this.rnd() < 0.5 ? 0 : 1, i = Math.floor(this.rnd() * LANES[lane].length), at = LANES[lane][i];
+    const lane = Math.floor(this.rnd() * LANES.length), i = Math.floor(this.rnd() * LANES[lane].length), at = LANES[lane][i];
     if (!this.unseen(at.x, at.z, 25) || !this.roomFor(at.x, at.z, 0, car) || !this.roomFor(at.x, at.z, Math.PI / 2, car)) return;
     if (sold) { this.cars.set(car.id, car); this.scrapped.splice(this.scrapped.indexOf(sold), 1); }
     this.toLane(car, who, lane, i);
+  },
+  // Cars that drove out of everybody's sight come back down some other street
+  moveTraffic() {
+    if (!this.players.size) return;
+    const [min, max, gone] = CROWD.cars;
+    for (const car of this.cars.values()) {
+      const n = car.ai && this.driverOf(car);
+      if (!n || n.kind === 'player' || n.dead || n.report || car.seats.slice(1).some(Boolean) || this.closest(car.x, car.z) < gone || !this.hidden(car.x, car.z)) continue;
+      for (let k = 0; k < 25; k++) {
+        const lane = Math.floor(this.rnd() * LANES.length), i = Math.floor(this.rnd() * LANES[lane].length), at = LANES[lane][i], d = this.closest(at.x, at.z);
+        if (d < min || d > max || at.corner >= 0 || at.bend || !this.hidden(at.x, at.z) || !this.roomFor(at.x, at.z, 0, car) || !this.roomFor(at.x, at.z, Math.PI / 2, car)) continue;
+        this.toLane(car, n, lane, i);
+        break;
+      }
+    }
   },
   // Puts back something a car knocked over, unless something's in the way.
   standUp(id) {

@@ -379,7 +379,7 @@ function frame(ms) {
   const fov = view === 'hands' ? (handAds ? (handItem === 'shotgun' ? 1.02 : 0.85) : 1.22) : 0.95;
   gfx.draw({
     camera,
-    projection: perspective(fov, aspect, 0.06, 220),
+    projection: perspective(fov, aspect, 0.06, 450),
     handProjection: view === 'hands' ? perspective(0.96 + (0.8 - 0.96) * handAds, aspect, 0.01, 5) : null,
   });
 

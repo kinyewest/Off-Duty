@@ -23,10 +23,11 @@
     <div id="grab" hidden><span id="grabText"></span><div><i id="grabBar"></i></div></div>
     <div id="marker" class="marker" hidden><b></b><span></span><i></i></div>
     <div id="jobMarker" class="marker" hidden><b></b><span></span><i></i></div>
+    <div id="pinMarker" class="marker" hidden><b></b><span></span><i></i></div>
     <div id="sleep"></div>
     <p id="sleepText" hidden><b id="sleepWho"></b><span><kbd>E</kbd> <span id="sleepOut"></span></span></p>
     <div id="corner">
-      <div id="clock"><b id="time"></b><span id="dayNow"></span><p id="goal" hidden></p><p id="job" hidden></p></div>
+      <div id="clock"><b id="time"></b><span id="dayNow"></span><p id="area"></p><p id="goal" hidden></p><p id="job" hidden></p></div>
       <div id="feed"></div>
     </div>
     <div id="right">
@@ -78,6 +79,16 @@
     <div id="bagRest" class="slots"></div>
     <p id="money"></p>
     <p class="hint"><kbd>I</kbd> to close</p>
+  </section>
+
+  <section id="map" class="panel" hidden>
+    <canvas id="mapView" aria-label="Map of Tipsy City"></canvas>
+    <div id="mapSide">
+      <h2>Tipsy City</h2>
+      <div id="mapList"></div>
+      <button type="button" id="mapClear" hidden>Remove the pin</button>
+      <p class="hint">Click anywhere to put a pin there. <kbd>M</kbd> to close</p>
+    </div>
   </section>
 
   <section id="pause" class="panel" hidden>

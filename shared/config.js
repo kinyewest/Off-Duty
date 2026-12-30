@@ -2,7 +2,15 @@
 
 export const MAX_PLAYERS = 6; // you + up to 5 friends
 export const TICK_RATE = 20;
-export const NET = 9; // goes up when players with an older version can't join anymore
+export const NET = 10; // goes up when players with an older version can't join anymore
+
+// The city is big, so people nobody can see move to where somebody can. Distances from the closest player.
+export const CROWD = {
+  peds: [38, 85, 105], // pedestrians show up this far away, at least and at most, and leave once they're this far
+  cops: [50, 90, 115],
+  cars: [70, 125, 150],
+  sight: 165, // your PC only hears about people and cars closer than this
+};
 
 // The clock. It only runs in the morning and at night: work and sleep get skipped.
 // Times of day are minutes after midnight, and keep counting up past it, so 28 * 60 is 4 AM.
@@ -84,8 +92,8 @@ export const TASER = {
 };
 
 export const COP = {
-  count: 5,
-  night: 3, // this many more after dark
+  count: 7,
+  night: 5, // this many more after dark
   shift: 15, // seconds between them walking out of the station
   hp: 120,
   walk: 1.6,
@@ -104,7 +112,7 @@ export const COP = {
 };
 
 export const PED = {
-  count: 24, // not counting the ones who always hang around in the same spot
+  count: 38, // not counting the ones who always hang around in the same spot
   hp: 70,
   walk: 1.35,
   run: 4.4,
@@ -174,7 +182,7 @@ export const CAR = {
   knock: 1.8, // how fast you have to hit a trash can
   reach: 1.7, // how close you have to be to get in
   bail: 4.5, // jump out faster than this and it hurts
-  traffic: 6, // cars with townsfolk driving them
+  traffic: 16, // cars with townsfolk driving them
   cruise: 8.5, // how fast they go
   tow: 120, // an abandoned car nobody can see goes home after this
 };

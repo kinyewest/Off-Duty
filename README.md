@@ -26,6 +26,7 @@ Your friends get their things back whenever they join, as long as they use the s
 | F | Pick the lock when you're cuffed |
 | 1 2 3 or mouse wheel | Pick from the hotbar |
 | I | Inventory |
+| M | Map. Click it to put a pin somewhere |
 | V | Talk to friends close by |
 | B | Talk on your walkie-talkie |
 
@@ -109,6 +110,17 @@ Your friends get their things back whenever they join, as long as they use the s
 | CHOP SHOP AUTO (cash) | Buys any car you leave out front |
 | CASH 4 STUFF (cash) | Buys your gear |
 | VINNY'S MEATS (cash) | Buys hands |
+| BURGER MORGUE | Hot dogs, coffee and donuts. No burgers |
+| GROUNDS FOR ARREST | Coffee and donuts, downtown |
+| VEST FRIENDS | Bulletproof vests, police scanners and bolt cutters |
+| GAS & SIP | Coffee, hot dogs and paperclips |
+| THE CODFATHER (cash) | Bolt cutters, hot dogs, and something long wrapped in newspaper |
+
+## The city
+
+The old town around Dale's is in the middle. Around it are downtown, the casino strip, the harbor, the park, the
+suburbs and a few places you shouldn't go at night. Press M for the map. The crowd and the traffic stay wherever
+players are, so it's busy everywhere.
 
 ## Cars
 
@@ -146,7 +158,9 @@ The first time, this downloads [Electron](https://www.electronjs.org) (159 MB), 
 ## Where things are
 
 - `shared/config.js`: every number worth tweaking (damage, cop speed, how long you stay wanted)
-- `shared/city.js`, `shared/home.js`: the map, and the building everybody lives in
+- `shared/map.js`: where the streets, lanes and blocks are. `shared/districts.js` builds what's on the blocks
+- `shared/city.js`, `shared/home.js`: the old town in the middle, and the building everybody lives in
+- `shared/near.js`: quickly finds the walls close to something
 - `shared/shops.js`: every store, who runs it and what things cost
 - `shared/car.js`: how cars drive and crash
 - `shared/town.js`, `shared/rooms.js`: who's always in the same spot, and the hideouts behind their doors

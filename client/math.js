@@ -31,6 +31,7 @@ export function scale(m, x, y, z) {
   return m;
 }
 
+export const FAR = 450; // how far away you can see anything, in meters
 export function perspective(fovY, aspect, near, far) {
   const f = 1 / Math.tan(fovY / 2), m = new Float32Array(16);
   m[0] = f / aspect; m[5] = f; m[10] = (far + near) / (near - far); m[11] = -1; m[14] = (2 * far * near) / (near - far);

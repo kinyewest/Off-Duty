@@ -6,6 +6,7 @@ import { CAR, PLAYER } from '../shared/config.js';
 import { PARKED, WEAK, groundHeight, seededRandom, setCellWall, setProp } from '../shared/city.js';
 import { SEATS, SEAT_EYE, SEAT_DROP, fromCar, toCar, speedOf, forwardSpeed, gapTo, wheelHeights, stepCars, rayCar } from '../shared/car.js';
 import { moveActor } from '../shared/physics.js';
+import { near } from '../shared/near.js';
 import { drawCar } from './carmodel.js';
 import { mat, copy, mul, move, rotX, rotY, rotZ, scale, apply, lerp, clamp } from './math.js';
 import { play, engines } from './sound.js';
@@ -395,7 +396,7 @@ function tumble(p, f, dt) {
   f.vy -= PLAYER.gravity * dt;
   f.y += f.vy * dt;
   const x = f.x + f.vx * dt, z = f.z + f.vz * dt;
-  const hit = world.city.solids.some((s) => s.y0 < 0.6 && s.y1 > 0.4 && x + 0.2 > s.x0 && x - 0.2 < s.x1 && z + 0.2 > s.z0 && z - 0.2 < s.z1);
+  const hit = near(world.city.solids, x - 0.2, z - 0.2, x + 0.2, z + 0.2).some((s) => s.y0 < 0.6 && s.y1 > 0.4 && x + 0.2 > s.x0 && x - 0.2 < s.x1 && z + 0.2 > s.z0 && z - 0.2 < s.z1);
   if (hit) { f.vx *= -0.35; f.vz *= -0.35; } else { f.x = x; f.z = z; }
   const v = Math.hypot(f.vx, f.vz);
   f.tip += Math.min(9, 1.5 + v) * dt * (f.y > 0.02 ? 1 : 0.6);

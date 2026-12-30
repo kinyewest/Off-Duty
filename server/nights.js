@@ -234,13 +234,13 @@ export const nightMethods = {
   freshCity() {
     for (const [id, i] of this.items) if (!['hand', 'wallet'].includes(i.item.type) && !inHome(i.x, i.z) && !inBack(i.x, i.z) && !lairAt(i.x, i.z)) this.items.delete(id);
     for (const n of [...this.npcs.values()]) {
-      if (n.nights && this.isMorning()) { this.npcs.delete(n.id); this.copNames.push(n.name); continue; }
+      if (n.nights && this.isMorning()) { this.forget(n.id); this.copNames.push(n.name); continue; }
       if (n.kind === 'dale' || n.dead) continue;
       Object.assign(n, { state: 'walk', report: null, target: null, grab: 0, stun: 0, dazed: 0, fling: null, dodge: null, sayLater: null, path: null, waitUntil: 0, chatUntil: 0, upUntil: 0, angryUntil: 0, history: [] });
       if (!n.shop) n.cash = this.between(n.kind === 'cop' ? MONEY.copPockets : MONEY.pockets);
       if (n.post && !n.shop) Object.assign(n, { x: n.post.x, z: n.post.z, yaw: n.post.yaw });
       if (n.car || n.posts || n.post) continue; // still driving, guarding the cell, or where they always are
-      const at = n.kind === 'ped' && this.rnd() < this.thirst() ? this.nav.randomBarSpot(this.rnd) : this.nav.randomSidewalk(this.rnd);
+      const at = n.kind === 'ped' && this.rnd() < this.thirst() ? this.nav.randomBarSpot(this.rnd) : this.somewhere();
       Object.assign(n, { x: at.x, z: at.z, y: groundHeight(at.x, at.z) });
     }
     this.returning = this.returning.filter((r) => this.npcs.has(r.id));

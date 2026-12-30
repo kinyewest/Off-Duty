@@ -148,6 +148,39 @@ export const SHOPS = {
     strange: ['Oh, hello! Are you here for the knitting?', 'We\'re a knitting circle, dearie. We knit.', 'You look hungry. Do you have any donuts?'],
   },
 };
+// The ones farther away. They only need to know what they sell.
+Object.assign(SHOPS, {
+  burger: {
+    name: 'BURGER MORGUE', verb: 'Order something', x: 120, z: -9, face: 's', card: true, paint: 0xc4473f, sells: ['hotdog', 'coffee', 'donuts'],
+    who: ['Frank Coffin', 'fry cook', 'tired'], look: look('#f1c9a5', '#2b1d16', 'cap', '#c4473f', '#23232b', 1.2),
+    hello: ['Welcome to Burger Morgue. We\'re out of burgers.', 'Everything here died doing what it loved.', 'You want fries with that? We\'re out of fries.'],
+    thanks: ['Rest in peace. I mean, enjoy.', 'Next! Please don\'t let there be a next.', 'It\'s mostly beef.'],
+  },
+  coffee: {
+    name: 'GROUNDS FOR ARREST', verb: 'Buy coffee', x: -42, z: -66, face: 's', card: true, paint: 0x7a5236, sells: ['coffee', 'donuts'],
+    who: ['Juniper Lee', 'barista', 'cool'], look: look('#e0ac7e', '#5fa08c', 'bun', '#3a3f4a', '#6b5b46', 0.95),
+    hello: ['Name for the cup? I\'m spelling it wrong anyway.', 'It\'s nine dollars. Kidding. It should be.', 'You look like a decaf person. Sorry.'],
+    thanks: ['Careful, it\'s hot. Legally I have to say that.', 'Order for... Blarg?', 'See you in an hour.'],
+  },
+  armor: {
+    name: 'VEST FRIENDS', verb: 'Look at the vests', x: 120, z: 9, face: 'n', card: true, paint: 0x4e5a52, sells: ['vest', 'scanner', 'cutters'],
+    who: ['Barb Dwyer', 'sells armor', 'grumpy'], look: look('#c68b5c', '#d9b36a', 'short', '#4e5a52', '#2f3646', 1.15, 1.03),
+    hello: ['Somebody shooting at you? Good. For business.', 'Try it on. I\'ll get the bat.', 'We test every vest. Ask about the last guy. Don\'t.'],
+    thanks: ['If it doesn\'t work, bring it back.', 'Aim for the vest, people!', 'You two look great together.'],
+  },
+  gas: {
+    name: 'GAS & SIP', verb: 'Buy something', x: -105, z: 18, face: 's', card: true, paint: 0xe0b03a, sells: ['coffee', 'hotdog', 'paperclip'],
+    who: ['Dale Junior', 'pump attendant', 'weird'], look: look('#e0ac7e', '#a8702f', 'long', '#e8702c', '#2f3b57', 1.05),
+    hello: ['No relation to the bar. We don\'t talk about it.', 'The hot dogs have been turning since March.', 'Cars don\'t need gas in this town. I\'ve noticed.'],
+    thanks: ['Drive safe. Or whatever you do.', 'The restroom key is the size of a canoe.', 'Bye, stranger.'],
+  },
+  fish: {
+    name: 'THE CODFATHER', verb: 'See what fell off the boat', x: 216, z: -30, face: 'e', sketchy: true, paint: 0x3f6f8a, sells: ['cutters', 'hotdog', 'shotgun'],
+    who: ['Sal Mackerel', 'fishmonger', 'shady'], look: look('#c68b5c', '#2b1d16', 'bald', '#e8e2d4', '#2f3b57', 1.3, 1.02),
+    hello: ['I\'m gonna make you a filet you can\'t refuse.', 'You come to me, on the day of my fish sale.', 'It\'s fresh. It was swimming on somebody\'s boat this morning.'],
+    thanks: ['Someday I may ask you for a favor. Bring a cooler.', 'Sleep well. Not with the fishes.', 'You saw nothing. You smelled plenty.'],
+  },
+});
 for (const [id, s] of Object.entries(SHOPS)) Object.assign(s, { id, back: s.back ?? 1.15 });
 
 // Dale isn't one of the stores: he works for himself, he only opens at night, and he can't be robbed.
@@ -222,6 +255,30 @@ export const DECOR = {
     on('cyl', 0, 2.68, 1.0, 0.5, 0.05, 0.5, 0xfff0c0, { glow: 0.8 });
   },
 };
+
+Object.assign(DECOR, {
+  burger(on) {
+    on('box', 0, 2.1, 1.88, 2.2, 0.7, 0.05, 0x24212b); row(4, 0.52, (x, i) => { on('dome', x, 2.22, 1.82, 0.34, 0.16, 0.08, 0xd99a4e); on('box', x, 2.1, 1.82, 0.34, 0.06, 0.06, 0x6b3f22); on('box', x, 1.95, 1.84, 0.3, 0.08, 0.02, i % 2 ? 0xffd34d : 0xf1ead8, { glow: 0.3 }); });
+    on('bevel', -0.7, 0.85, 1.7, 0.9, 1.5, 0.4, 0xb0b5c4); on('bevel', 0.4, 0.8, 1.7, 0.9, 1.4, 0.4, 0x9aa0ae); on('box', 0.4, 1.52, 1.62, 0.7, 0.04, 0.4, 0x24212b);
+  },
+  coffee(on) {
+    for (const y of [1.6, 2.1]) { on('box', 0, y, 1.78, 2.4, 0.04, 0.34, 0x8a5a34); row(8, 0.28, (x, i) => on('cup', x, y + 0.13, 1.76, 0.15, 0.2, 0.15, [0xf1ead8, 0x5fa08c, 0xd8553f][i % 3])); }
+    on('bevel', -0.7, 1.4, 0.45, 0.6, 0.5, 0.36, 0xb0b5c4); on('cyl', -0.7, 1.7, 0.45, 0.16, 0.2, 0.16, 0x3b2a22); on('dome', 0.8, 1.26, 0.45, 0.4, 0.26, 0.34, 0xcfe9f7, { glow: 0.12 });
+  },
+  armor(on) {
+    row(4, 0.58, (x, i) => { on('torso', x, 1.85, 1.75, 0.46, 0.62, 0.24, [0x3a3f4a, 0x4e5a3c, 0x2f3b57, 0xd98fb0][i]); on('box', x, 1.95, 1.61, 0.22, 0.08, 0.02, 0xf1ead8); });
+    on('box', 0, 2.3, 1.8, 2.4, 0.05, 0.1, 0x59607a); on('bevel', 0.8, 1.25, 0.45, 0.24, 0.26, 0.16, 0x24212b); on('hex', 0.88, 1.5, 0.45, 0.02, 0.3, 0.02, 0x9aa0ae);
+  },
+  gas(on) {
+    const c = [0xe3b52c, 0xc43a32, 0x2f8c4c, 0x2f55b5, 0xe07a2c]; for (const y of [0.9, 1.4, 1.9]) { on('box', 0, y, 1.78, 2.4, 0.04, 0.34, 0xd3d8e4); row(9, 0.25, (x, i) => on('bevel', x, y + 0.17, 1.76, 0.18, 0.28, 0.14, c[(i + Math.round(y * 2)) % 5])); }
+    on('dome', -0.8, 1.3, 0.45, 0.5, 0.32, 0.34, 0xcfe9f7, { glow: 0.12 }); row(3, 0.14, (x) => on('limb', x - 0.8, 1.2, 0.45, 0.07, 0.26, 0.07, 0xa84a32, { lie: 'd' }));
+  },
+  fish(on) {
+    on('box', 0, 1.18, 0.4, 2.3, 0.1, 0.5, 0xe4f2f8, { glow: 0.12 });
+    row(5, 0.42, (x, i) => { on('soft', x, 1.28, 0.4, 0.36, 0.12, 0.16, [0x8fb8c4, 0xe08a5a, 0x9aa0ae][i % 3]); on('cone', x + 0.2, 1.28, 0.4, 0.14, 0.12, 0.05, 0x59707a); });
+    on('box', 0, 2.1, 1.88, 2.2, 0.06, 0.05, 0x5b4030); row(4, 0.5, (x) => { on('soft', x, 1.8, 1.8, 0.16, 0.56, 0.1, 0x7fa0b0); on('hex', x, 2.09, 1.8, 0.02, 0.1, 0.02, 0xd3d8e4); });
+  },
+});
 
 // The two you can walk around in
 export const MART = { x0: 12, x1: 27, z0: 5, z1: 21, h: 4.4 };

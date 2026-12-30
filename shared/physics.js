@@ -1,6 +1,7 @@
 // Walking, bumping into things, and checking what a bullet or a pair of eyes would hit.
 import { PLAYER } from './config.js';
 import { groundHeight } from './city.js';
+import { near, between } from './near.js';
 
 const STEP = 0.34; // curbs and small ledges you can just walk up
 
@@ -11,9 +12,11 @@ export function moveActor(a, dt, solids, height = PLAYER.height) {
   const r = PLAYER.radius;
   // Small steps, so nobody goes through a wall on a slow computer.
   const steps = Math.max(1, Math.ceil((Math.hypot(a.vx, a.vy, a.vz) * dt) / 0.2));
-  const h = dt / steps;
+  const h = dt / steps, room = r + 0.25;
+  const all = solids;
   for (let i = 0; i < steps; i++) {
     const step = a.grounded ? STEP : 0.05;
+    solids = near(all, a.x - room, a.z - room, a.x + room, a.z + room);
     const blocks = (s) => s.y0 < a.y + height && s.y1 > a.y + step && touches(s, a.x, a.z, r);
 
     a.x += a.vx * h;
@@ -79,7 +82,7 @@ export function raySphere(ox, oy, oz, dx, dy, dz, cx, cy, cz, r) {
 // How far a bullet (or a look) gets before the city stops it. Glass doesn't stop either.
 export function rayCity(ox, oy, oz, dx, dy, dz, max, solids) {
   let best = max;
-  for (const s of solids) {
+  for (const s of between(solids, ox, oz, ox + dx * max, oz + dz * max)) {
     if (s.glass) continue;
     const t = rayBox(ox, oy, oz, dx, dy, dz, s);
     if (t < best) best = t;
@@ -92,7 +95,7 @@ export function canSee(ax, ay, az, bx, by, bz, solids) {
   const dx = bx - ax, dy = by - ay, dz = bz - az;
   const d = Math.hypot(dx, dy, dz);
   if (d < 0.01) return true;
-  for (const s of solids) {
+  for (const s of between(solids, ax, az, bx, bz)) {
     if (!s.glass && rayBox(ax, ay, az, dx / d, dy / d, dz / d, s) < d) return false;
   }
   return true;

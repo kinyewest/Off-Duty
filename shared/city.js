@@ -2,36 +2,33 @@
 // so what you see is always what you bump into.
 //
 // x goes east, z goes south, y is up. Everything is in meters.
+// This file is the old town in the middle. The streets are in map.js, and the rest of the city is in districts.js.
 
 import { CAR } from './config.js';
-import { HOME, inHome, buildHome } from './home.js';
+import { inHome, buildHome } from './home.js';
 import { SHOPS, COUNTER, DECOR, OUT, MART, BANK, buildStores } from './shops.js';
 import { LAUNDRY, inLaundry, lairAt } from './town.js';
 import { buildLaundry, buildLairs } from './rooms.js';
 import { BOARD, ORDER, RINGS } from './darts.js';
+import { MAP, MORE_PARKED, isRoad } from './map.js';
+import { buildDistricts } from './districts.js';
+import { sortWalls } from './near.js';
+import { seededRandom } from './random.js';
+
+export { seededRandom, isRoad };
+export { LANES, isCrosswalk } from './map.js';
 
 const hex = (h) => [((h >> 16) & 255) / 255, ((h >> 8) & 255) / 255, (h & 255) / 255];
 
-// Same "random" numbers every time, so everyone gets the same city.
-export function seededRandom(seed) {
-  let s = seed >>> 0;
-  return () => {
-    s = (s + 0x6d2b79f5) >>> 0;
-    let t = s;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
+// `lamp` only lights up after dark, `sky` looks like the sky, and `windows` is a wall full of them.
+export const MAT = { plain: 0, brick: 1, rough: 2, wood: 3, tile: 4, lamp: 5, sky: 6, windows: 7, water: 8 };
 
-// `lamp` only lights up after dark, and `sky` looks like the sky.
-export const MAT = { plain: 0, brick: 1, rough: 2, wood: 3, tile: 4, lamp: 5, sky: 6 };
-
-export const BLOCK = { x: 30, z: 24 }; // half size of the middle block, sidewalk included
-export const ROAD = { x: 40, z: 34 }; // outer edge of the road loop
-export const EDGE = { x: 47, z: 37 }; // the farthest anyone can walk, apart from a few places indoors
-export const TOWN = { x0: -EDGE.x, z0: -EDGE.z, x1: EDGE.x, z1: HOME.z1 };
-export const inTown = (x, z, r = 0) => (Math.abs(x) <= EDGE.x - r && Math.abs(z) <= EDGE.z - r) || inHome(x, z) || inLaundry(x, z) || !!lairAt(x, z);
+const EDGE = { z: 37 }; // where the buildings north and south of the old town start
+export const TOWN = MAP;
+// The buildings around the old town are closed, apart from the ones where somebody lives or does laundry
+const CLOSED = [[-75, -49, 75, -37], [-75, 37, 75, 49], [-75, -37, -43, 21], [43, -21, 75, 37]];
+export const onMap = (x, z, r = 0) => x >= MAP.x0 + r && x <= MAP.x1 - r && z >= MAP.z0 + r && z <= MAP.z1 - r;
+export const inTown = (x, z, r = 0) => (onMap(x, z, r) && !CLOSED.some(([x0, z0, x1, z1]) => x > x0 - r && x < x1 + r && z > z0 - r && z < z1 + r)) || inHome(x, z) || inLaundry(x, z) || !!lairAt(x, z);
 export const CURB = 0.12;
 
 export const BAR = { x0: -12, x1: 8, z0: 5, z1: 21, h: 4.4 };
@@ -71,51 +68,14 @@ export const PARKED = [
   { x: 31.2, z: 3, yaw: S, style: 'sedan', color: '#3c8a72', name: 'Minty' },
   { x: 38.8, z: -8, yaw: N, style: 'van', color: '#b8603a', name: 'Moving Violation' },
   { x: -38.8, z: 9, yaw: S, style: 'sport', color: '#46536b', name: 'Midnight Refund' },
+  ...MORE_PARKED, // all over the rest of the city
 ];
-
-// The two lanes that go all the way around the block, as a point every meter or so.
-// The outside lane runs counterclockwise and the inside one clockwise: everyone keeps right.
-function lane(x, z, r) {
-  const out = [];
-  const line = (ax, az, bx, bz) => {
-    const n = Math.round(Math.hypot(bx - ax, bz - az));
-    for (let i = 0; i < n; i++) out.push({ x: ax + ((bx - ax) * i) / n, z: az + ((bz - az) * i) / n, bend: false });
-  };
-  const curve = (cx, cz, from) => {
-    const n = Math.round((r * Math.PI) / 2);
-    for (let i = 0; i < n; i++) {
-      const a = from - (i / n) * (Math.PI / 2);
-      out.push({ x: cx + Math.cos(a) * r, z: cz + Math.sin(a) * r, bend: true });
-    }
-  };
-  line(-x + r, z, x - r, z); curve(x - r, z - r, Math.PI / 2);
-  line(x, z - r, x, -z + r); curve(x - r, -z + r, 0);
-  line(x - r, -z, -x + r, -z); curve(-x + r, -z + r, -Math.PI / 2);
-  line(-x, -z + r, -x, z - r); curve(-x + r, z - r, -Math.PI);
-  return out;
-}
-export const LANES = [lane(36.4, 30.4, 6.5), lane(33.6, 27.6, 5).reverse()];
 
 // Where players appear: inside the bar.
 export const SPAWNS = [
   { x: -2, z: 17.5 }, { x: -0.6, z: 16 }, { x: -3.6, z: 16 },
   { x: -2, z: 14.4 }, { x: -0.4, z: 13.4 }, { x: -3.8, z: 13.2 },
 ];
-
-export function isRoad(x, z) {
-  const ax = Math.abs(x), az = Math.abs(z);
-  if (ax <= ROAD.x && az <= ROAD.z) return !(ax < BLOCK.x && az < BLOCK.z);
-  if (x < -ROAD.x) return z > BLOCK.z && z < ROAD.z;
-  if (x > ROAD.x) return z < -BLOCK.z && z > -ROAD.z;
-  return false;
-}
-
-export function isCrosswalk(x, z) {
-  const ax = Math.abs(x), az = Math.abs(z);
-  if (!isRoad(x, z)) return false;
-  return (ax > BLOCK.x && az > BLOCK.z - 4 && az < BLOCK.z - 1) ||
-    (az > BLOCK.z && ax > BLOCK.x - 4 && ax < BLOCK.x - 1);
-}
 
 export const inBar = (x, z) => x > BAR.x0 && x < BAR.x1 && z > BAR.z0 && z < BAR.z1;
 export const inStation = (x, z) => x > POLICE.x0 && x < POLICE.x1 && z > POLICE.z0 && z < POLICE.z1;
@@ -162,36 +122,13 @@ export function buildCity() {
     box(x0, y0, z0, x1, y1, z1, color, { ...o, solid: false });
 
   // ---- Ground -------------------------------------------------------------------------
-  deco(-75, -0.5, -55, 75, 0, 55, 0x3b3d47, { mat: MAT.rough });
   const sidewalk = (x0, z0, x1, z1) =>
     deco(x0, -0.4, z0, x1, CURB, z1, 0x8f8c92, { mat: MAT.tile });
-  sidewalk(-BLOCK.x, -BLOCK.z, BLOCK.x, BLOCK.z);
-  sidewalk(-75, -EDGE.z, 75, -ROAD.z);
-  sidewalk(-75, ROAD.z, 75, EDGE.z);
-  sidewalk(-43, -ROAD.z, -ROAD.x, BLOCK.z);
-  sidewalk(ROAD.x, -BLOCK.z, 43, ROAD.z);
-  sidewalk(-75, 21, -43, BLOCK.z);
-  sidewalk(43, -BLOCK.z, 75, -21);
-
-  // Lane lines
-  for (let x = -70; x < 70; x += 4) {
-    if (x > -75 && x < 36) deco(x, 0, 28.9, x + 2, 0.012, 29.1, 0xe3bd4e);
-    if (x > -38) deco(x, 0, -29.1, x + 2, 0.012, -28.9, 0xe3bd4e);
-  }
-  for (let z = -24; z < 24; z += 4) {
-    deco(-35.1, 0, z, -34.9, 0.012, z + 2, 0xe3bd4e);
-    deco(34.9, 0, z, 35.1, 0.012, z + 2, 0xe3bd4e);
-  }
-  // Crosswalks
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-    for (let i = 0; i < 7; i++) {
-      const a = BLOCK.x + 0.8 + i * 1.35;
-      const x = sx * a, z = sz * (BLOCK.z - 2.5);
-      deco(Math.min(x, x + sx * 0.7), 0, z - 1.4, Math.max(x, x + sx * 0.7), 0.014, z + 1.4, 0xd8d8dc);
-      const b = sz * (BLOCK.z + 0.8 + i * 1.35), c = sx * (BLOCK.x - 2.5);
-      deco(c - 1.4, 0, Math.min(b, b + sz * 0.7), c + 1.4, 0.014, Math.max(b, b + sz * 0.7), 0xd8d8dc);
-    }
-  }
+  sidewalk(-30, -24, 30, 24);
+  sidewalk(-78, -52, 78, -34);
+  sidewalk(-78, 34, 78, 52);
+  sidewalk(-78, -34, -40, 24);
+  sidewalk(40, -24, 78, 34);
 
   // ---- Buildings ----------------------------------------------------------------------
   // `face` is the side the front door is on: n, s, e or w. Stores have a counter instead of a door.
@@ -309,7 +246,8 @@ export function buildCity() {
     mat: MAT.rough, awning: 0xb13a3a, sign: '#ff8f8f', glass: 0xd8f1ff,
   });
 
-  // Across the street, all the way around. This is also the edge of the map for now.
+  // Across the street, all the way around
+  const backs = []; // the ones you can see from behind
   const palette = [0x8a4b45, 0x7a6f8c, 0xa9775a, 0x5d7480, 0x96614f, 0x70805f, 0x8c7f77, 0x5f5a7c];
   const row = (names, start, end, make) => {
     const w = (end - start) / names.length;
@@ -327,10 +265,14 @@ export function buildCity() {
     const home = n === 'CRUMBLE ARMS';
     if (home) homeColor = c;
     if (n === "LUCKY'S LAUNDRY") washColor = c;
+    backs.push({ x0: a, x1: b, z0: EDGE.z, z1: EDGE.z + 12, h, color: c, south: true });
     building(a, EDGE.z, b, EDGE.z + 12, h, c, 'n', n, { ...pick(n), open: home ? POLICE.h : washColor === c && n.startsWith('LUCKY') ? LAUNDRY.h : 0 });
   });
   row(['', 'MATTRESS KINGDOM', "VINNY'S MEATS", 'TIPSY TATTOO', 'BAIL BONDS', 'DONUT EMERGENCY', ''],
-    -75, 75, (a, b, h, c, n) => building(a, -EDGE.z - 12, b, -EDGE.z, h, c, 's', n, pick(n)));
+    -75, 75, (a, b, h, c, n) => {
+      backs.push({ x0: a, x1: b, z0: -EDGE.z - 12, z1: -EDGE.z, h, color: c, south: false });
+      building(a, -EDGE.z - 12, b, -EDGE.z, h, c, 's', n, pick(n));
+    });
   row(['KARAOKE JAIL', 'WIGS', 'CHOP SHOP AUTO', 'NOODLE HOLE'],
     -37, 21, (a, b, h, c, n) => building(-55, a, -43, b, h, c, 'e', n, pick(n)));
   row(['PET PSYCHIC', "MOE'S PAWN", 'GOLD TOOTH DENTAL', 'TINY GYM', 'LAST CALL TAXI'],
@@ -340,25 +282,6 @@ export function buildCity() {
   buildStores({ box, deco, solid, show, signs, lights, spots, MAT, CURB, rnd: seededRandom(4711) });
   buildLaundry({ box, deco, solid, show, signs, lights, spots, MAT, CURB, rnd: seededRandom(1312) }, washColor);
   buildLairs({ box, deco, solid, show, signs, lights, spots, MAT, CURB });
-
-  // Road closed at the two ends that lead out of the neighborhood
-  const closed = (x, z0, z1, face) => {
-    solid(x - 0.5, 0, z0 - 1, x + 0.5, 30, z1 + 1, { glass: true });
-    for (let z = z0 + 0.6; z < z1 - 1; z += 2.7) {
-      show('bevel', x, 0.75, z + 1.1, 0.26, 0.42, 2.2, 0xf0ece4);
-      for (let k = 0; k < 3; k++) deco(x - 0.15, 0.56, z + 0.15 + k * 0.75, x + 0.15, 0.94, z + 0.5 + k * 0.75, 0xe86428);
-      for (const dz of [0.28, 1.92]) {
-        show('box', x - 0.12, 0.28, z + dz, 0.08, 0.6, 0.14, 0x4b4e58, { rot: [0, 0, -0.22] });
-        show('box', x + 0.12, 0.28, z + dz, 0.08, 0.6, 0.14, 0x4b4e58, { rot: [0, 0, 0.22] });
-      }
-      show('dome', x, 1.03, z + 1.1, 0.18, 0.16, 0.18, 0xffaa28, { glow: 1.4 }); // amber warning beacon
-    }
-    const out = face === 'e' ? 0.2 : -0.2;
-    show('bevel', x, 1.55, (z0 + z1) / 2, 0.24, 0.94, 3.4, 0xe88628);
-    signs.push({ text: 'ROAD CLOSED', w: 3.1, h: 0.7, face, color: '#1b1820', x: x + out, y: 1.55, z: (z0 + z1) / 2 });
-  };
-  closed(-46.5, 21, 37, 'e');
-  closed(46.5, -37, -21, 'w');
 
   // ---- Dale's bar ---------------------------------------------------------------------
   let cellWall;
@@ -716,7 +639,17 @@ export function buildCity() {
     show('cone', x, 0.42, z, 0.22, 0.14, 0.22, 0xf6f2e8, { glow: 0.15 }); // reflective band
     solid(x - 0.14, 0, z - 0.14, x + 0.14, 0.7, z + 0.14);
   });
-  for (const z of [26, 28, 30, 32]) { cone(-44.6, z); cone(44.6, -z); }
+  for (const x of [-62, -60, -58, -56]) { cone(x, 32.8); cone(-x, -32.8); } // roadworks. Nobody's seen anybody work
+  // STOP, in letters nobody has to read
+  const stop = loose('stop', 0.93, (x, z) => {
+    const { dx, dz } = facing;
+    show('hex', x, 1.25, z, 0.07, 2.3, 0.07, 0x9aa0ae);
+    show('cyl', x + dx * 0.05, 2.45, z + dz * 0.05, 0.8, 0.05, 0.8, 0xf4f0e4, { rot: dx ? [0, 0, Math.PI / 2] : [Math.PI / 2, 0, 0] });
+    show('cyl', x + dx * 0.07, 2.45, z + dz * 0.07, 0.72, 0.05, 0.72, 0xc42f2c, { rot: dx ? [0, 0, Math.PI / 2] : [Math.PI / 2, 0, 0] });
+    for (const a of [-0.22, -0.075, 0.075, 0.22]) show('box', x + dx * 0.1 + (dx ? 0 : a), 2.45, z + dz * 0.1 + (dx ? a : 0), dx ? 0.02 : 0.09, 0.2, dx ? 0.09 : 0.02, 0xf4f0e4);
+    solid(x - 0.08, 0, z - 0.08, x + 0.08, 2.8, z + 0.08);
+  });
+  let facing;
 
   const tree = (x, z) => {
     // Low-poly stylized tree: planter curb, tapered hex trunk, multi-cluster faceted puff canopy
@@ -730,6 +663,10 @@ export function buildCity() {
   tree(23.5, 23.2); tree(-9.5, 23.3); tree(-24.5, 23.2); tree(0.5, -23.3); tree(19, -23.3);
   tree(-29.2, 2); tree(29.2, -3); tree(-12, 35.2); tree(12, 35.2); tree(-15, -35.2); tree(15, -35.2);
 
+  buildDistricts({ box, deco, solid, show, signs, lights, spots, building, MAT, CURB,
+    make: { lamp, tree, trash, hydrant, bench, news, mailbox, dumpster, cone, stop: (x, z, dx, dz) => { facing = { dx, dz }; stop(x, z); } } }, backs);
+
+  sortWalls(solids);
   const cellDoor = solids.find((s) => s.glass && s.z0 === CELL.z0 - 0.06 && s.x0 === CELL.door - CELL.doorWidth / 2);
   return { solids, visuals, signs, lights, spots, props, cellDoor, cellWall, backDoor };
 }

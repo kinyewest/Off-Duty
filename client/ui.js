@@ -288,8 +288,8 @@ export function drawStatus(me, item, tazeLeft, inv, strain, cops, friends, onAir
   if ($('ammo').innerHTML !== ammo) $('ammo').innerHTML = ammo;
 }
 const KEYS = {
-  walk: 'WASD move · Shift run · Space jump · C crouch · E interact · Q drop · I inventory · R reload',
-  gun: 'Click shoot · Right click aim, and rob people up close · R reload · E interact · Q drop · I inventory · Shift run',
+  walk: 'WASD move · Shift run · Space jump · C crouch · E interact · Q drop · I inventory · M map · R reload',
+  gun: 'Click shoot · Right click aim, and rob people up close · R reload · E interact · Q drop · I inventory · M map · Shift run',
   drive: 'W gas · S brake and reverse · A/D steer · Space handbrake · H horn · E get out',
   ride: 'Mouse to look and shoot out the window · 1-3 pick an item · R reload · E get out',
   pool: 'Mouse aim · Hold click, then let go to shoot · Right click aim carefully · E stop playing',

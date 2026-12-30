@@ -29,6 +29,8 @@ const WARES = {
   pawn(p) { return this.shelf(p, 'pawn'); },
   kev(p) { return this.shelf(p, 'kev'); },
   donny(p) { return this.shelf(p, 'donny'); },
+  // The ones out in the rest of the city
+  ...Object.fromEntries(['burger', 'coffee', 'armor', 'gas', 'fish'].map((id) => [id, function (p) { return this.shelf(p, id); }])),
 
   dale(p) {
     const enough = p.drunk >= BUZZ.cutoff ? this.of(DALES.enough) : '';

@@ -82,11 +82,11 @@ export class Game {
   }
 
   broadcast() {
-    const snap = JSON.stringify(this.sim.snapshot());
+    const snap = this.sim.snapshot();
     for (const [id, link] of this.links) {
       const p = this.sim.players.get(id);
       if (!p || link.backedUp) continue;
-      link.send(snap);
+      link.send(JSON.stringify(this.sim.snapshotFor(p, snap)));
       link.send(JSON.stringify(this.sim.status(p)));
     }
   }

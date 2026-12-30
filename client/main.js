@@ -11,7 +11,8 @@ import { moveActor, rayCity, rayPerson, canSee } from '../shared/physics.js';
 import { Renderer } from './gl.js';
 import { skyAt } from './sky.js';
 import { drawPerson, drawHands, drawItem, drawUniform } from './models.js';
-import { mat, copy, move, rotX, rotY, rotZ, scale, perspective, lerp, lerpAngle, clamp } from './math.js';
+import { setupMap, drawMap, drawArea, pinned, setPin } from './map.js';
+import { mat, copy, move, rotX, rotY, rotZ, scale, perspective, FAR, lerp, lerpAngle, clamp } from './math.js';
 import { startSound, setVolume, setVoiceVolume, play, ambience } from './sound.js';
 import { hostOnline, joinOnline } from './online.js';
 import { setupVoice, voiceKey, wantsRadio, stepVoice, leaveVoice, hearFriend, micState, voiceOf, isTalking, overRadio, testMic, micTested, changeMic, listMics, peekVoice } from './voice.js';
@@ -256,6 +257,7 @@ function enter(m) {
   on.cell({ open: m.cell });
   on.back({ open: m.back });
   startCars(m);
+  setupMap(city);
   $('menu').hidden = true;
   $('hud').hidden = false;
   $('feed').replaceChildren();
@@ -320,12 +322,8 @@ const on = {
     if (!latest) return;
     items = m.items;
     links = m.links;
-    const alive = snaps.at(-1).people;
-    for (const [id, p] of people) {
-      p.missed = alive.has(id) ? 0 : (p.missed || 0) + 1; // news about somebody new can overtake the first time we see them
-      if (p.card.kind !== 'player' && p.missed > 8 && snaps.length > 3) people.delete(id);
-    }
   },
+  gone(m) { people.delete(m.id); }, // for good. People who are just far away aren't in the news, but they'll be back
   me(m) { status = m; },
   inv(m) {
     const more = m.cash - inv.cash;
@@ -517,6 +515,7 @@ function setScreen(s) {
   showSettings(s === 'pause');
   $('bag').hidden = s !== 'bag';
   $('shop').hidden = s !== 'shop';
+  $('map').hidden = s !== 'map';
   if (s !== 'shop') closeShop();
   resetBag();
   if (s === 'play') grabMouse(now() + 2);
@@ -545,7 +544,9 @@ addEventListener('keydown', (e) => {
   if (screen === 'menu' || !me) return;
   if (voiceKey(e.code, true)) { e.preventDefault(); return; }
   if (e.code === 'KeyI' && !e.repeat) { if (screen === 'play' && !status?.dead && !atTable()) setScreen('bag'); else if (screen === 'bag') setScreen('play'); return; }
+  if (e.code === 'KeyM' && !e.repeat) { if (screen === 'play' && !status?.dead && !status?.rest && !atTable() && !busy()) setScreen('map'); else if (screen === 'map') setScreen('play'); return; }
   if (e.code === 'Escape') { if (e.repeat) return; if (screen === 'play') setScreen('pause'); else escHeld = true; return; }
+  if (screen === 'map') return;
   if (screen === 'shop') {
     if (!/^F\d/.test(e.code)) e.preventDefault();
     if (e.code === 'KeyE' && !e.repeat) leaveShop();
@@ -1088,7 +1089,7 @@ function frame(ms) {
     // Behind the menu: a slow look at Dale's from across the street
     spinner += dt;
     const camera = rotX(rotY(move(mat(), 3.5 + Math.sin(spinner * 0.12) * 4, 2.5, 34), 0.28 + Math.sin(spinner * 0.12) * 0.1), 0.05);
-    const projection = perspective(0.95, aspect, 0.08, 220);
+    const projection = perspective(0.95, aspect, 0.08, FAR);
     gfx.sky = MENU_SKY;
     ambience({ playing: false });
     stepVoice(dt, { friends: [] });
@@ -1138,7 +1139,7 @@ function frame(ms) {
   const hud = carHud();
   me.wide = lerp(me.wide || 0, inCar ? Math.min(1, hud.mph / 55) : 0, 1 - Math.exp(-4 * dt)); // speed makes everything look wider
   const fast = me.fast = lerp(me.fast || 0, status.trip.zoomies ? Math.min(1, pace / 6) : 0, 1 - Math.exp(-5 * dt));
-  const fov = playing ? 0.95 + stretched(t) * 0.5 : lerp(lerp(1.22 + me.wide * 0.2 + fast * 0.28 + stretched(t), { shotgun: 1.02, tommy: 1 }[me.item] || 0.85, me.ads), 0.72, me.pull), lens = perspective(fov, aspect, 0.06, 220);
+  const fov = playing ? 0.95 + stretched(t) * 0.5 : lerp(lerp(1.22 + me.wide * 0.2 + fast * 0.28 + stretched(t), { shotgun: 1.02, tommy: 1 }[me.item] || 0.85, me.ads), 0.72, me.pull), lens = perspective(fov, aspect, 0.06, FAR);
   // Whoever you're buying from stands next to the list of things they sell, not behind it
   me.side = lerp(me.side, screen === 'shop' && innerWidth > 900 ? 0.36 : 0, 1 - Math.exp(-9 * dt));
   lens[8] = me.side;
@@ -1214,8 +1215,21 @@ function frame(ms) {
   const next = goal();
   drawClock(status, next?.text, !morning() && status.clock > DAY.end - 30 || morning() && status.clock > DAY.work - 30);
   drawRest(status.rest);
-  drawGoal(next && !status.rest && screen !== 'bag' && screen !== 'shop' && t > upAt ? { ...next, d: Math.hypot(next.x - me.x, next.z - me.z) } : null, vp);
-  drawGoal(errand(t), vp, 'job');
+  drawGoal(next && !status.rest && screen !== 'bag' && screen !== 'shop' && screen !== 'map' && t > upAt ? { ...next, d: Math.hypot(next.x - me.x, next.z - me.z) } : null, vp);
+  const job = errand(t), pin = pinned(), away = pin && Math.hypot(pin.x - me.x, pin.z - me.z);
+  drawGoal(screen === 'map' ? null : job, vp, 'job');
+  drawGoal(pin && screen === 'play' && !status.rest && me.x < 900 ? { ...pin, d: away } : null, vp, 'pin');
+  if (pin && away < 5) { setPin(null); feed(`You made it: ${pin.name}`); }
+  drawArea(me.x, me.z);
+  if (screen === 'map') {
+    if (status.dead) setScreen('play');
+    const spot = lairAt(me.x, me.z) || me, inside = me.x > 900;
+    drawMap([
+      ...ownedCars().map((c) => ({ x: c.x, z: c.z, color: '#7bd4a0', car: true, name: c.own === myName() ? 'Your car' : `${c.own}'s car` })),
+      ...[...people.values()].filter((p) => p.shown && p.card.kind === 'player' && p.x < 900).map((p) => ({ x: p.x, z: p.z, yaw: p.yaw, name: p.card.name, color: '#ff9dbb' })),
+      { x: spot.x, z: spot.z, yaw: inside ? 0 : me.yaw, name: 'You', color: '#ff5c8a' },
+    ], [next && { ...next, color: '#ffc94d' }, job && { ...job, color: '#ff9dbb' }]);
+  }
   hearCars(t);
   const aimer = (GUNS[me.item] || me.item === 'taser' || (me.item === 'darts' && me.pull > 0.4)) && inCar?.seat !== 0;
   $('cross').className = aimer ? '' : 'dot';

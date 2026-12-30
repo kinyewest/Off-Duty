@@ -6,6 +6,7 @@
 import { CAR, CAR_STYLES } from './config.js';
 import { rayBox } from './physics.js';
 import { groundHeight } from './city.js';
+import { near } from './near.js';
 
 const HX = CAR.wide / 2, HZ = CAR.long / 2, A = CAR.axle;
 const SPIN = (CAR.long ** 2 + CAR.wide ** 2) / 12; // how hard a car is to spin, for its weight
@@ -172,7 +173,7 @@ const wallBox = (s) => ({ x: (s.x0 + s.x1) / 2, z: (s.z0 + s.z1) / 2, yaw: 0, hx
 
 function touchWalls(c, solids, on) {
   const hits = [];
-  for (const s of solids) {
+  for (const s of near(solids, c.x - 2.4, c.z - 2.4, c.x + 2.4, c.z + 2.4)) {
     if (!inTheWay(s, c.x, c.z)) continue;
     const o = overlap(boxOf(c), wallBox(s));
     if (o) hits.push({ s, depth: o.depth });

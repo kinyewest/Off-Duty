@@ -1,13 +1,14 @@
 // The game itself. One Sim runs on the host's PC and decides everything that matters:
 // who got hit, who's wanted, who has which item. Players only send what they're trying to do.
 import {
-  MAX_PLAYERS, NET, PLAYER, GUNS, SHOTGUN, TASER, COP, PED, CAR, WANTED, INVENTORY, ITEMS, STARTING_ITEMS, STARTING_CASH, PLAYER_COLORS, MONEY, FRIENDS, BUZZ, DRUGS,
+  MAX_PLAYERS, NET, PLAYER, GUNS, SHOTGUN, TASER, COP, PED, CAR, WANTED, CROWD, INVENTORY, ITEMS, STARTING_ITEMS, STARTING_CASH, PLAYER_COLORS, MONEY, FRIENDS, BUZZ, DRUGS,
 } from '../shared/config.js';
 import { SHOPS, DALES } from '../shared/shops.js';
-import { REGULARS, levelOf } from '../shared/town.js';
+import { REGULARS, lairAt, levelOf } from '../shared/town.js';
 import { legs } from '../shared/buzz.js';
 import { buildCity, seededRandom, SPAWNS, DALE, POLICE_DOOR, inTown, groundHeight, JAILER_POSTS, inCell } from '../shared/city.js';
-import { rayCity, rayPerson } from '../shared/physics.js';
+import { rayCity, rayPerson, canSee } from '../shared/physics.js';
+import { near } from '../shared/near.js';
 import { Nav } from './nav.js';
 import { dist, yawTo, turn, isNum, round } from './util.js';
 import { TOWNSFOLK, MORE_TOWNSFOLK, COPS, LINES, SHOUTS, randomLook, copLook, lookOf, DALE_LOOK, COP_TYPE_OF } from './people.js';
@@ -50,8 +51,8 @@ export class Sim {
     this.setupMoney(keepers, seed);
     this.setupBar();
     this.dale = this.addNpc('dale', { x: DALE.x, z: DALE.z });
-    for (let i = 0; i < peds; i++) this.addNpc('ped', this.nav.randomSidewalk(this.rnd));
-    for (let i = 0; i < cops; i++) this.addNpc('cop', this.nav.randomSidewalk(this.rnd));
+    for (let i = 0; i < peds; i++) this.addNpc('ped', this.somewhere());
+    for (let i = 0; i < cops; i++) this.addNpc('cop', this.somewhere());
     if (jailer) this.addNpc('cop', JAILER_POSTS[1]).posts = JAILER_POSTS;
     this.setupCars({ parked, traffic });
     if (regulars) for (const r of REGULARS) this.addRegular(r);
@@ -255,7 +256,7 @@ export class Sim {
   placeItem(it, x, y, z) {
     if (this.items.size >= 80) this.items.delete(this.items.keys().next().value);
     let floor = groundHeight(x, z);
-    for (const s of this.city.solids) {
+    for (const s of near(this.city.solids, x, z)) {
       if (x > s.x0 && x < s.x1 && z > s.z0 && z < s.z1 && s.y1 <= y + 0.1 && s.y1 > floor) floor = s.y1;
     }
     const id = this.nextId++;
@@ -568,7 +569,7 @@ export class Sim {
       // Whoever takes over the store waits a bit if you're standing right there
       if (old?.post && !this.unseen(old.post.x, old.post.z, 6) && (r.tries = (r.tries || 0) + 1) < 8) { r.at = this.t + 4; return true; }
       if (old?.car) this.unseat(old);
-      this.npcs.delete(r.id);
+      this.forget(r.id);
       if (r.kind === 'cop') {
         if (old) this.copNames.push(old.name);
         Object.assign(this.addNpc('cop', POLICE_DOOR), { posts: old?.posts || null, nights: !!old?.nights });
@@ -578,18 +579,57 @@ export class Sim {
       if (old?.post) { this.addRegular(REGULARS.find((o) => o.who[0] === old.name)); return false; }
       if (old?.who) this.names.push(old.who);
       // Come back somewhere nobody is looking.
-      let at = this.nav.randomSidewalk(this.rnd);
-      for (let i = 0; i < 12 && !this.unseen(at.x, at.z); i++) at = this.nav.randomSidewalk(this.rnd);
+      let at = this.somewhere();
+      for (let i = 0; i < 12 && !this.unseen(at.x, at.z); i++) at = this.somewhere();
       this.addNpc('ped', at);
       return false;
     });
+  }
+
+  // ---- A big city with a small crowd ---------------------------------------------------
+  // A piece of sidewalk that's not too far from the middle of the old town, or from `at`
+  somewhere(at = null, min = 0, max = 80) { return this.nav.strollNear(at?.x || 0, at?.z || 0, min, max, this.rnd) || this.nav.randomSidewalk(this.rnd); }
+  // Where somebody on foot might be off to: the bar, or around a few corners
+  errandFor(n) {
+    if (this.rnd() < this.thirst() && Math.hypot(n.x + 2, n.z - 13) < 110) return this.nav.randomBarSpot(this.rnd);
+    return this.somewhere(n, 12, 60);
+  }
+  forget(id) { this.npcs.delete(id); this.tell({ t: 'gone', id }); }
+  // How far the closest player is
+  closest(x, z) { let best = Infinity; for (const p of this.players.values()) { const at = this.outside(p); best = Math.min(best, Math.hypot(at.x - x, at.z - z)); } return best; }
+  outside(p) { return lairAt(p.x, p.z) || p; } // for somebody in a hideout, that's its front door
+  hidden(x, z) {
+    return ![...this.players.values()].some((p) => { const d = Math.hypot(p.x - x, p.z - z); return d < 30 || (d < 130 && canSee(p.x, p.y + 1.6, p.z, x, 1.4, z, this.city.solids)); });
+  }
+  // Whoever has the least going on around them gets the next one
+  loneliest(kind) {
+    const ps = [...this.players.values()], count = (p) => { let n = 0; for (const o of this.npcs.values()) if (o.kind === kind && !o.post && !o.posts && dist(o, p) < 100) n++; return n; };
+    return ps.length < 2 ? ps[0] : ps.map((p) => [count(p), p]).sort((a, b) => a[0] - b[0])[0][1];
+  }
+  // Once in a while, somebody who's too far away to matter turns up around the corner instead.
+  stepCrowd() {
+    if (this.t < (this.crowdAt || 0) || !this.players.size) return;
+    this.crowdAt = this.t + 0.5;
+    let moves = 4;
+    for (const n of this.npcs.values()) {
+      if (!moves) break;
+      if (!['ped', 'cop'].includes(n.kind) || n.post || n.posts || n.shop || n.car || n.dead || n.fling || n.stun > this.t || n.dazed > this.t || n.report || n.heldBy || n.talkWith && this.players.get(n.talkWith)?.talk?.npc === n.id) continue;
+      if ((n.kind === 'ped' && n.state !== 'walk') || n.sees || this.cuffOf(n) || (this.returning.length && this.returning.some((r) => r.id === n.id))) continue;
+      if ([...this.players.values()].some((p) => p.job?.id === n.id)) continue; // Agnes wants a word with this one
+      const [min, max, gone] = CROWD[n.kind === 'cop' ? 'cops' : 'peds'];
+      if (this.closest(n.x, n.z) < gone || !this.hidden(n.x, n.z)) continue;
+      const at = this.somewhere(this.outside(this.loneliest(n.kind)), min, max);
+      if (!this.hidden(at.x, at.z)) continue;
+      Object.assign(n, { x: at.x, z: at.z, y: groundHeight(at.x, at.z), path: null, waitUntil: 0, history: [] });
+      moves--;
+    }
   }
 
   // Plans a walk to x,z. Says null if too many people are asking for directions right now.
   goTo(n, x, z, rushing) {
     if (this.pathBudget <= 0 || this.nav.work > 9000) return null;
     this.pathBudget--;
-    n.path = this.nav.path(n.x, n.z, x, z, { rushing });
+    n.path = this.nav.route(n.x, n.z, x, z, { rushing });
     return !!n.path;
   }
 
@@ -660,7 +700,7 @@ export class Sim {
         // Of a few random spots, run to the one farthest from the scary person.
         let best = null, bestD = -1;
         for (let i = 0; i < 6; i++) {
-          const s = this.nav.randomSidewalk(this.rnd);
+          const s = this.somewhere(n, 25, 70);
           const d = dist(s, n.scaredOf) - 0.5 * dist(s, n);
           if (d > bestD || !best) { best = s; bestD = d; }
         }
@@ -678,7 +718,7 @@ export class Sim {
     if (n.post) return this.stepRegular(n, dt);
     if (n.waitUntil > this.t) { n.speed = 0; return; }
     if (!n.path?.length) {
-      const s = this.rnd() < this.thirst() ? this.nav.randomBarSpot(this.rnd) : this.nav.randomSidewalk(this.rnd);
+      const s = this.errandFor(n);
       this.goTo(n, s.x, s.z, false);
       if (!n.path?.length) { n.speed = 0; return; }
     }
@@ -758,7 +798,7 @@ export class Sim {
     }
     if (n.waitUntil > this.t) { n.speed = 0; n.yaw += Math.sin(this.t * 0.7 + n.id) * dt * 0.6; return; }
     if (!n.path?.length) {
-      const s = !n.posts ? this.nav.randomSidewalk(this.rnd) : this.rnd() < 0.7 ? n.posts[Math.floor(this.rnd() * 3)] : this.of(n.posts);
+      const s = !n.posts ? this.somewhere(n, 15, 65) : this.rnd() < 0.7 ? n.posts[Math.floor(this.rnd() * 3)] : this.of(n.posts);
       this.goTo(n, s.x, s.z, !!n.posts);
     }
     if (this.follow(n, COP.walk, dt)) n.waitUntil = this.t + 1 + this.rnd() * 4;
@@ -845,6 +885,7 @@ export class Sim {
       else n.yaw = turn(n.yaw, n.chatUntil > this.t && this.players.has(n.chatWith) ? yawTo(n, this.players.get(n.chatWith)) : DALE.yaw, 4 * dt);
     }
     this.comeBack();
+    this.stepCrowd();
     this.stepCuffs();
     this.stepJail();
     this.stepNights(dt);
@@ -900,7 +941,13 @@ export class Sim {
     return '';
   }
 
-  // What everyone needs to draw this moment.
+  // What this player needs to draw this moment: everybody close enough to see, and their friends. Without `to`, everything.
+  snapshotFor(to, all = this.snapshot()) {
+    const close = (x, z) => Math.abs(x - to.x) < CROWD.sight && Math.abs(z - to.z) < CROWD.sight, mates = new Set([...this.players.values()].map((p) => p.car).filter(Boolean));
+    if (to.job?.id) mates.add(to.job.id);
+    return { ...all, people: all.people.filter((p) => this.players.has(p[0]) || close(p[1], p[3]) || mates.has(p[0])), items: all.items.filter((i) => close(i[2], i[4])),
+      cars: all.cars.filter((c) => close(c[1], c[2]) || mates.has(c[0]) || this.cars.get(c[0])?.own) };
+  }
   snapshot() {
     const people = [];
     for (const c of [...this.players.values(), ...this.npcs.values()]) {
@@ -940,7 +987,7 @@ export class Sim {
   broadcast() {
     const snap = this.snapshot();
     for (const p of this.players.values()) {
-      this.send(p.id, snap);
+      this.send(p.id, this.snapshotFor(p, snap));
       this.send(p.id, this.status(p));
     }
   }

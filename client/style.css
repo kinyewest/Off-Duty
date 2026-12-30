@@ -125,6 +125,16 @@ label input, label select { color: var(--ink); }
 .marker { position: absolute; left: 0; top: 0; padding: 4px 12px 5px; border-radius: 10px; background: rgb(23 18 42 / 0.72); text-align: center; line-height: 1.2; white-space: nowrap; will-change: transform; }
 .marker { --is: var(--gold); }
 #jobMarker { --is: #ff9dbb; }
+#pinMarker { --is: #5fe8ff; }
+#area { font-size: 0.9rem; color: var(--dim); }
+#area:empty { display: none; }
+#map { width: auto; max-width: none; overflow: hidden; grid-template-columns: auto 218px; gap: 20px; padding: 18px; }
+#mapView { height: min(87vh, calc((97vw - 290px) * 0.832)); aspect-ratio: 498 / 414; border-radius: 12px; cursor: crosshair; }
+#mapSide { display: grid; grid-template-rows: auto 1fr auto auto; gap: 10px; max-height: min(87vh, calc((97vw - 290px) * 0.832)); min-height: 0; }
+#mapList { display: grid; gap: 3px; align-content: start; overflow: auto; }
+#mapList button { display: flex; align-items: center; gap: 8px; padding: 0.24em 0.5em; border-radius: 7px; font-size: 0.86rem; font-weight: 700; line-height: 1.25; background: none; }
+#mapList button:hover { background: rgb(255 255 255 / 0.16); }
+#mapList b { flex: none; width: 1.9em; height: 1.9em; border-radius: 50%; display: grid; place-items: center; font-size: 0.72rem; background: var(--ink); color: var(--night); }
 .marker b { display: block; font-size: 0.95rem; color: var(--is); }
 .marker span { font-size: 0.82rem; }
 .marker i { position: absolute; left: 50%; top: 100%; width: 12px; height: 12px; margin: 5px 0 0 -6px; background: var(--is); transform: rotate(45deg); box-shadow: 0 1px 4px rgb(0 0 0 / 0.7); }
