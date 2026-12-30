@@ -410,10 +410,7 @@ export function buildDistricts({ box, deco, solid, show, signs, lights, spots, b
   // ---- Things standing around ---------------------------------------------------------------
   function statue(x, z) { // the founder. He lost his keys
     box(x - 2, CURB, z - 2, x + 2, 1.6, z + 2, 0x9a958a, { mat: MAT.rough }); box(x - 1.4, 1.6, z - 1.4, x + 1.4, 2.6, z + 1.4, 0xb0aa9c, { mat: MAT.rough });
-    const g = 0x5f9a86;
-    for (const s of [-0.3, 0.3]) { show('limb', x + s, 3.5, z, 0.5, 1.8, 0.5, g); show('shoe', x + s, 2.72, z + 0.1, 0.5, 0.26, 0.8, g); }
-    show('torso', x, 5.1, z, 1.5, 1.6, 0.9, g); show('head', x, 6.5, z, 0.75, 0.95, 0.8, g); show('peaked', x, 7.05, z, 1.1, 0.35, 1.1, g);
-    show('limb', x - 1, 5.9, z, 0.36, 1.6, 0.36, g, { rot: [0, 0, -2.6] }); show('limb', x + 0.9, 4.9, z + 0.2, 0.36, 1.5, 0.36, g, { rot: [0.3, 0, 0.3] }); show('cup', x - 1.45, 6.85, z, 0.5, 0.7, 0.5, 0xe0bc56);
+    show('chuck', x, 5.1, z, 5, 5, 5, 0x5f9a86, { mat: MAT.rough });
     sign('CHUCK TIPSY, FOUNDER', x, 1.05, z + 2.03, 3.6, 0.4, 's', '#3a3340'); sign('"WHERE AM I"', x, 0.6, z + 2.03, 2, 0.3, 's', '#3a3340');
   }
   function fountain(x, z, k = 1) {

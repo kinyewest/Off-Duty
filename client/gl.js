@@ -6,6 +6,7 @@ import { HOME } from '../shared/home.js';
 import { MART, BANK } from '../shared/shops.js';
 import { LAUNDRY, ROOMS } from '../shared/town.js';
 import { skyAt } from './sky.js';
+import { MADE } from './made.js';
 
 // Shader code for "is this spot inside that building?" so street light stays out and lamp light stays in.
 const indoors = (b) => `(step(${(b.x0 + 0.28).toFixed(2)}, vPos.x) * step(vPos.x, ${(b.x1 - 0.28).toFixed(2)}) *
@@ -311,7 +312,22 @@ function shapes() {
     { y: 0.36, rx: 0.5, rz: 0.5 },
     { y: 0.5, rx: 0.41, rz: 0.41 },
   ], 12, true);
+  // The ones out of a model file, see scripts/model.js. Every triangle is flat
+  const made = ([corners, triangles]) => {
+    const list = (text, Kind) => new Kind(Uint8Array.from(atob(text), (c) => c.charCodeAt(0)).buffer);
+    const at = list(corners, Int16Array), m = make();
+    const tri = list(triangles, Uint16Array);
+    for (let t = 0; t < tri.length; t += 3) {
+      const [a, b, c] = [0, 1, 2].map((k) => [0, 1, 2].map((n) => at[tri[t + k] * 3 + n] / 65534));
+      const u = b.map((v, n) => v - a[n]), w = c.map((v, n) => v - a[n]);
+      const n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]], l = Math.hypot(...n);
+      if (!l) continue;
+      for (const p of [a, b, c]) { m.i.push(m.v.length / 6); m.v.push(...p, ...n.map((v) => v / l)); }
+    }
+    return m;
+  };
   return {
+    ...Object.fromEntries(Object.entries(MADE).map(([name, model]) => [name, made(model)])),
     box, cyl, sphere: ball(1, 16, 10), soft: ball(0.42, 20, 12),
     torus: makeTorus(0.14, 16, 8), puff, dome, cone, limb, torso, pelvis, head, shoe, hand, haircap, peaked, visor, wedge,
     band, arc: makeArc(0.16, 10, 6), bevel, cup, hex, ring, hoop, hood, trunk, roofcap, tire,

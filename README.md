@@ -179,6 +179,6 @@ The first time, this downloads [Electron](https://www.electronjs.org) (159 MB), 
 - `server/voice.js`, `client/voice.js`: who hears who, and the microphone and your friends' voices. `client/flow.js`
   keeps voices in one piece on bad Wi-Fi, and `client/voicebox.js` runs it next to the sound card
 - `client/models.js`, `client/carmodel.js`: what people, items and cars look like. The shapes they're built from
-  are in `client/gl.js`
+  are in `client/gl.js`, and the ones from model files (`models/`) go through `scripts/model.js`
 - `client/`: graphics, sound, controls and menus (`client/sky.js` is what the sky looks like at every hour)
 - `desktop/`: the app's window and icon
