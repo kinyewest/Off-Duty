@@ -4,6 +4,7 @@ import { mat, move, rotX, rotY, rotZ, scale, mul, ortho, invertRigid, rgb } from
 import { BAR, POLICE } from '../shared/city.js';
 import { HOME } from '../shared/home.js';
 import { MART, BANK } from '../shared/shops.js';
+import { LAUNDRY, ROOMS } from '../shared/town.js';
 import { skyAt } from './sky.js';
 
 // Shader code for "is this spot inside that building?" so street light stays out and lamp light stays in.
@@ -13,6 +14,7 @@ const indoors = (b) => `(step(${(b.x0 + 0.28).toFixed(2)}, vPos.x) * step(vPos.x
 const STRIDE = 21; // matrix (16) + color (3) + glow + material
 const MAX_LIGHTS = 32;
 const SHADOW_HALF = 36;
+const SQUARE = 12; // the city gets cut into squares this many meters wide, so the ones nobody can see get skipped
 
 function shapes() {
   const make = () => ({ v: [], i: [] });
@@ -314,12 +316,43 @@ function shapes() {
   };
 }
 
-class Batch {
+// The six sides of what a camera can see
+const sidesOf = (m) => [[0, 1], [0, -1], [1, 1], [1, -1], [2, 1], [2, -1]].map(([k, s]) => {
+  const p = [0, 4, 8, 12].map((c) => m[c + 3] + s * m[c + k]), l = Math.hypot(p[0], p[1], p[2]);
+  return p.map((v) => v / l);
+});
+const ballIn = (sides, x, y, z, r) => sides.every((s) => s[0] * x + s[1] * y + s[2] * z + s[3] > -r);
+const boxIn = (sides, b) => sides.every((s) => s[0] * b[s[0] > 0 ? 3 : 0] + s[1] * b[s[1] > 0 ? 4 : 1] + s[2] * b[s[2] > 0 ? 5 : 2] + s[3] > 0);
+
+// A pile of the same shape, each one with its own place, size and color
+class Pile {
+  constructor() { this.count = 0; this.data = new Float32Array(STRIDE * 64); }
+  room(n) {
+    let size = this.data.length;
+    while (size < (this.count + n) * STRIDE) size *= 2;
+    if (size > this.data.length) { const d = new Float32Array(size); d.set(this.data); this.data = d; }
+  }
+  add(m, c, glow, material) {
+    this.room(1);
+    let at = this.count * STRIDE;
+    this.data.set(m, at); at += 16;
+    this.data[at] = c[0]; this.data[at + 1] = c[1]; this.data[at + 2] = c[2]; this.data[at + 3] = glow; this.data[at + 4] = material;
+    this.count++;
+  }
+  // Copy some out of another pile
+  take(other, from, to) {
+    this.room(to - from);
+    this.data.set(other.data.subarray(from * STRIDE, to * STRIDE), this.count * STRIDE);
+    this.count += to - from;
+  }
+}
+
+// One that the graphics card can draw in one go
+class Batch extends Pile {
   constructor(gl, mesh) {
+    super();
     this.gl = gl;
-    this.count = 0;
     this.size = mesh.i.length;
-    this.data = new Float32Array(STRIDE * 64);
     this.vao = gl.createVertexArray();
     gl.bindVertexArray(this.vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
@@ -336,17 +369,10 @@ class Batch {
     }
     gl.bindVertexArray(null);
   }
-  add(m, c, glow, material) {
-    let at = this.count * STRIDE;
-    if (at + STRIDE > this.data.length) { const d = new Float32Array(this.data.length * 2); d.set(this.data); this.data = d; }
-    this.data.set(m, at); at += 16;
-    this.data[at] = c[0]; this.data[at + 1] = c[1]; this.data[at + 2] = c[2]; this.data[at + 3] = glow; this.data[at + 4] = material;
-    this.count++;
-  }
-  upload(usage) {
+  upload() {
     if (!this.count) return;
     this.gl.bindBuffer(this.gl.ARRAY_BUFFER, this.buf);
-    this.gl.bufferData(this.gl.ARRAY_BUFFER, this.data.subarray(0, this.count * STRIDE), usage);
+    this.gl.bufferData(this.gl.ARRAY_BUFFER, this.data.subarray(0, this.count * STRIDE), this.gl.DYNAMIC_DRAW);
   }
   draw() {
     if (!this.count) return;
@@ -441,7 +467,7 @@ void main() {
     base *= 0.88 + 0.16 * noise(uv * 2.3) + 0.08 * hash(floor(uv / 1.5));
     base *= 1.0 - 0.32 * grid(uv / 1.5, 0.012);
   }
-  float in1 = ${[BAR, POLICE, HOME, MART, BANK].map(indoors).reduce((a, b) => `max(${a}, ${b})`)};
+  float in1 = ${[BAR, POLICE, HOME, MART, BANK, LAUNDRY, ROOMS].map(indoors).reduce((a, b) => `max(${a}, ${b})`)};
 
   float sun = max(dot(n, uSun), 0.0);
   if (uShadowOn > 0.5 && sun > 0.0) {
@@ -513,8 +539,12 @@ export class Renderer {
     this.skyP = this.program(SKY_VERT, SKY_FRAG);
     const meshes = shapes();
     const set = () => Object.fromEntries(Object.entries(meshes).map(([k, m]) => [k, new Batch(gl, m)]));
-    this.still = set(); this.moving = set(); this.hands = set();
+    this.moving = set(); this.hands = set();
     this.target = this.moving;
+    // The whole city, the squares it's cut into, and the bits of it that you see and that make a shadow right now
+    this.still = Object.fromEntries(Object.keys(meshes).map((k) => [k, new Pile()]));
+    this.squares = [];
+    this.seen = { set: set(), key: '' }; this.shade = { set: set(), key: '' };
     this.flashes = [];
     this.signList = [];
     this.emptyVao = gl.createVertexArray();
@@ -530,6 +560,7 @@ export class Renderer {
     gl.drawBuffers([gl.NONE]);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.enable(gl.DEPTH_TEST);
+    gl.depthFunc(gl.LEQUAL);
   }
 
   program(vs, fs) {
@@ -553,13 +584,26 @@ export class Renderer {
 
   // Load the parts of the city that never move.
   setCity(city) {
-    const gl = this.gl;
+    const gl = this.gl, squares = new Map();
     for (const v of city.visuals) {
-      const m = move(mat(), v.x, v.y, v.z);
-      if (v.rot) { rotX(m, v.rot[0]); rotY(m, v.rot[1]); rotZ(m, v.rot[2]); }
-      this.still[v.shape].add(scale(m, v.sx, v.sy, v.sz), v.color, v.glow, v.mat);
+      const r = Math.hypot(v.sx, v.sy, v.sz) / 2, half = v.rot ? [r, r, r] : [v.sx / 2, v.sy / 2, v.sz / 2];
+      const key = Math.max(...half) > SQUARE ? v : `${Math.floor(v.x / SQUARE)},${Math.floor(v.z / SQUARE)}`; // the biggest things are a square of their own
+      if (!squares.has(key)) squares.set(key, { box: [1, 1, 1, -1, -1, -1].map((s) => s * Infinity), list: [] });
+      const { box, list } = squares.get(key);
+      [v.x, v.y, v.z].forEach((c, i) => { box[i] = Math.min(box[i], c - half[i]); box[i + 3] = Math.max(box[i + 3], c + half[i]); });
+      list.push(v);
     }
-    for (const b of Object.values(this.still)) b.upload(gl.STATIC_DRAW);
+    this.squares = [...squares.values()].map(({ box, list }, id) => {
+      const parts = {};
+      for (const v of list) {
+        const m = move(mat(), v.x, v.y, v.z), pile = this.still[v.shape];
+        if (v.rot) { rotX(m, v.rot[0]); rotY(m, v.rot[1]); rotZ(m, v.rot[2]); }
+        parts[v.shape] ||= [pile.count];
+        pile.add(scale(m, v.sx, v.sy, v.sz), v.color, v.glow, v.mat);
+        parts[v.shape][1] = pile.count;
+      }
+      return { id, box, parts: Object.entries(parts) };
+    });
     this.lights = city.lights;
     const right = { s: [1, 0], n: [-1, 0], e: [0, -1], w: [0, 1] };
     for (const s of city.signs) {
@@ -589,8 +633,30 @@ export class Renderer {
       gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 20, 0);
       gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 20, 12);
       gl.bindVertexArray(null);
-      this.signList.push({ tex, vao, glow: s.glow || 1 });
+      // There's a wall behind every sign, so nobody can see the back. And you can't read a price tag from across town.
+      this.signList.push({ tex, vao, glow: s.glow || 1, x: s.x, y: s.y, z: s.z, out: [-rz, rx], r: Math.hypot(s.w, s.h) / 2, far: s.h * 260 });
     }
+  }
+
+  // Say where you're looking from before you add things, and ask sees() what's worth adding
+  look(camera, projection) { this.sides = sidesOf(mul(projection, invertRigid(camera))); }
+  // Is any of this ball in view? Or, for something that's `tall`, its shadow?
+  sees(x, y, z, r, tall = 0) {
+    if (!this.sides || ballIn(this.sides, x, y, z, r)) return true;
+    if (!tall || this.quality !== 'high') return false;
+    const [sx, sy, sz] = this.sky.sun, end = Math.min(16, tall / Math.max(0.05, sy)) + r;
+    for (let d = r; d < end; d += r) if (ballIn(this.sides, x - sx * d, y - sy * d, z - sz * d, r)) return true;
+    return false;
+  }
+
+  // Pile up the squares of the city that are in view. If nothing changed, it's still the pile from the last frame.
+  gather(pile, sides) {
+    const squares = this.squares.filter((s) => boxIn(sides, s.box)), key = squares.map((s) => s.id).join();
+    if (key === pile.key) return;
+    pile.key = key;
+    for (const b of Object.values(pile.set)) b.count = 0;
+    for (const s of squares) for (const [shape, [from, to]] of s.parts) pile.set[shape].take(this.still[shape], from, to);
+    for (const b of Object.values(pile.set)) b.upload();
   }
 
   begin() {
@@ -610,7 +676,9 @@ export class Renderer {
     const w = Math.max(1, Math.round(c.clientWidth * ratio)), h = Math.max(1, Math.round(c.clientHeight * ratio));
     if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
     const eye = [camera[12], camera[13], camera[14]];
-    for (const s of [this.moving, this.hands]) for (const b of Object.values(s)) b.upload(gl.DYNAMIC_DRAW);
+    for (const s of [this.moving, this.hands]) for (const b of Object.values(s)) b.upload();
+    const viewM = invertRigid(camera), vp = mul(projection, viewM), sides = sidesOf(vp);
+    this.gather(this.seen, sides);
 
     // Where the sun is looking from. Snapped to whole shadow pixels so edges don't crawl.
     const { sky } = this, [sx, sy, sz] = sky.sun;
@@ -638,6 +706,7 @@ export class Renderer {
     gl.uniform1i(u.uShadow, 0);
     gl.activeTexture(gl.TEXTURE0);
     if (shadows) {
+      this.gather(this.shade, sidesOf(sunVP));
       gl.bindTexture(gl.TEXTURE_2D, null);
       gl.bindFramebuffer(gl.FRAMEBUFFER, this.shadowFb);
       gl.viewport(0, 0, this.shadowSize, this.shadowSize);
@@ -647,7 +716,7 @@ export class Renderer {
       gl.uniformMatrix4fv(u.uVP, false, sunVP);
       gl.uniform1i(u.uLights, 0);
       gl.colorMask(false, false, false, false);
-      for (const s of [this.still, this.moving]) for (const b of Object.values(s)) b.draw();
+      for (const s of [this.shade.set, this.moving]) for (const b of Object.values(s)) b.draw();
       gl.colorMask(true, true, true, true);
       gl.disable(gl.POLYGON_OFFSET_FILL);
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -656,8 +725,10 @@ export class Renderer {
     gl.viewport(0, 0, w, h);
     gl.clear(gl.DEPTH_BUFFER_BIT | gl.COLOR_BUFFER_BIT);
 
-    const near = [...this.flashes, ...this.lights
-      .filter((l) => l.inside || sky.lamps > 0.02)
+    // Only lights that reach something you can see, or your own hands
+    const reaches = (l) => ballIn(sides, l.x, l.y, l.z, l.radius) || Math.hypot(l.x - eye[0], l.y - eye[1], l.z - eye[2]) < l.radius + 1;
+    const near = [...this.flashes.filter(reaches), ...this.lights
+      .filter((l) => (l.inside || sky.lamps > 0.02) && reaches(l))
       .map((l) => ({ ...l, d: Math.hypot(l.x - eye[0], l.z - eye[2]) })).sort((a, b) => a.d - b.d)].slice(0, MAX_LIGHTS);
     const lp = new Float32Array(MAX_LIGHTS * 4), lc = new Float32Array(MAX_LIGHTS * 4);
     near.forEach((l, i) => {
@@ -665,13 +736,16 @@ export class Renderer {
       const power = l.power * (l.any || l.inside ? 1 : sky.lamps);
       lc.set([l.color[0] * power, l.color[1] * power, l.color[2] * power, l.any ? 2 : l.inside ? 1 : 0], i * 4);
     });
-    const viewM = invertRigid(camera), vp = mul(projection, viewM);
     gl.uniformMatrix4fv(u.uVP, false, vp);
     gl.uniform1f(u.uShadowOn, shadows ? 1 : 0);
     gl.uniform1i(u.uLights, near.length);
     gl.uniform4fv(u.uLPos, lp);
     gl.uniform4fv(u.uLCol, lc);
-    for (const s of [this.still, this.moving]) for (const b of Object.values(s)) b.draw();
+    // Twice: first only how far away everything is, so the slow part (light and color) skips whatever is behind something else
+    for (const paint of [false, true]) {
+      gl.colorMask(paint, paint, paint, paint);
+      for (const s of [this.seen.set, this.moving]) for (const b of Object.values(s)) b.draw();
+    }
 
     gl.useProgram(this.skyP.p);
     gl.uniformMatrix4fv(this.skyP.u.uCam, false, camera);
@@ -679,7 +753,6 @@ export class Renderer {
     paint(this.skyP.u);
     gl.uniform1f(this.skyP.u.uStars, sky.stars);
     gl.uniform1f(this.skyP.u.uMoon, sky.moon);
-    gl.depthFunc(gl.LEQUAL);
     gl.bindVertexArray(this.emptyVao);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 
@@ -690,6 +763,8 @@ export class Renderer {
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     gl.depthMask(false);
     for (const s of this.signList) {
+      const dx = eye[0] - s.x, dz = eye[2] - s.z;
+      if (dx * s.out[0] + dz * s.out[1] <= 0 || Math.hypot(dx, dz) > s.far || !ballIn(sides, s.x, s.y, s.z, s.r)) continue;
       gl.uniform1f(this.signs.u.uGlow, s.glow);
       gl.bindTexture(gl.TEXTURE_2D, s.tex);
       gl.bindVertexArray(s.vao);

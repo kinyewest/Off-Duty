@@ -2,19 +2,21 @@
 //
 // Cash is a number on each player (p.cash). The card is in your wallet: whoever has the wallet can use it,
 // and the bill (p.debt) goes to whoever it belongs to. Stores and prices are in shared/shops.js.
-import { PLAYER, COP, ITEMS, STARTING_ITEMS, GUNS, CARD_LIMIT, MONEY, FOOD } from '../shared/config.js';
-import { SHOPS, GOODS, TICKET, WORTH, GEAR, HAND_WORTH, CAR_WORTH, CHOP_SPOT, WIGS, WIG_PRICE, RIDES, RIDE_SPOTS, postOf } from '../shared/shops.js';
+import { PLAYER, COP, ITEMS, STARTING_ITEMS, GUNS, CARD_LIMIT, MONEY, FOOD, BUZZ, DRINKS, FRIENDS, MOB, INVENTORY } from '../shared/config.js';
+import { SHOPS, DALES, GOODS, TICKET, WORTH, GEAR, HAND_WORTH, CAR_WORTH, CHOP_SPOT, WIGS, WIG_PRICE, RIDES, RIDE_SPOTS, postOf } from '../shared/shops.js';
 import { POLICE_DOOR, seededRandom } from '../shared/city.js';
 import { rayCity, rayPerson } from '../shared/physics.js';
 import { speedOf } from '../shared/car.js';
+import { hearts } from '../shared/town.js';
 import { dist, turn, yawTo } from './util.js';
-import { SHOP_LINES, SHOUTS } from './people.js';
+import { LINES, SHOP_LINES, SHOUTS } from './people.js';
 
 const dollars = (n) => `$${n.toLocaleString('en-US')}`;
 const capital = (s) => s[0].toUpperCase() + s.slice(1);
 
 // What each store has for you right now. `how` is how it's paid:
 //   buy   cash or card      cash  cash only      card  card only      get  they pay you
+//   job   Agnes pays you once it's done            talk  no money involved
 // `no` is why you can't have it, and `go` is what happens when you do. It can return something for the keeper to say.
 const WARES = {
   mart(p) {
@@ -25,6 +27,20 @@ const WARES = {
   donut(p) { return this.shelf(p, 'donut'); },
   guns(p) { return this.shelf(p, 'guns'); },
   pawn(p) { return this.shelf(p, 'pawn'); },
+  kev(p) { return this.shelf(p, 'kev'); },
+  donny(p) { return this.shelf(p, 'donny'); },
+
+  dale(p) {
+    const enough = p.drunk >= BUZZ.cutoff ? this.of(DALES.enough) : '';
+    return [...this.shelf(p, 'dale').map((g) => (DRINKS[g.k] > 0 && enough ? { ...g, no: enough } : g)), {
+      k: 'round', name: 'Drinks for everybody', about: 'Make the whole bar like you', icon: 'beer', price: BUZZ.round, how: 'buy', go: () => this.buyRound(p),
+    }];
+  },
+
+  circle(p) {
+    const more = (n) => `Do ${n} more job${n > 1 ? 's' : ''} for me first`;
+    return [...this.errands(p), ...this.shelf(p, 'circle').map((g) => (p.jobs >= MOB[g.k] ? g : { ...g, no: more(MOB[g.k] - p.jobs) }))];
+  },
 
   bank(p) {
     const back = (k, n, name, about) => ({ k, name, about, icon: 'cash', price: n, how: 'cash', go: () => this.payBack(p, n) });
@@ -97,7 +113,7 @@ export const moneyMethods = {
     this.luck = seededRandom((seed ^ 0x2b7e1516) >>> 0); // money rolls its own dice
     this.stores = new Map(Object.keys(SHOPS).map((id) => [id, { till: 0, mad: new Set() }]));
     this.scrapped = []; // cars the chop shop took apart
-    this.gone = new Map(); // what people had on them when they left, in case they come back
+    this.gone = new Map(); // people who left, and what's theirs. See server/saves.js
     this.openStores();
     if (keepers) for (const s of Object.values(SHOPS)) this.addKeeper(s);
   },
@@ -198,24 +214,7 @@ export const moneyMethods = {
       p.cash += i.item.cash || 0; // somebody turned it in
       this.items.delete(id);
     }
-    for (const { had } of this.gone.values()) had.inv = had.inv.map((i) => (old(i) ? null : i));
-  },
-
-  // Leaving doesn't pay your debt. Your name gets you your things back, for as long as this game runs.
-  remember(p) {
-    this.takeEvidence(p);
-    const { id, cash, debt, frozen, inv, hair, look, vest, advanced, lost } = p;
-    this.gone.set(p.name.toLowerCase(), { id, had: { cash, debt, frozen, inv, hair, vest, advanced, lost }, look });
-  },
-  recall(p) {
-    const old = this.gone.get(p.name.toLowerCase());
-    if (!old) return false;
-    this.gone.delete(p.name.toLowerCase());
-    Object.assign(p, old.had);
-    p.look = { ...old.look, shirt: p.look.shirt };
-    const theirs = [...this.items.values()].map((i) => i.item).concat(...[...this.players.values()].flatMap((o) => [o.inv, o.evidence]), ...[...this.gone.values()].map((o) => o.had.inv));
-    for (const i of theirs) if (i?.owner === old.id) i.owner = p.id;
-    return true;
+    for (const o of this.gone.values()) { o.inv = o.inv.map((i) => (old(i) ? null : i)); o.evidence = o.evidence.filter((i) => !old(i)); }
   },
 
   // ---- Things you use up by clicking ----------------------------------------------------
@@ -230,20 +229,35 @@ export const moneyMethods = {
       this.placeItem({ type: 'cash', amount }, p.x + dx * go, p.y + 1.1, p.z + dz * go);
       return this.sendInv(p);
     }
-    if (it.type !== 'coffee') {
-      if (p.hp >= PLAYER.hp) return this.note(p, 'You\'re not hungry. Save it for when you\'re hurt');
-      p.hp = Math.min(PLAYER.hp, p.hp + FOOD[it.type]);
-    } else p.rushUntil = this.t + FOOD.coffee;
-    p.inv[p.sel] = null;
+    const slot = p.sel, no = this.swallow(p, it.type);
+    if (no) return this.note(p, no);
+    this.usedUp(p, slot);
     this.tell({ t: 'yum', id: p.id, what: it.type });
+  },
+  // It's gone. Back to whatever you were holding before somebody put this in your hand.
+  usedUp(p, slot = p.sel) {
+    const it = p.inv[slot], back = it?.was && p.inv[it.back]?.type === it.was;
+    p.inv[slot] = back ? p.inv[it.back] : null;
+    if (back) p.inv[it.back] = null;
     this.sendInv(p);
+  },
+  // Puts something right in your hand, and what you were holding in your bag. False if there's no room.
+  handOver(p, item) {
+    const slot = p.inv.indexOf(null), held = p.inv[p.sel];
+    if (slot < INVENTORY.hotbar || !held) return this.give(p, item);
+    p.inv[slot] = held;
+    p.inv[p.sel] = { ...item, was: held.type, back: slot };
+    p.reloading = 0;
+    this.sendInv(p);
+    return true;
   },
 
   // ---- Stores ---------------------------------------------------------------------------
-  keeperOf(s) { for (const n of this.npcs.values()) if (n.shop === s.id) return n; return null; },
+  storeOf(id) { return id === 'dale' ? DALES : typeof id === 'string' && Object.hasOwn(SHOPS, id) ? SHOPS[id] : null; },
+  keeperOf(s) { if (s === DALES) return this.dale; for (const n of this.npcs.values()) if (n.shop === s.id) return n; return null; },
   addKeeper(s) {
-    const post = postOf(s);
-    Object.assign(this.addNpc('ped', post, { who: s.who, look: s.look, shop: s.id }), { post, yaw: post.yaw });
+    const post = postOf(s), add = () => Object.assign(this.addNpc('ped', post, { who: s.who, look: s.look, shop: s.id }), { post, yaw: post.yaw, sits: !!s.sits });
+    if (s.street) this.quietly(add); else add();
   },
   sketchy(n) { return !!n.shop && !!SHOPS[n.shop].sketchy; },
 
@@ -251,44 +265,57 @@ export const moneyMethods = {
   openShop(p, s) {
     const n = this.keeperOf(s);
     if (!n || n.dead || n.stun > this.t) return this.emptyTill(p, s);
-    if (n.state !== 'walk' || n.angryUntil > this.t) return this.note(p, `${n.name} is hiding. Give it a minute`);
+    if (!this.openFor(n)) return this.note(p, s.street ? `${n.name} doesn't want to talk right now` : `${n.name} is hiding. Give it a minute`);
     const no = this.refusal(p, s);
     if (no) return this.say(n, no);
+    if (this.levelWith(p, n.name) < (s.know || 0)) return this.chat(p, n, this.of(s.strange));
     this.sendShop(p, s, n, this.of(s.hello));
   },
+  openFor(n) { return (n.state === 'walk' || n.kind === 'dale') && !(n.angryUntil > this.t); },
   // Why they won't have you as a customer, if there's a reason
   refusal(p, s) {
-    if (this.stores.get(s.id).mad.has(p.id)) return this.of(SHOP_LINES.mad);
+    if (s === DALES) return this.isMorning() ? this.of(LINES.daleMorning) : '';
+    if (this.stores.get(s.id).mad.has(p.id) || this.hates(p, s.who[0])) return this.of(SHOP_LINES.mad);
     return this.chased(p) ? this.of(SHOP_LINES.chased) : '';
   },
-  // `how` is how the last thing went: '' (just walked up), cash, card, get, win or no
+  // Everything you can do here. Friends get a better price, and you can always just talk.
+  wares(p, s) {
+    const list = WARES[s.id].call(this, p), level = s.who ? this.levelWith(p, s.who[0]) : 0;
+    if (!s.who) return list;
+    const deal = (g) => (level < 2 || s.id === 'bank' || !g.price || g.k === 'file' || g.how === 'job' ? g : { ...g, was: g.price, price: g.how === 'get' ? Math.round(g.price / FRIENDS.deal) : Math.ceil(g.price * FRIENDS.deal) });
+    return [...list.slice(0, 8).map(deal), { k: 'chat', name: 'Just talk', about: `${hearts(p.friends[s.who[0]])}  ${['Get to know them', 'They know your name', 'A friend. Everything is cheaper', 'One of your best friends'][level]}`, icon: 'talk', price: 0, how: 'talk' }];
+  },
+  // `how` is how the last thing went: '' (just walked up), cash, card, get, win, job or no
   sendShop(p, s, n, says, how = '') {
-    const goods = WARES[s.id].call(this, p).map(({ go, ...g }) => g);
+    const goods = this.wares(p, s).map(({ go, best, ...g }) => g), empty = goods.every((g) => g.how === 'talk');
     this.send(p.id, {
-      t: 'shop', id: s.id, name: s.name, npc: n.id, who: n.name, how, says: !goods.length && !how ? s.empty : says, cards: !s.sketchy, goods,
+      t: 'shop', id: s.id, name: s.name, npc: n.id, who: n.name, how, says: empty && !how && s.empty ? s.empty : says, cards: !s.sketchy, goods,
       info: s.id !== 'bank' ? '' : !p.debt ? 'You don\'t owe anything. Yet.' : `You owe ${dollars(p.debt)}. It grows ${MONEY.interest * 100}% every morning.${p.frozen ? ' Your card is blocked until you pay ALL of it.' : ''}`,
     });
   },
 
   // Nothing in here is trusted, so the whole list gets made again and checked.
   buy(p, m) {
-    const s = typeof m.shop === 'string' && Object.hasOwn(SHOPS, m.shop) && SHOPS[m.shop];
+    const s = this.storeOf(m.shop);
     if (!s || p.buyAt > this.t) return;
     p.buyAt = this.t + 0.1;
     const n = this.keeperOf(s), near = Math.hypot(s.x - p.x, s.z - p.z) < PLAYER.reach + 1.2 && !p.car;
-    if (!near || !n || n.dead || n.stun > this.t || n.state !== 'walk' || this.refusal(p, s)) return this.send(p.id, { t: 'shopEnd' });
-    const g = WARES[s.id].call(this, p).find((o) => o.k === m.k);
+    if (!near || !n || n.dead || n.stun > this.t || !this.openFor(n) || this.refusal(p, s) || (s.know && this.levelWith(p, n.name) < s.know)) return this.send(p.id, { t: 'shopEnd' });
+    const g = this.wares(p, s).find((o) => o.k === m.k);
+    if (g?.how === 'talk') { this.send(p.id, { t: 'shopEnd' }); return this.chat(p, n); }
     if (!g) return this.sendShop(p, s, n, 'That\'s gone. Pick something else.', 'no');
     const how = g.how === 'buy' ? (m.pay === 'card' ? 'card' : 'cash') : g.how, no = g.no || this.settleUp(p, s, g.price, how, g.name);
     if (no) return this.sendShop(p, s, n, no, 'no');
     const says = g.go();
     if (how === 'get') p.cash += g.price;
+    if (s.who && g.price && how !== 'job') this.befriend(p, s.who[0], FRIENDS.sale);
+    if (ITEMS[g.k]?.hot) this.hotStuff(p);
     this.sendInv(p);
     this.sendShop(p, s, n, says || this.of(s.thanks), says && g.k === 'ticket' && says !== SHOP_LINES.loser ? 'win' : how);
   },
   // Takes the money. Returns why not, if it didn't work.
   settleUp(p, s, price, how, what) {
-    if (how === 'get' || !price) return '';
+    if (how === 'get' || how === 'job' || !price) return '';
     if (how === 'cash') {
       if (p.cash < price) return `That's ${dollars(price)}. You've got ${dollars(p.cash)}.`;
       p.cash -= price;
@@ -304,12 +331,12 @@ export const moneyMethods = {
     return '';
   },
 
-  shelf(p, id) { return SHOPS[id].sells.map((type) => this.forSale(p, type)); },
+  shelf(p, id) { return this.storeOf(id).sells.map((type) => this.forSale(p, type)); },
   forSale(p, type) {
     const { price, about, name } = GOODS[type], free = type === 'coffee' && p.uniform;
     const g = { k: type, name: name || ITEMS[type].name, about: free ? 'On the house, officer' : about, icon: type, price: free ? 0 : price, how: 'buy' };
     if (type === 'vest') return { ...g, no: p.vest >= FOOD.vest ? 'You\'re wearing one' : '', go: () => { p.vest = FOOD.vest; this.roster(); } };
-    return { ...g, no: p.inv.includes(null) ? '' : 'Your pockets are full', go: () => { this.give(p, this.makeItem(type, p)); } };
+    return { ...g, no: p.inv.includes(null) ? '' : 'Your pockets are full', go: () => { if (ITEMS[type].click) this.handOver(p, this.makeItem(type, p)); else this.give(p, this.makeItem(type, p)); } };
   },
 
   scratch(p) {
@@ -341,12 +368,16 @@ export const moneyMethods = {
     this.note(o, `${by.name} bailed you out`);
   },
 
-  chopCar(p, car) {
+  // A car that isn't coming back tonight. Well, maybe in a few minutes.
+  takeCar(car, p, to = 'gave your $C away') {
     this.cars.delete(car.id);
-    this.chopped++;
     if (!car.own) this.scrapped.push({ car, at: this.t + MONEY.scrap });
-    else for (const o of this.players.values()) if (o !== p && o.name === car.own) this.note(o, `${p.name} sold your ${car.name} to the chop shop`);
+    else for (const o of this.players.values()) if (o !== p && o.name === car.own) this.note(o, `${p.name} ${to.replace('$C', car.name)}`);
     this.tell({ t: 'chop', id: car.id, x: car.x, z: car.z });
+  },
+  chopCar(p, car) {
+    this.chopped++;
+    this.takeCar(car, p, 'sold your $C to the chop shop');
     // Nobody looks twice at a car going into a garage, unless they're a cop
     for (const n of this.npcs.values()) {
       if (n.kind === 'cop' && !n.dead && !n.heldBy && n.stun <= this.t && dist(n, p) < COP.sight && this.sees(n, 1.6, p, 1.3)) this.report(p, 1);
@@ -404,8 +435,10 @@ export const moneyMethods = {
     if (n.kind === 'dale') return this.say(n, 'Put that away. You\'ll scare the regulars.');
     if (n.kind === 'cop') { this.say(n, this.of(SHOUTS.gunDown)); return this.crime(p, 1, n); }
     if (s) return this.robStore(p, s, n);
-    if (!n.cash) return this.say(n, this.of(SHOUTS.broke));
+    if (!n.cash) { this.jobHit(p, n, 'rob'); return this.say(n, this.of(SHOUTS.broke)); }
+    this.jobHit(p, n, 'rob');
     this.say(n, this.of(SHOUTS.robbed));
+    this.upset(p, n, FRIENDS.robbed);
     this.earn(p, n.cash);
     n.cash = 0;
     this.crime(p, 1, n);
@@ -425,7 +458,8 @@ export const moneyMethods = {
   robStore(p, s, n) {
     const got = this.till(p, s);
     if (!got) this.say(n, this.of(SHOUTS.broke));
-    else this.tell({ t: 'note', text: `${p.name} robbed ${s.name}` });
+    else this.tell({ t: 'note', text: `${p.name} robbed ${s.street ? n.name : s.name}` });
+    this.upset(p, n, FRIENDS.robbed);
     this.silentAlarm(p, s, got);
     this.crime(p, s.id === 'bank' ? 2 : 1, n);
     // The sketchy ones can't call the cops, so they have their own way of dealing with it.
@@ -436,8 +470,8 @@ export const moneyMethods = {
   // Nobody behind the counter? Help yourself.
   emptyTill(p, s) {
     const got = this.till(p, s);
-    if (!got) return this.note(p, 'Nobody\'s here, and the register is empty');
-    this.note(p, 'You emptied the register');
+    if (!got) return this.note(p, s.street ? 'Their pockets are empty' : 'Nobody\'s here, and the register is empty');
+    this.note(p, s.street ? 'You went through their pockets' : 'You emptied the register');
     this.silentAlarm(p, s, got);
     this.crime(p, s.id === 'bank' ? 2 : 1, {});
   },

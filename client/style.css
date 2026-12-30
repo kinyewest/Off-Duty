@@ -27,7 +27,21 @@ label input, label select { color: var(--ink); }
   background: linear-gradient(90deg, rgb(23 18 42 / 0.94) 60%, transparent); }
 #menu h1 { font-size: clamp(64px, 14vh, 120px); line-height: 0.82; color: var(--gold); text-shadow: 5px 5px 0 #a3243f; }
 .tag { margin: 1rem 0 1.8rem; font-size: 1.1rem; }
-#menuMain { display: grid; gap: 0.75rem; }
+#menuMain, #slots { display: grid; gap: 0.75rem; }
+#slotList { display: grid; gap: 0.5rem; }
+#slotList div { display: grid; grid-template-columns: 1fr auto; gap: 0.5rem; }
+#slotList button { display: flex; align-items: center; gap: 0.8em; min-width: 0; min-height: 48px; padding: 0.3em 0.9em; line-height: 1.2; }
+#slotList span { min-width: 0; }
+#slotList b, #slotList small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#slotList small { font-size: 0.82rem; font-weight: 600; color: var(--dim); }
+#slotList .empty { color: var(--dim); }
+#slotList .erase { width: 78px; justify-content: center; font-size: 0.85rem; color: var(--dim); }
+#slotList .sure { background: #c8323c; color: #fff; }
+/* Five saves need the room more than the name of the game does */
+#menu:has(#slots:not([hidden])) { padding-block: 3vh; }
+#menu:has(#slots:not([hidden])) h1 { font-size: clamp(48px, 9vh, 100px); }
+#menu:has(#slots:not([hidden])) .tag { margin: 0.6rem 0 1rem; }
+#menu:has(#slots:not([hidden])) #menuNote { min-height: 1.4em; margin-top: 0.6rem; }
 .join { display: grid; grid-template-columns: 110px 1fr; gap: 0.75rem; }
 #joinCode { text-align: center; letter-spacing: 0.2em; font-weight: 800; }
 #joinCode::placeholder { letter-spacing: 0; font-weight: 600; }
@@ -107,11 +121,14 @@ label input, label select { color: var(--ink); }
 #goal { margin-top: 3px; color: var(--gold); font-weight: 800; }
 #feed { display: grid; gap: 5px; justify-items: start; }
 #feed p { background: rgb(23 18 42 / 0.7); padding: 4px 12px; border-radius: 8px; font-size: 0.92rem; }
-#marker { position: absolute; left: 0; top: 0; padding: 4px 12px 5px; border-radius: 10px; background: rgb(23 18 42 / 0.72); text-align: center; line-height: 1.2; white-space: nowrap; will-change: transform; }
-#marker b { display: block; font-size: 0.95rem; color: var(--gold); }
-#marker span { font-size: 0.82rem; }
-#marker i { position: absolute; left: 50%; top: 100%; width: 12px; height: 12px; margin: 5px 0 0 -6px; background: var(--gold); transform: rotate(45deg); box-shadow: 0 1px 4px rgb(0 0 0 / 0.7); }
-#marker.off i { display: none; }
+#job { margin-top: 3px; color: #ff9dbb; font-weight: 800; }
+.marker { position: absolute; left: 0; top: 0; padding: 4px 12px 5px; border-radius: 10px; background: rgb(23 18 42 / 0.72); text-align: center; line-height: 1.2; white-space: nowrap; will-change: transform; }
+.marker { --is: var(--gold); }
+#jobMarker { --is: #ff9dbb; }
+.marker b { display: block; font-size: 0.95rem; color: var(--is); }
+.marker span { font-size: 0.82rem; }
+.marker i { position: absolute; left: 50%; top: 100%; width: 12px; height: 12px; margin: 5px 0 0 -6px; background: var(--is); transform: rotate(45deg); box-shadow: 0 1px 4px rgb(0 0 0 / 0.7); }
+.marker.off i { display: none; }
 #sleep { position: absolute; inset: 0; background: #07040d; opacity: 0; transition: opacity 0.35s; }
 #sleep.dozing { opacity: 0.6; transition-duration: 1.2s; }
 #sleep.asleep { opacity: 1; transition-duration: 1.2s; }
@@ -124,7 +141,31 @@ label input, label select { color: var(--ink); }
 #dayMoney { min-height: 3.4em; margin-top: 6px; }
 #dayMoney p { font-weight: 800; color: #ff8a7a; }
 #dayMoney .plus { color: #8fdc7c; }
-#code { position: absolute; right: 24px; top: 18px; text-align: right; font-size: 0.85rem; color: var(--dim); }
+#right { position: absolute; right: 24px; top: 18px; display: grid; gap: 12px; justify-items: end; }
+#code { text-align: right; font-size: 0.85rem; color: var(--dim); }
+#buzz { width: 236px; padding: 9px 14px 11px; border-radius: 14px; background: rgb(23 18 42 / 0.75); }
+#buzz b { display: block; font: 900 1.05rem/1.2 "Arial Black", sans-serif; letter-spacing: -0.01em; color: var(--gold); }
+#buzz.bad b { color: #ff8a7a; }
+#buzz > div:first-of-type { display: flex; height: 15px; margin-top: 6px; border-radius: 8px; overflow: hidden; border: 2px solid rgb(255 255 255 / 0.35); background: rgb(0 0 0 / 0.5); }
+#buzz i { height: 100%; transition: width 0.3s; }
+#buzzDrunk { background: linear-gradient(#ffdf8a, #e8962a); }
+#buzz.bad #buzzDrunk { background: linear-gradient(#c5e06a, #7fa32c); }
+#buzzHigh { background: linear-gradient(#d9a6ff, #8b5cd6); }
+#buzzNow p { display: flex; align-items: center; gap: 7px; margin-top: 6px; font-size: 0.9rem; line-height: 1.2; }
+#buzzNow svg { flex: none; width: 26px; height: 26px; }
+#pool { position: absolute; left: 50%; top: 18px; transform: translateX(-50%); min-width: 300px; padding: 10px 24px 14px; border-radius: 14px; text-align: center; background: rgb(23 18 42 / 0.75); }
+#pool b { font: 900 1.35rem/1.2 "Arial Black", sans-serif; color: var(--gold); }
+#pool p { white-space: pre; font-weight: 800; }
+#pool small { font-size: 0.85rem; color: var(--dim); }
+#pool div { height: 14px; margin-top: 8px; border-radius: 7px; overflow: hidden; background: rgb(0 0 0 / 0.5); opacity: 0.35; }
+#pool div.ready { opacity: 1; }
+#pool i { display: block; height: 100%; background: linear-gradient(90deg, #63d471, var(--gold) 60%, #ff5a4f); background-size: 252px 100%; }
+.score { position: absolute; left: 0; top: 0; padding: 1px 11px 3px; border-radius: 9px; background: var(--ink); color: var(--night); text-shadow: none; font: 900 1.15rem/1.3 "Arial Black", sans-serif; white-space: nowrap; will-change: transform; }
+.score.big { background: var(--gold); font-size: 1.7rem; }
+.heart { position: absolute; left: 0; top: 0; font-size: 2.1rem; line-height: 1; color: #ff5c8a; will-change: transform; }
+.heart.broken { color: #8d8496; text-decoration: line-through; }
+#out { position: fixed; inset: 0; display: grid; place-content: center; padding: 0 24px; background: #07040d; opacity: 0; pointer-events: none; }
+#out p { max-width: 24em; text-align: center; font-size: 1.7rem; }
 #code b { display: block; font: 900 2rem/1.1 "Arial Black", sans-serif; letter-spacing: 0.08em; color: var(--gold); }
 #health { position: absolute; left: 24px; bottom: 26px; width: 220px; height: 18px; border-radius: 9px; overflow: hidden; background: rgb(0 0 0 / 0.5); border: 2px solid rgb(255 255 255 / 0.35); }
 #health i { display: block; height: 100%; background: #63d471; transition: width 0.15s; }

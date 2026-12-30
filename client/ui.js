@@ -24,7 +24,22 @@ Object.assign(ICONS, {
   donuts: '<path d="M4 27l8-11h40l8 11v25H4z" fill="#ff9fc4"/><path d="M4 27h56v4H4z" fill="#e0709c"/><circle cx="32" cy="41" r="9" fill="#e0aa62"/><circle cx="32" cy="40" r="8" fill="#fff0f6"/><circle cx="32" cy="41" r="3" fill="#e0709c"/>',
   scanner: '<path d="M18 4h3v16h-3z" fill="#8f94a5"/><rect x="13" y="16" width="38" height="44" rx="6" fill="#59607a"/><rect x="18" y="22" width="28" height="19" rx="2" fill="#0f3a26"/><path d="M23 34h3v3h-3zm8-7h3v3h-3zm8 6h3v3h-3z" fill="#5cff9a"/><circle cx="22" cy="50" r="3" fill="#ff5a4f"/><circle cx="32" cy="50" r="3" fill="#ffc94d"/><circle cx="42" cy="50" r="3" fill="#63d471"/>',
   cutters: '<g fill="none" stroke-linecap="round"><path d="M30 30L16 58M34 30l14 28" stroke="#e0533f" stroke-width="7"/><path d="M34 30l-6-14 4-10M30 30l6-14-4-10" stroke="#c3c8d4" stroke-width="6"/></g><circle cx="32" cy="28" r="4" fill="#59607a"/>',
+  tommy: '<path d="M4 20h34v6H4z" fill="#8f94a5"/><path d="M8 17h2v12H8zm5 0h2v12h-2zm5 0h2v12h-2z" fill="#59607a"/><path d="M26 17h24v12H26z" fill="#d9dbe4"/><path d="M14 28h6v13h-6z" fill="#9a5c33"/><circle cx="32" cy="38" r="11" fill="#59607a"/><circle cx="32" cy="38" r="5" fill="#8f94a5"/><path d="M42 28h7l3 14h-7zm8-9l12 7v10l-12-6z" fill="#9a5c33"/>',
+  beer: '<path d="M44 26h6q8 0 8 9v6q0 9-8 9h-6v-6h5q3 0 3-4v-4q0-4-3-4h-5z" fill="#d9dbe4"/><path d="M13 20h32v38H13z" fill="#f0a52c"/><path d="M19 28h4v24h-4zm8 0h4v24h-4zm8 0h4v24h-4z" fill="#ffc861"/><path d="M10 20a8 8 0 0111-9 9 9 0 0116-1 8 8 0 0111 10q0 6-5 6-3 0-4 4-1 3-4 0t-6-2-6 0-6 1q-7 0-7-9z" fill="#fffaf0"/>',
+  whiskey: '<path d="M10 14h44l-5 44H15z" fill="#d9e6ee"/><path d="M13 32h38l-3 22H16z" fill="#c46a1c"/><path d="M25 25h14v14H25z" transform="rotate(18 32 32)" fill="#f2fbff" opacity=".85"/><path d="M10 14h44l-.6 5H10.600z" fill="#f7fcff"/>',
+  cocktail: '<path d="M46 4L36 26" stroke="#ff5c8a" stroke-width="4"/><path d="M16 20h32l-6 38H22z" fill="#ffd85a"/><path d="M17.500 30h29L45 40H19z" fill="#f7a02b"/><path d="M19 40h26l-3 18H22z" fill="#d8322f"/><path d="M4 18q8-15 24-8L20 22z" fill="#3fb8c4"/><path d="M18 14l8 18" stroke="#c9a06a" stroke-width="2.500"/><circle cx="46" cy="21" r="5" fill="#c4182c"/>',
+  regret: '<path d="M18 6h28v8H18z" fill="#c9a54a"/><path d="M14 17q0-3 4-3h28q4 0 4 3v36q0 6-6 6H20q-6 0-6-6z" fill="#8fc232"/><path d="M22 26h20v22H22z" fill="#f1ead8"/><path d="M32 28c6 0 8 4 8 8 0 3-2 4-2 7H26c0-3-2-4-2-7 0-4 2-8 8-8z" fill="#24212b"/><circle cx="28.500" cy="36" r="2.200" fill="#f1ead8"/><circle cx="35.500" cy="36" r="2.200" fill="#f1ead8"/><circle cx="19" cy="52" r="2" fill="#d4ff6a"/><circle cx="45" cy="21" r="2" fill="#d4ff6a"/>',
+  water: '<path d="M12 10h40l-5 48H17z" fill="#dff2fb"/><path d="M14 24q9 6 18 0t18 0l-3.500 31H17.500z" fill="#6fc6ec"/><path d="M12 10h40l-.6 6H12.600z" fill="#f7fcff"/>',
+  darts: '<g transform="rotate(45 32 32)"><path d="M31 2h2v20h-2z" fill="#d9dbe4"/><path d="M28 20h8v18h-8z" fill="#e0bc56"/><path d="M28 24h8v2h-8zm0 5h8v2h-8zm0 5h8v2h-8z" fill="#7a5a20"/><path d="M31 38h2v10h-2z" fill="#17122a"/><path d="M32 42l12 9v12l-12-6-12 6V51z" fill="#e0533f"/><path d="M31 44h2v16h-2z" fill="#ffd02e"/></g>',
+  cue: '<g transform="rotate(45 32 32)"><path d="M30.500-4h3v5h-3z" fill="#3f76a8"/><path d="M30 1h4l1.500 34h-7z" fill="#e0b478"/><path d="M28.500 35h7v3h-7z" fill="#ffd34d"/><path d="M28.500 38h7l1 30h-9z" fill="#4a2c20"/></g><circle cx="49" cy="47" r="9" fill="#1c1c22"/><circle cx="49" cy="45" r="4.500" fill="#f7f3e8"/>',
+  zoomies: '<rect x="17" y="6" width="30" height="12" rx="3" fill="#f7f3e8"/><path d="M19 18h26v38q0 4-4 4H23q-4 0-4-4z" fill="#ff8a2b"/><path d="M19 26h26v24H19z" fill="#fff4e2"/><path d="M35 25L24 40h7l-3 13 12-17h-7z" fill="#ffc400"/>',
+  moongum: '<path d="M18 4h9v20h-9zm12 4h9v16h-9z" fill="#d8dcf8"/><rect x="13" y="16" width="38" height="44" rx="5" fill="#6f7fe0"/><path d="M39 28a12 12 0 10 3 17 10 10 0 01-3-17z" fill="#fff6c8"/><circle cx="43" cy="30" r="1.800" fill="#fff6c8"/><circle cx="21" cy="52" r="1.500" fill="#fff6c8"/>',
+  numbskulls: '<path d="M14 14l4-6 4 5 5-6 5 6 5-6 5 6 4-5 4 6v42q0 5-5 5H19q-5 0-5-5z" fill="#7a4f96"/><path d="M32 23c9 0 13 6 13 12 0 5-4 6-4 11H23c0-5-4-6-4-11 0-6 4-12 13-12z" fill="#f7f3e8"/><circle cx="26.500" cy="36" r="3.500" fill="#24212b"/><circle cx="37.500" cy="36" r="3.500" fill="#24212b"/><path d="M27 46v4m5-4v4m5-4v4" stroke="#24212b" stroke-width="2.500"/>',
+  package: '<path d="M7 20h50v36H7z" fill="#c4965f"/><path d="M7 20l6-7h38l6 7z" fill="#dbb07a"/><path d="M28 13h8v43h-8zM7 34h50v7H7z" fill="#e986b0"/><path d="M32 14q-12-14-15-6-1 5 15 6 16-1 15-6-3-8-15 6z" fill="#f2a6c6"/>',
+  boombox: '<path d="M14 20V9h36v11h-5v-6H19v6z" fill="#8f94a5"/><rect x="3" y="18" width="58" height="36" rx="5" fill="#59607a"/><circle cx="16" cy="38" r="10" fill="#17122a"/><circle cx="48" cy="38" r="10" fill="#17122a"/><circle cx="16" cy="38" r="4" fill="#e0533f"/><circle cx="48" cy="38" r="4" fill="#e0533f"/><path d="M27 32h10v10H27z" fill="#e8c454"/><path d="M10 22h34v3H10z" fill="#d9dbe4"/><circle cx="53" cy="23.500" r="2.500" fill="#ff3b3b"/>',
   // Things that don't go in your pockets, only in store windows
+  talk: '<path d="M8 10h48q4 0 4 4v26q0 4-4 4H30L16 57V44H8q-4 0-4-4V14q0-4 4-4z" fill="#fff4e2"/><circle cx="19" cy="27" r="4" fill="#17122a"/><circle cx="32" cy="27" r="4" fill="#17122a"/><circle cx="45" cy="27" r="4" fill="#17122a"/>',
+  file: '<path d="M6 14h20l5 6h27v36H6z" fill="#d8a23a"/><path d="M12 24h40v28H12z" fill="#f7f3e8"/><path d="M6 28h52v28H6z" fill="#ffc94d"/><path d="M16 37h32v10H16z" fill="none" stroke="#c4303b" stroke-width="3"/><path d="M20 42h24" stroke="#c4303b" stroke-width="3"/>',
   vest: '<path d="M16 8h9q7 8 14 0h9l5 14-4 5v29H15V27l-4-5z" fill="#4a4f66"/><path d="M18 27h28v7H18z" fill="#d9dbe4"/><path d="M19 39h11v12H19zm15 0h11v12H34z" fill="#343745"/>',
   ticket: '<g transform="rotate(-10 32 32)"><rect x="8" y="12" width="48" height="40" rx="4" fill="#ffc94d"/><rect x="13" y="29" width="38" height="17" rx="2" fill="#a8adbb"/><path d="M16 18h32v5H16z" fill="#c4303b"/><path d="M19 38l6-5 5 6 6-6 9 6" fill="none" stroke="#fff4e2" stroke-width="4"/></g>',
   wig: '<path d="M32 6c17 0 23 12 22 28-1 9 2 14 4 18-6 4-13 3-16-3 2-10 1-19-4-25-5 5-14 7-19 6 0 7 1 13 3 19-3 6-10 7-16 3 3-5 5-10 4-18C9 18 15 6 32 6z" fill="currentColor"/>',
@@ -122,7 +137,7 @@ export function big(title, text) {
 }
 
 // ---- The time, sleeping, and where to go next ---------------------------------------------
-const timeText = (minutes) => {
+export const timeText = (minutes) => {
   const h = Math.floor(minutes / 60) % 24, m = Math.floor(minutes % 60);
   return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
 };
@@ -134,7 +149,7 @@ export function drawClock({ clock, day }, goal, late) {
   show('goal', !!goal);
   $('time').classList.toggle('late', !!late);
 }
-const RESTING = { work: 'You\'re at work', bed: 'You\'re in bed', cot: 'You\'re in the back room', bunk: 'You\'re in bed, sort of' };
+const RESTING = { work: 'You\'re at work', bed: 'You\'re in bed', cot: 'You\'re in the back room', bunk: 'You\'re in bed, sort of', couch: 'You\'re at a friend\'s place' };
 export function drawRest(rest) {
   const waiting = rest && rest.wait.length > 0;
   $('sleep').className = !rest ? '' : waiting ? 'dozing' : 'asleep';
@@ -150,8 +165,8 @@ export function dayCard(m) {
   clearTimeout(cardOff);
   show('day', !!m);
   if (!m) return;
-  $('dayTitle').textContent = m.morning ? `Day ${m.day}` : 'After work';
-  $('dayTime').textContent = m.morning ? '7:00 AM' : '6:00 PM';
+  $('dayTitle').textContent = m.morning || m.back ? `Day ${m.day}` : 'After work';
+  $('dayTime').textContent = m.back ? timeText(m.back) : m.morning ? '7:00 AM' : '6:00 PM';
   $('dayText').textContent = m.text;
   $('dayMoney').replaceChildren(...m.money.map((line) => { const p = document.createElement('p'); p.textContent = line; p.classList.toggle('plus', line[0] === '+'); return p; }));
   const long = 4200 + m.money.length * 900; // time to read it
@@ -159,20 +174,37 @@ export function dayCard(m) {
   $('day').animate([{ opacity: 1 }, { opacity: 1, offset: 1 - 1350 / long }, { opacity: 0 }], { duration: long, fill: 'forwards' });
   cardOff = setTimeout(() => show('day', false), long);
 }
+// What Agnes is waiting for
+export function drawJob(job) {
+  show('job', !!job);
+  if (job) write('job', `${job.text} · ${clock(job.left)}`);
+}
+// Lights out. With `back` you're waking up again, and `text` is where.
+let outOff = 0;
+export function blackout(text, back = false) {
+  clearTimeout(outOff);
+  show('out', !!text);
+  if (!text) return;
+  $('outText').textContent = text;
+  $('out').getAnimations({ subtree: true }).forEach((a) => a.cancel());
+  if (!back) { $('out').animate([{ opacity: 0 }, { opacity: 1 }], { duration: 700, fill: 'forwards' }); return; }
+  $('out').animate([{ opacity: 1 }, { opacity: 1, offset: 0.62 }, { opacity: 0 }], { duration: 4200, fill: 'forwards' });
+  outOff = setTimeout(() => show('out', false), 4200);
+}
 // A marker that floats over where you need to go, and slides along the edge of the screen when that's behind you
-export function drawGoal(g, vp) {
-  const on = !!g && g.d > 2.2;
-  show('marker', on);
+export function drawGoal(g, vp, which = '') {
+  const el = $(which ? `${which}Marker` : 'marker'), on = !!g && g.d > 2.2, put = (e, text) => { if (e.textContent !== text) e.textContent = text; };
+  el.hidden = !on;
   if (!on) return;
   let [x, y, , depth] = apply(vp, g.x, g.y, g.z);
   if (depth < 0) { x = -x; y = -y; }
   const far = Math.max(Math.abs(x) / 0.9, y > 0 ? y / 0.62 : -y / 0.5);
   const off = depth < 0.1 || far > 1;
   if (off) { x /= far; y /= far; }
-  $('marker').classList.toggle('off', off);
-  write('markerName', g.name);
-  write('markerFar', `${Math.round(g.d)} m`);
-  $('marker').style.transform = `translate(${((x + 1) / 2) * innerWidth}px, ${((1 - y) / 2) * innerHeight}px) translate(-50%, -100%)`;
+  el.classList.toggle('off', off);
+  put(el.children[0], g.name);
+  put(el.children[1], `${Math.round(g.d)} m`);
+  el.style.transform = `translate(${((x + 1) / 2) * innerWidth}px, ${((1 - y) / 2) * innerHeight}px) translate(-50%, -100%)`;
 }
 
 const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
@@ -210,6 +242,9 @@ export function drawStatus(me, item, tazeLeft, inv, strain, cops) {
   if (item?.type === 'wallet') ammo = `${dollars(Math.min(inv.cash, MONEY.tip))}<small>Click to drop it · ${safe(plastic(inv))}</small>`;
   if (item?.type === 'scanner') ammo = `${cops}<small>Police scanner: ${cops === 1 ? 'cop' : 'cops'} out there</small>`;
   if (item?.type === 'cutters') ammo = '<small>Bolt cutters: press E on someone in cuffs</small>';
+  if (item?.type === 'darts') ammo = `${'➶'.repeat(item.n || 0)}<small>${what.click}</small>`;
+  if (item?.type === 'package') ammo = '<small>Agnes\'s package: don\'t let a cop see it</small>';
+  else if (what?.hot) ammo = ammo.replace('</small>', '<br>Don\'t let a cop see it</small>');
   if (item?.type === 'walkie') ammo = '<small>Walkie-talkie: coming soon</small>';
   if (item?.type === 'cuffs') ammo = '<small>Handcuffs: press E on someone</small>';
   if (['key', 'paperclip', 'hand'].includes(item?.type)) ammo = `<small>${what.name}</small>`;
@@ -220,12 +255,14 @@ const KEYS = {
   gun: 'Click shoot · Right click aim, and rob people up close · R reload · E interact · Q drop · I inventory · Shift run',
   drive: 'W gas · S brake and reverse · A/D steer · Space handbrake · H horn · E get out',
   ride: 'Mouse to look and shoot out the window · 1-3 pick an item · R reload · E get out',
+  pool: 'Mouse aim · Hold click, then let go to shoot · Right click aim carefully · E stop playing',
 };
-export function drawRide(car, armed, away) {
+export function drawRide(car, armed, away, pool) {
   $('keys').classList.toggle('off', away);
   show('ride', !!car);
-  show('hotbar', !car?.driving); // you need both hands, and it's in front of the wheel
-  const keys = KEYS[!car ? (armed ? 'gun' : 'walk') : car.driving ? 'drive' : 'ride'];
+  show('ammo', !pool);
+  show('hotbar', !car?.driving && !pool); // you need both hands, and it's in front of the wheel
+  const keys = KEYS[pool ? 'pool' : !car ? (armed ? 'gun' : 'walk') : car.driving ? 'drive' : 'ride'];
   if ($('keys').textContent !== keys) $('keys').textContent = keys;
   if (!car) return;
   $('mph').textContent = car.mph;

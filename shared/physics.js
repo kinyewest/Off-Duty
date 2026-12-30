@@ -6,7 +6,7 @@ const STEP = 0.34; // curbs and small ledges you can just walk up
 
 const touches = (s, x, z, r) => x + r > s.x0 && x - r < s.x1 && z + r > s.z0 && z - r < s.z1;
 
-// Moves `a` ({x,y,z,vx,vy,vz,grounded}) by its speed and slides it along walls.
+// Moves `a` ({x,y,z,vx,vy,vz,grounded}) by its speed and slides it along walls. `a.low` is for people on Moon Gum.
 export function moveActor(a, dt, solids, height = PLAYER.height) {
   const r = PLAYER.radius;
   // Small steps, so nobody goes through a wall on a slow computer.
@@ -27,7 +27,7 @@ export function moveActor(a, dt, solids, height = PLAYER.height) {
       a.z = a.vz > 0 ? s.z0 - r - 1e-4 : a.vz < 0 ? s.z1 + r + 1e-4 : a.z;
     }
 
-    a.vy -= PLAYER.gravity * h;
+    a.vy -= PLAYER.gravity * (a.low || 1) * h;
     const before = a.y;
     a.y += a.vy * h;
     let floor = groundHeight(a.x, a.z);

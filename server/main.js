@@ -3,18 +3,21 @@
 //   node server/main.js --port 47420
 // With --only-this-pc nobody else on the Wi-Fi can join, so Windows doesn't ask about the firewall.
 // With --evening the first day starts at the bar, for when you don't feel like going to work.
+// With --saves <folder> there are 5 save slots, and that's where they go.
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Game, listen, findGame } from './host.js';
+import { Slots } from './slots.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml' };
 const args = process.argv.slice(2);
 const option = (name) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : undefined; };
 
-const game = new Game({ ...(args.includes('--only-this-pc') && { door: '127.0.0.1' }), start: args.includes('--evening') ? 'night' : 'morning' });
+const slots = option('--saves') ? new Slots(path.resolve(option('--saves'))) : null;
+const game = new Game({ ...(args.includes('--only-this-pc') && { door: '127.0.0.1' }), start: args.includes('--evening') ? 'night' : 'morning', slots });
 let port = 0;
 
 // Only the game's own window may talk to this server, not some random website you have open.
@@ -31,10 +34,13 @@ const server = http.createServer(async (req, res) => {
   };
   try {
     if (!ours(req)) return reply(403, { error: 'no' });
-    const url = new URL(req.url, 'http://localhost');
+    const url = new URL(req.url, 'http://localhost'), slot = Number(url.searchParams.get('slot') || 0);
     if (req.method === 'POST') {
-      if (url.pathname === '/api/solo') { game.start(); return reply(200, { ok: true }); }
-      if (url.pathname === '/api/host') { game.start(); return reply(200, { code: await game.openLan() }); }
+      if (slot !== 0 && !slots?.good(slot)) return reply(400, { error: 'There\'s no such save' });
+      if (url.pathname === '/api/saves') return reply(200, { saves: slots?.list() || null });
+      if (url.pathname === '/api/erase') { if (slot && !(game.sim && game.slot === slot)) slots.erase(slot); return reply(200, { saves: slots?.list() || null }); }
+      if (url.pathname === '/api/solo') { game.start(slot); return reply(200, { ok: true }); }
+      if (url.pathname === '/api/host') { game.start(slot); return reply(200, { code: await game.openLan() }); }
       if (url.pathname === '/api/leave') { game.stop(); return reply(200, { ok: true }); }
       if (url.pathname === '/api/find') {
         const code = url.searchParams.get('code') || '';
@@ -52,7 +58,7 @@ const server = http.createServer(async (req, res) => {
     reply(200, fs.readFileSync(file), type);
   } catch (e) {
     console.error(e);
-    if (!res.headersSent) reply(500, { error: 'Something broke' });
+    if (!res.headersSent) reply(500, { error: /newer version/.test(e.message) ? e.message : 'Something broke' });
   }
 });
 
@@ -66,3 +72,9 @@ port = await listen(server, Number(option('--port') ?? 47420), '127.0.0.1');
 const address = `http://127.0.0.1:${port}/`;
 console.log(`Off Duty is running at ${address}`);
 process.parentPort?.postMessage({ address }); // tells the app it can open the window
+
+// Closing the game saves it first. After that it just stops, without saying goodbye to every connection: Windows
+// would keep our port busy for two more minutes.
+const quit = () => { game.save(); process.kill(process.pid, 'SIGKILL'); };
+process.parentPort?.on('message', ({ data }) => { if (data === 'quit') quit(); });
+for (const why of ['SIGINT', 'SIGTERM']) process.on(why, quit);

@@ -11,13 +11,17 @@ Built from scratch: no game engine. It's a desktop app for Windows with nothing 
 Windows may say it "protected your PC", because the game isn't signed. Click *More info*, then *Run anyway*.
 The game starts in full screen. F11 switches to a window and back.
 
-**With friends:** click *Host for friends* and give them the 4-digit code. Everyone has to be on the same Wi-Fi.
-The first time you host, Windows may ask about network access for Off Duty. Allow it on private networks.
+**With friends:** click *Host for friends* and give them the 4-digit code. Everyone has to be on the same Wi-Fi
+and have the same version. The first time you host, Windows may ask about network access for Off Duty. Allow it
+on private networks.
+
+**Saves:** there are 5 slots, and the game saves by itself while you play. When you host, the save is on your PC.
+Your friends get their things back whenever they join, as long as they use the same name.
 
 | Key | Does |
 |---|---|
 | WASD, Shift, Space, C | Move, run, jump, crouch |
-| Left / right click | Shoot (or eat, or drink) / aim |
+| Left / right click | Use what's in your hand / aim |
 | E, Q, R | Interact, drop, reload |
 | F | Pick the lock when you're cuffed |
 | 1 2 3 or mouse wheel | Pick from the hotbar |
@@ -40,7 +44,32 @@ The first time you host, Windows may ask about network access for Off Duty. Allo
 - Had enough? Go home and get in bed. With friends, time only skips once everybody is in bed, or at work.
 - If you're in jail at 4:00 AM, that's where you wake up.
 - Break out of jail and you're wanted until somebody catches you, so home isn't safe. Ask Dale to hide you:
-  he'll let you sleep in his back room. Still out on the street at 4:00 AM? The cops find you.
+  he'll let you sleep in his back room. A friend with a hideout works too. Still out on the street at 4:00 AM?
+  The cops find you.
+
+## Dale's
+
+- Press E on Dale to order a drink. The meter in the top right shows how drunk you are. A bit is fine, but
+  after that your aim, your feet and your steering start to go. Too much and you pass out, and who knows where
+  you'll wake up. Water, coffee and food help. So does sleep, if you don't mind the headache.
+- **Pool:** press E at the table. Aim with the mouse, hold click for power and let go to shoot. Sink all the
+  colors, and the black one last. With friends you take turns, and whoever sinks the most wins.
+- **Darts:** take three out of the cup next to the board. Hold click to aim and let go to throw.
+- Darts and pool cues also work on people.
+
+## Friends in the right places
+
+- Everybody in town has a name, a job and a personality. Press E to talk, and pick something they'd like to
+  hear. Presents help, and so does buying drinks for the whole bar.
+- ♥ They know you. ♥♥ You're friends: their store is cheaper for you, they won't call the cops on you, and some
+  of them have a place where you can hide and sleep, even after a jailbreak. ♥♥♥ Best friends slip you some cash
+  when you visit.
+- Hurt them, rob them or tase them, and they'll remember that too.
+- Two people in town sell things a cop shouldn't have, but not to strangers. It all does something great for a
+  minute, and it all comes with a catch.
+- The sweetest old lady in Tipsy City knits at Lucky's Laundry. She likes donuts. She may have some work for
+  you, and after that some things to sell.
+- Don't let a cop see any of that in your hand. If they arrest you with it, it's gone, and you sit longer.
 
 ## Money
 
@@ -52,7 +81,6 @@ The first time you host, Windows may ask about network access for Off Duty. Allo
 - Your cash and card are in your wallet. Drop it, and whoever picks it up can use them.
 - Aim a gun at somebody up close and they'll hand over their cash. It works on stores and the bank too.
   Most people will call the cops. The sketchy stores shoot back.
-- The game doesn't save yet. When the host quits, everybody starts over.
 
 | Store | What it's for |
 |---|---|
@@ -107,12 +135,18 @@ The first time, this downloads [Electron](https://www.electronjs.org) (159 MB), 
 - `shared/city.js`, `shared/home.js`: the map, and the building everybody lives in
 - `shared/shops.js`: every store, who runs it and what things cost
 - `shared/car.js`: how cars drive and crash
+- `shared/town.js`, `shared/rooms.js`: who's always in the same spot, and the hideouts behind their doors
+- `shared/pool.js`, `shared/darts.js`: how the balls roll, and what every bit of the board is worth
 - `server/sim.js`: the rules, pedestrians and cops
 - `server/cars.js`: seats, traffic, stealing cars and running people over
 - `server/cuffs.js`, `server/jail.js`: handcuffs, arrests and the holding cell
 - `server/nights.js`: the clock, going to work, sleeping, and hiding in Dale's back room
 - `server/money.js`: cash, debt, buying, selling and robbing
-- `server/people.js`: names, jobs and dialogue
+- `server/bar.js`, `server/buzz.js`: pool, darts, and what drinks and other things do to you
+- `server/friends.js`, `server/mob.js`: making friends, hideouts, and errands for the Knitting Circle
+- `server/people.js`, `server/smalltalk.js`: names, jobs and dialogue
+- `server/saves.js`, `server/slots.js`: what gets saved, and the 5 files it goes in. The app keeps them in
+  `%LOCALAPPDATA%\OffDuty\app\saves`
 - `client/models.js`, `client/carmodel.js`: what people, items and cars look like. The shapes they're built from
   are in `client/gl.js`
 - `client/`: graphics, sound, controls and menus (`client/sky.js` is what the sky looks like at every hour)

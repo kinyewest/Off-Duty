@@ -4,7 +4,7 @@ import { $, icon, dollars } from './ui.js';
 import { play } from './sound.js';
 
 let shop = null, purse = null, pay = 'cash', post = () => {};
-const SOUND = { cash: 'kaching', get: 'kaching', card: 'card', win: 'win', no: 'nope' };
+const SOUND = { cash: 'kaching', get: 'kaching', card: 'card', win: 'win', job: 'talk', no: 'nope' };
 
 export const shopping = () => shop;
 export function setupShop(send, leave) {
@@ -65,7 +65,9 @@ function draw() {
     const text = add(b, 'span', g.name);
     add(text, 'small', g.no || g.about);
     const how = g.how === 'buy' ? by : g.how, short = how === 'cash' ? purse.cash < g.price : how === 'card' && purse.card < g.price;
-    const price = add(b, 'b', g.how === 'get' ? `+${dollars(g.price)}` : g.price ? dollars(g.price) : 'Free', g.how === 'get' ? 'get' : short && g.price ? 'short' : '');
+    const earns = g.how === 'get' || g.how === 'job';
+    const price = add(b, 'b', earns ? `+${dollars(g.price)}` : g.price ? dollars(g.price) : g.how === 'talk' || g.k === 'quit' ? '' : 'Free', earns ? 'get' : short && g.price ? 'short' : '');
+    if (g.was) add(price, 'small', g.how === 'get' ? 'for a friend' : `was ${dollars(g.was)}`);
     if (shop.cards && (g.how === 'cash' || g.how === 'card')) add(price, 'small', g.how === 'cash' ? 'cash only' : 'on card');
     b.onclick = () => choose(i);
     return b;

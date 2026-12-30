@@ -208,7 +208,7 @@ test('the full city runs for 3 minutes: nobody gets stuck or walks into a wall',
       last.set(n.id, { x: n.x, z: n.z });
     }
   }
-  for (const [id, d] of travelled) if (!sim.npcs.get(id)?.shop) assert.ok(d > 20, `${sim.npcs.get(id).name} only moved ${d.toFixed(1)} m`);
+  for (const [id, d] of travelled) if (!sim.npcs.get(id)?.post) assert.ok(d > 20, `${sim.npcs.get(id).name} only moved ${d.toFixed(1)} m`);
   assert.ok(worst < 200, `slowest tick took ${worst.toFixed(0)} ms`);
 });
 

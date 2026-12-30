@@ -3,7 +3,7 @@
 //   hands  1 or 2 of their wrists
 //   held   id of the player still holding the other end, or 0
 //   b      what the other end is locked to: { x, z } for a pipe, { id } for a person, or null
-import { CUFFS } from '../shared/config.js';
+import { CUFFS, FRIENDS } from '../shared/config.js';
 import { SHOUTS } from './people.js';
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -44,6 +44,7 @@ export const cuffMethods = {
     if (c.dead || c.heldBy || c.jail || c.talk || p.car || c.car || dist(p, c) > CUFFS.reach) return;
     if (c.kind === 'dale') return this.say(c, 'Put those away. This is a classy place.');
     if (c.shop) return this.say(c, 'Hands off! I\'m WORKING!');
+    if (c.sits) return this.say(c, 'I\'m KNITTING, dear.');
     const mine = this.cuffOf(c);
     if (mine && (mine.a !== c.id || mine.hands === 2 || mine.b)) return this.note(p, `${c.name} is already cuffed`);
     if (c.kind === 'cop' && c.stun <= this.t) {
@@ -74,7 +75,9 @@ export const cuffMethods = {
       if (c.kind !== 'player') {
         c.target = null;
         this.crime(p, 1, c);
+        this.upset(p, c, p.job?.id === c.id ? 0 : FRIENDS.cuffed);
         this.say(c, this.of(SHOUTS.cuffed));
+        this.jobHit(p, c, 'cuff');
       }
       return;
     }
@@ -107,7 +110,7 @@ export const cuffMethods = {
     if (!c) return;
     if (to.id) {
       if (to.dead || to.jail || to.talk || to.car || this.cuffOf(to) || dist(c, to) > 3.5) return this.note(p, 'That won\'t work');
-      if (to.kind === 'dale' || to.shop) return this.say(to, 'Leave me out of it.');
+      if (to.kind === 'dale' || to.shop || to.sits) return this.say(to, 'Leave me out of it.');
       if (to.kind === 'cop' && to.stun <= this.t) { this.say(to, 'Hands OFF!'); return this.crime(p, 1, to); }
       k.b = { id: to.id };
       Object.assign(to, { path: null, reloading: 0 });

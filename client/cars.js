@@ -350,7 +350,7 @@ export function drawCars(gfx, t, dt, eye) {
   const near = [...cars.values()].filter((c) => c.shown).map((c) => [Math.hypot(c.x - eye[0], c.z - eye[2]), c]).sort((a, b) => a[0] - b[0]);
   let lamps = 0;
   for (const [d, c] of near) {
-    drawCar(gfx, { ...c, back: c.speed < -0.3 || (c.input?.gas < 0 && c.speed < 0.5), siren: c.style === 'police' && c.on }, c.wheels, c.body, t, d < 22);
+    if (gfx.sees(c.x, c.y + 0.8, c.z, 3, 2)) drawCar(gfx, { ...c, back: c.speed < -0.3 || (c.input?.gas < 0 && c.speed < 0.5), siren: c.style === 'police' && c.on }, c.wheels, c.body, t, d < 22);
     if (!c.on || lamps > 3 || d > 45) continue;
     lamps++;
     // Headlights only show up once it gets dark
@@ -367,7 +367,7 @@ export function drawCars(gfx, t, dt, eye) {
 
   const put = (list, base) => { for (const v of list) gfx.add(v.shape, mul(base, v.m), v.color, v.glow, v.mat); };
   for (const p of props) {
-    if (!p.fly) { put(p.look, move(mat(), p.x, 0, p.z)); continue; }
+    if (!p.fly) { if (gfx.sees(p.x, 0.6, p.z, 1.3, 1.3)) put(p.look, move(mat(), p.x, 0, p.z)); continue; }
     const f = p.fly;
     if (!f.still) tumble(p, f, dt);
     const m = rotY(rotX(rotY(move(mat(), f.x, groundHeight(f.x, f.z) + f.y + lerp(p.top / 2, 0.24, Math.abs(Math.sin(f.tip))), f.z), f.dir || 0), -f.tip), f.turn);

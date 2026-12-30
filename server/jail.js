@@ -1,8 +1,10 @@
 // Getting caught, talking your way out of it, and the holding cell.
-import { INVENTORY, JAIL, TALK, CUFFS, PLAYER, WANTED, MONEY } from '../shared/config.js';
+import { INVENTORY, ITEMS, JAIL, TALK, CUFFS, PLAYER, WANTED, MONEY } from '../shared/config.js';
 import { SHOPS } from '../shared/shops.js';
 import { CELL, CELL_SPOTS, POLICE_DOOR, setCellDoor, inCell } from '../shared/city.js';
 import { COP_TYPES, TALK_LINES, CAR_LINES } from './people.js';
+import { SOBER } from './buzz.js';
+import { CHAT } from './smalltalk.js';
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
@@ -14,7 +16,7 @@ export const jailMethods = {
   confront(p, cop) {
     if (p.car) { this.getOut(p, true); this.say(cop, this.of(CAR_LINES.out)); }
     if (p.wanted >= 3) return this.bust(p, cop);
-    p.stun = 0;
+    p.stun = p.out = 0;
     for (const n of this.npcs.values()) if (n.target === p.id) Object.assign(n, { target: null, grab: 0, state: 'walk', path: null, waitUntil: this.t + 2 });
     const need = Math.min(3, (p.wanted >= 2 ? 3 : 2) + (p.ran ? 1 : 0));
     const lines = this.isMorning() && p.wanted < 2 ? TALK_LINES.early : TALK_LINES.caught[Math.min(2, p.wanted) - 1];
@@ -22,7 +24,9 @@ export const jailMethods = {
   },
 
   startTalk(p, cop, goal, need, text) {
+    if (p.talk) this.endTalk(p);
     if (p.cuffing) this.endCuffing(p);
+    if (p.pool) this.leavePool(p);
     this.getUp(p);
     p.reloading = 0;
     p.talk = { npc: cop.id, goal, need, score: 0, round: 0, used: [], options: [], until: 0 };
@@ -59,6 +63,7 @@ export const jailMethods = {
   answer(p, i) {
     const k = p.talk, o = k && Number.isInteger(i) && k.options[i], cop = k && this.npcs.get(k.npc);
     if (!o || !cop) return;
+    if (k.chat) return this.chatAnswer(p, cop, o); // that's not a cop at all
     const type = COP_TYPES[cop.type];
     if (o.type === 'bye') return this.endTalk(p);
     if (o.type === 'run') {
@@ -150,12 +155,15 @@ export const jailMethods = {
     const k = this.cuffOf(p);
     if (k) this.removeCuffs(k);
     this.settle(p);
-    // Everything on you goes in the evidence locker.
-    p.evidence = [...(p.evidence || []), ...p.inv.filter((i) => i && i.type !== 'paperclip')];
+    // Everything on you goes in the evidence locker. What you shouldn't have had in the first place doesn't come back.
+    const hot = p.inv.filter((i) => ITEMS[i?.type]?.hot);
+    p.evidence = [...(p.evidence || []), ...p.inv.filter((i) => i && i.type !== 'paperclip' && !hot.includes(i))];
     if (p.cash) p.evidence.push({ type: 'cash', amount: p.cash });
     p.cash = 0;
     p.inv = new Array(INVENTORY.hotbar + INVENTORY.bag).fill(null);
-    Object.assign(p, { jail: { until: this.t + JAIL.sentence }, cleared: false, picking: null, stun: 0, reloading: 0, grab: 0, noTalkUntil: 0 });
+    if (p.pool) this.leavePool(p);
+    if (hot.length) this.note(p, `They found the ${ITEMS[hot[0].type].name.toLowerCase()} on you. That's extra`);
+    Object.assign(p, SOBER(), { drunk: p.drunk, jail: { until: this.t + JAIL.sentence + (hot.length ? JAIL.extra : 0) }, cleared: false, picking: null, stun: 0, reloading: 0, grab: 0, noTalkUntil: 0 });
     this.sendInv(p);
     const spot = CELL_SPOTS[[...this.players.keys()].indexOf(p.id) % CELL_SPOTS.length];
     this.teleport(p, spot.x, spot.z, 0);
@@ -185,7 +193,7 @@ export const jailMethods = {
         if (p.dead || !cop || cop.dead || cop.stun > this.t || cop.heldBy || dist(cop, p) > 5) this.endTalk(p);
         else if (this.t > p.talk.until) {
           if (p.talk.goal === 'arrest') this.lostTalk(p, cop); // saying nothing is an answer too
-          else this.endTalk(p);
+          else { if (p.talk.chat) this.say(cop, this.of(CHAT.silent)); this.endTalk(p); }
         }
       }
       if (!p.jail || p.dead) continue;
@@ -228,7 +236,10 @@ export const jailMethods = {
     if (s.kind === 'pipe') {
       const k = this.leashOf(p);
       if (k && !p.cuffing) this.attach(p, k, { x: s.x, z: s.z });
-    } else if (s.kind === 'cell') {
+    } else if (s.kind === 'pool') this.joinPool(p);
+    else if (s.kind === 'darts') this.takeDarts(p);
+    else if (s.kind === 'rack') this.takeCue(p);
+    else if (s.kind === 'cell') {
       if (this.cellOpen) return;
       if (p.jail) {
         if (p.inv.some((i) => i?.type === 'paperclip')) return this.startPick(p, 'cell');

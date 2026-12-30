@@ -5,6 +5,9 @@
 import { COP, DAY, JAIL, MONEY, PLAYER, UNIFORM, WANTED } from '../shared/config.js';
 import { BACK_BEDS, BACK_DOOR, BACK_SPOTS, BUNK, POLICE_DOOR, SPAWNS, CELL_SPOTS, groundHeight, inBack, inBar, setBackDoor } from '../shared/city.js';
 import { FLATS, inHome } from '../shared/home.js';
+import { hideout, lairAt } from '../shared/town.js';
+import { BUZZ } from '../shared/config.js';
+import { SOBER } from './buzz.js';
 import { LINES } from './people.js';
 
 const near = (a, b, d) => Math.hypot(a.x - b.x, a.z - b.z) < d;
@@ -46,6 +49,13 @@ const USE = {
     if (!inBack(p.x, p.z)) return this.note(p, 'Locked. Ask Dale if you\'re in trouble');
     this.openBack(false);
   },
+  // A friend's place, see friends.js
+  hideout(p, s) { this.knockOn(p, hideout(s.lair)); },
+  exit(p, s) { this.stepOut(p, hideout(s.lair)); },
+  couch(p, s) {
+    if (this.isMorning() && p.wanted < 3) return this.note(p, 'No time for a nap. Work starts at 9:00');
+    this.rest(p, 'couch', hideout(s.lair).room.beds);
+  },
 };
 
 export const nightMethods = {
@@ -69,7 +79,7 @@ export const nightMethods = {
 
   // What the game points you at
   goalOf(p) {
-    if (p.jail || p.dead || p.rest) return '';
+    if (p.jail || p.dead || p.rest || (p.wanted >= 3 && lairAt(p.x, p.z))) return '';
     if (p.wanted >= 3) return this.isMorning() || this.clock >= DAY.lastCall ? 'hide' : '';
     if (this.isMorning()) return p.uniform ? 'work' : 'uniform';
     return this.clock >= DAY.lastCall ? 'home' : '';
@@ -78,7 +88,7 @@ export const nightMethods = {
   useNightSpot(p, s, cuffed) {
     if (!USE[s.kind]) return false;
     // You can sleep with your hands behind your back. Getting dressed is another story.
-    if (!cuffed || ['bed', 'cot', 'bunk'].includes(s.kind)) USE[s.kind].call(this, p, s);
+    if (!cuffed || ['bed', 'cot', 'bunk', 'couch', 'hideout', 'exit'].includes(s.kind)) USE[s.kind].call(this, p, s);
     return true;
   },
 
@@ -122,7 +132,8 @@ export const nightMethods = {
   freshen(p) {
     if (p.talk) this.endTalk(p);
     if (p.cuffing) this.endCuffing(p);
-    Object.assign(p, {
+    if (p.pool) this.leavePool(p);
+    Object.assign(p, SOBER(), {
       hp: PLAYER.hp, dead: 0, stun: 0, grab: 0, reloading: 0, crouch: false, fling: null, flungUntil: 0,
       picking: null, heldBy: 0, rest: null, ran: false, noTalkUntil: 0, aim: false, rob: null, rushUntil: 0,
     });
@@ -132,15 +143,21 @@ export const nightMethods = {
     this.teleport(p, f.wake.x, f.wake.z, f.wake.yaw);
   },
   // The black screen with a few words on it that everybody gets when time skips, and what it did to your money
-  dayCard(p, text, money = []) { this.send(p.id, { t: 'day', day: this.day, morning: this.isMorning(), text, money }); },
+  // `back` means time didn't skip: you just got here.
+  dayCard(p, text, money = [], back = false) { this.send(p.id, { t: 'day', day: this.day, morning: this.isMorning(), text, money, ...(back && { back: Math.floor(this.clock) }) }); },
 
   // 9:00. The day goes by, and everyone ends up at Dale's.
   toEvening() {
     this.clock = DAY.evening;
     this.uncuffEveryone();
     for (const p of this.players.values()) {
-      const escaped = p.wanted >= 3, worked = p.rest === 'work', jailed = !!p.jail;
+      const escaped = p.wanted >= 3, worked = p.rest === 'work', jailed = !!p.jail, lair = !p.dead && lairAt(p.x, p.z);
       this.freshen(p);
+      this.dropJob(p);
+      if (escaped && lair) {
+        this.dayCard(p, `You slept all day in ${lair.name}. They're still looking for you.`);
+        continue;
+      }
       if (escaped) {
         const at = this.spotFor(p, BACK_SPOTS);
         this.teleport(p, at.x, at.z, 0);
@@ -158,6 +175,7 @@ export const nightMethods = {
     }
     this.freshCity();
     this.roster();
+    this.saveSoon = true;
   },
 
   // 4:00, or everybody's asleep. You wake up where you slept.
@@ -167,13 +185,24 @@ export const nightMethods = {
     this.openStores();
     this.uncuffEveryone();
     for (const p of this.players.values()) {
-      const slept = p.rest, inBackRoom = inBack(p.x, p.z) && !p.dead, money = this.interest(p);
+      const slept = p.rest, inBackRoom = inBack(p.x, p.z) && !p.dead, lair = !p.dead && lairAt(p.x, p.z), money = this.interest(p), rough = p.drunk > BUZZ.hungover;
       this.freshen(p);
+      this.dropJob(p);
+      this.forgive(p);
+      if (rough) {
+        p.headUntil = this.t + BUZZ.headache;
+        money.push('Your head is pounding. Coffee or water would help');
+      }
       if (p.jail) {
         p.jail.until = this.t + JAIL.morning;
         const at = this.spotFor(p, CELL_SPOTS);
         this.teleport(p, at.x, at.z, 0);
         this.dayCard(p, 'You wake up in jail. They\'ll let you out in a minute.', money);
+      } else if (lair && (p.wanted >= 3 || slept === 'couch')) {
+        if (p.wanted < 3) this.settle(p);
+        const at = this.spotFor(p, lair.room.spots);
+        this.teleport(p, at.x, at.z, 0);
+        this.dayCard(p, p.wanted >= 3 ? `You wake up in ${lair.name}. No work for you: every cop in town knows your face.` : `You wake up in ${lair.name}. Your uniform is at home.`, money);
       } else if (p.wanted >= 3 && !inBackRoom) {
         this.bust(p, { name: 'The morning shift' }, true);
         this.dayCard(p, 'The cops found you before you found a place to hide. You wake up in jail.', money);
@@ -190,6 +219,7 @@ export const nightMethods = {
     }
     this.freshCity();
     this.roster();
+    this.saveSoon = true;
   },
 
   uncuffEveryone() {
@@ -202,13 +232,14 @@ export const nightMethods = {
   // Hours went by: things got cleaned up, and the townsfolk are somewhere else by now.
   // What you leave at home or in Dale's back room stays there, and nobody touches a lost hand or wallet.
   freshCity() {
-    for (const [id, i] of this.items) if (!['hand', 'wallet'].includes(i.item.type) && !inHome(i.x, i.z) && !inBack(i.x, i.z)) this.items.delete(id);
+    for (const [id, i] of this.items) if (!['hand', 'wallet'].includes(i.item.type) && !inHome(i.x, i.z) && !inBack(i.x, i.z) && !lairAt(i.x, i.z)) this.items.delete(id);
     for (const n of [...this.npcs.values()]) {
       if (n.nights && this.isMorning()) { this.npcs.delete(n.id); this.copNames.push(n.name); continue; }
       if (n.kind === 'dale' || n.dead) continue;
       Object.assign(n, { state: 'walk', report: null, target: null, grab: 0, stun: 0, dazed: 0, fling: null, dodge: null, sayLater: null, path: null, waitUntil: 0, chatUntil: 0, upUntil: 0, angryUntil: 0, history: [] });
       if (!n.shop) n.cash = this.between(n.kind === 'cop' ? MONEY.copPockets : MONEY.pockets);
-      if (n.car || n.posts || n.shop) continue; // still driving, guarding the cell, or running a store
+      if (n.post && !n.shop) Object.assign(n, { x: n.post.x, z: n.post.z, yaw: n.post.yaw });
+      if (n.car || n.posts || n.post) continue; // still driving, guarding the cell, or where they always are
       const at = n.kind === 'ped' && this.rnd() < this.thirst() ? this.nav.randomBarSpot(this.rnd) : this.nav.randomSidewalk(this.rnd);
       Object.assign(n, { x: at.x, z: at.z, y: groundHeight(at.x, at.z) });
     }
@@ -223,6 +254,8 @@ export const nightMethods = {
       else if (this.roomFor(h.x, h.z, h.yaw, car)) this.carReset(car, h.x, h.z, h.yaw);
     }
     for (const id of [...this.downProps.keys()]) this.standUp(id);
+    this.booms.clear();
+    this.darts.clear();
     this.cellShutsAt = this.backShutsAt = 0;
     this.fixWall(true);
   },

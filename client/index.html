@@ -21,14 +21,19 @@
     <div id="rob" hidden><kbd>Right click</kbd><span>Rob them</span></div>
     <div id="stuck" hidden></div>
     <div id="grab" hidden><span id="grabText"></span><div><i id="grabBar"></i></div></div>
-    <div id="marker" hidden><b id="markerName"></b><span id="markerFar"></span><i></i></div>
+    <div id="marker" class="marker" hidden><b></b><span></span><i></i></div>
+    <div id="jobMarker" class="marker" hidden><b></b><span></span><i></i></div>
     <div id="sleep"></div>
     <p id="sleepText" hidden><b id="sleepWho"></b><span><kbd>E</kbd> <span id="sleepOut"></span></span></p>
     <div id="corner">
-      <div id="clock"><b id="time"></b><span id="dayNow"></span><p id="goal" hidden></p></div>
+      <div id="clock"><b id="time"></b><span id="dayNow"></span><p id="goal" hidden></p><p id="job" hidden></p></div>
       <div id="feed"></div>
     </div>
-    <div id="code" hidden></div>
+    <div id="right">
+      <div id="code" hidden></div>
+      <div id="buzz" hidden><b id="buzzWord"></b><div><i id="buzzDrunk"></i><i id="buzzHigh"></i></div><div id="buzzNow"></div></div>
+    </div>
+    <div id="pool" hidden><b id="poolSay"></b><p id="poolWho"></p><small id="poolLeft"></small><div><i id="poolPower"></i></div></div>
     <div id="purse"><p id="rush" hidden></p><p id="debt" hidden></p><b id="cash"></b></div>
     <div id="vest" hidden><i id="vestBar"></i></div>
     <div id="health"><i id="hp"></i></div>
@@ -51,6 +56,7 @@
     <div id="talkOptions"></div>
   </section>
 
+  <div id="out" hidden><p id="outText"></p></div>
   <div id="day" hidden><small id="dayTitle"></small><h2 id="dayTime"></h2><p id="dayText"></p><div id="dayMoney"></div></div>
   <div id="big" hidden><h2 id="bigTitle"></h2><p id="bigText"></p></div>
 
@@ -90,14 +96,20 @@
     <p class="tag">Tipsy City. After hours.</p>
     <div id="menuMain">
       <label>Your name <input id="name" maxlength="16" autocomplete="off" spellcheck="false" placeholder="Officer"></label>
-      <button id="solo" class="main">Play solo</button>
-      <button id="host">Host for friends</button>
+      <button id="solo" class="main" disabled>Play solo</button>
+      <button id="host" disabled>Host for friends</button>
       <div class="join">
         <input id="joinCode" inputmode="numeric" maxlength="4" placeholder="Code" autocomplete="off" aria-label="4-digit code">
-        <button id="join">Join a friend</button>
+        <button id="join" disabled>Join a friend</button>
       </div>
       <p class="hint">Friends need to be on the same Wi-Fi.</p>
-      <div class="pair"><button id="settings">Settings</button><button id="quit" hidden>Quit</button></div>
+      <div class="pair"><button id="settings" disabled>Settings</button><button id="quit" hidden>Quit</button></div>
+    </div>
+    <div id="slots" hidden>
+      <h2 id="slotsTitle"></h2>
+      <div id="slotList"></div>
+      <p class="hint">Your game saves by itself while you play.</p>
+      <button id="slotsBack">Back</button>
     </div>
     <p id="menuNote" role="status"></p>
     <div id="icons" hidden>

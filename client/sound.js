@@ -183,6 +183,36 @@ const SOUNDS = {
   card(o) { for (const [at, f] of [[0, 1318], [0.1, 1760]]) beep(o, { type: 'square', from: f, len: 0.09, vol: 0.2, at }); },
   nope(o) { for (const at of [0, 0.15]) beep(o, { type: 'square', from: 196, end: 170, len: 0.12, vol: 0.35, at }); },
   win(o) { for (const [i, f] of [523, 659, 784, 1047, 784, 1047].entries()) beep(o, { type: 'square', from: f, len: i === 5 ? 0.5 : 0.12, vol: 0.22, at: i * 0.1 }); },
+  // Agnes's favorite gun, a boombox, and what happens to it
+  tommy(o) { noise(o, { from: 6000, end: 420, len: 0.14 }); beep(o, { type: 'triangle', from: 230, end: 60, len: 0.1, vol: 0.8 }); noise(o, { type: 'bandpass', from: 2600, end: 1500, len: 0.04, vol: 0.4, at: 0.03 }); },
+  tune(o) {
+    let at = 0;
+    for (let i = 0; at < 2.95; i++) { // it speeds up
+      beep(o, { type: 'triangle', from: 120, end: 42, len: 0.12, vol: 0.9, at });
+      beep(o, { type: 'square', from: [330, 392, 494, 392][i % 4], len: 0.09, vol: 0.16, at });
+      if (i % 2) noise(o, { type: 'highpass', from: 5000, end: 7000, len: 0.04, vol: 0.3, at });
+      at += Math.max(0.09, 0.3 - i * 0.013);
+    }
+  },
+  boom(o) {
+    noise(o, { from: 9000, end: 50, len: 1.5 }); noise(o, { from: 400, end: 30, len: 2.4, vol: 0.9 }); beep(o, { type: 'triangle', from: 120, end: 18, len: 1.1 });
+    for (let i = 0; i < 9; i++) noise(o, { type: 'bandpass', from: 900 + Math.random() * 2600, end: 500, len: 0.07, vol: 0.5, at: 0.3 + Math.random() * 1.2 });
+  },
+  // Pool and darts
+  clack(o) { beep(o, { type: 'triangle', from: 2100, end: 1500, len: 0.035, vol: 0.9 }); noise(o, { type: 'bandpass', from: 3600, end: 2400, len: 0.025, vol: 0.6 }); },
+  rail(o) { beep(o, { from: 190, end: 95, len: 0.09, vol: 0.9 }); noise(o, { from: 700, end: 120, len: 0.06, vol: 0.5 }); },
+  stick(o) { beep(o, { type: 'triangle', from: 900, end: 480, len: 0.04 }); noise(o, { type: 'bandpass', from: 1900, end: 900, len: 0.04, vol: 0.7 }); },
+  pocket(o) { beep(o, { from: 260, end: 110, len: 0.12, vol: 0.9 }); for (let i = 0; i < 4; i++) noise(o, { from: 500, end: 160, len: 0.07, vol: 0.5, at: 0.1 + i * 0.075 }); },
+  rack(o) { for (let i = 0; i < 9; i++) beep(o, { type: 'triangle', from: 1700 + Math.random() * 500, end: 1400, len: 0.03, vol: 0.5, at: Math.random() * 0.4 }); },
+  whoosh(o) { noise(o, { type: 'bandpass', from: 500, end: 1900, len: 0.16, vol: 0.7 }); },
+  stuck(o) { beep(o, { from: 330, end: 120, len: 0.07 }); noise(o, { from: 2400, end: 300, len: 0.05 }); },
+  thwack(o) { noise(o, { from: 3800, end: 260, len: 0.1 }); beep(o, { type: 'triangle', from: 420, end: 90, len: 0.11 }); },
+  snap(o) { for (const at of [0, 0.03, 0.07]) noise(o, { type: 'bandpass', from: 4200, end: 1300, len: 0.045, at }); beep(o, { type: 'square', from: 700, end: 160, len: 0.06, vol: 0.5 }); },
+  // How the night is going
+  pills(o) { for (let i = 0; i < 6; i++) noise(o, { type: 'bandpass', from: 5200, end: 3600, len: 0.03, vol: 0.7, at: i * 0.055 }); SOUNDS.drink(o); },
+  puke(o) { for (let i = 0; i < 3; i++) { beep(o, { type: 'sawtooth', from: 150 + Math.random() * 40, end: 70, len: 0.24, vol: 0.4, at: i * 0.3 }); noise(o, { type: 'bandpass', from: 900, end: 300, len: 0.28, vol: 0.8, at: 0.05 + i * 0.3 }); } SOUNDS.splash(o); },
+  heart(o) { for (const [at, f] of [[0, 784], [0.09, 1047]]) beep(o, { type: 'triangle', from: f, len: 0.16, vol: 0.5, at }); },
+  sad(o) { for (const [at, f] of [[0, 392], [0.12, 294]]) beep(o, { type: 'triangle', from: f, end: f * 0.94, len: 0.2, vol: 0.5, at }); },
   eat(o) { for (let i = 0; i < 3; i++) noise(o, { type: 'bandpass', from: 900 + Math.random() * 600, end: 300, len: 0.09, at: i * 0.17 }); },
   drink(o) { for (let i = 0; i < 3; i++) beep(o, { from: 230, end: 430, len: 0.09, vol: 0.7, at: i * 0.19 }); beep(o, { type: 'triangle', from: 300, end: 190, len: 0.4, vol: 0.3, at: 0.66 }); },
   chop(o) { for (let i = 0; i < 3; i++) { beep(o, { type: 'sawtooth', from: 190, end: 430, len: 0.2, vol: 0.2, at: i * 0.28 }); SOUNDS.clank(o); } noise(o, { from: 3000, end: 100, len: 0.9, vol: 0.6 }); },

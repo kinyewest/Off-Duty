@@ -8,8 +8,8 @@ const ROOT = path.resolve(import.meta.dirname, '..');
 // "Off Duty.exe" --game-port=47499 runs a separate copy next to the normal one, for testing.
 // Add --evening to skip the first morning.
 const port = app.commandLine.getSwitchValue('game-port');
-const options = [...(port ? ['--port', port, '--only-this-pc'] : []), ...(app.commandLine.hasSwitch('evening') ? ['--evening'] : [])];
 const HOME = path.join(process.env.LOCALAPPDATA || app.getPath('appData'), 'OffDuty', port ? `test-${port}` : 'app');
+const options = ['--saves', path.join(HOME, 'saves'), ...(port ? ['--port', port, '--only-this-pc'] : []), ...(app.commandLine.hasSwitch('evening') ? ['--evening'] : [])];
 app.setPath('userData', HOME);
 app.commandLine.appendSwitch('force_high_performance_gpu'); // laptops often have a slow graphics card and a fast one
 
@@ -37,9 +37,18 @@ function startGame() {
     let said = '';
     game.stderr.on('data', (d) => { said = (said + d).slice(-1500); });
     game.once('message', (m) => resolve(m.address));
-    let quitting = false;
-    app.once('will-quit', () => { quitting = true; game.kill(); });
-    game.once('exit', (code) => { if (!quitting) fail(`The game stopped by itself (${code}). ${said}`.trim()); });
+    // Quitting waits until the game has saved. That takes no time at all, but if it's stuck we don't wait forever.
+    let quitting = false, gone = false;
+    const done = () => { if (gone) return; gone = true; if (quitting) app.quit(); };
+    app.on('will-quit', (e) => {
+      if (gone) return;
+      e.preventDefault();
+      if (quitting) return;
+      quitting = true;
+      game.postMessage('quit');
+      setTimeout(() => { game.kill(); done(); }, 3000);
+    });
+    game.once('exit', (code) => { if (!quitting) fail(`The game stopped by itself (${code}). ${said}`.trim()); done(); });
   });
 }
 

@@ -6,6 +6,9 @@
 import { CAR } from './config.js';
 import { HOME, inHome, buildHome } from './home.js';
 import { SHOPS, COUNTER, DECOR, OUT, MART, BANK, buildStores } from './shops.js';
+import { LAUNDRY, inLaundry, lairAt } from './town.js';
+import { buildLaundry, buildLairs } from './rooms.js';
+import { BOARD, ORDER, RINGS } from './darts.js';
 
 const hex = (h) => [((h >> 16) & 255) / 255, ((h >> 8) & 255) / 255, (h & 255) / 255];
 
@@ -26,9 +29,9 @@ export const MAT = { plain: 0, brick: 1, rough: 2, wood: 3, tile: 4, lamp: 5, sk
 
 export const BLOCK = { x: 30, z: 24 }; // half size of the middle block, sidewalk included
 export const ROAD = { x: 40, z: 34 }; // outer edge of the road loop
-export const EDGE = { x: 47, z: 37 }; // the farthest anyone can walk, apart from the apartments
+export const EDGE = { x: 47, z: 37 }; // the farthest anyone can walk, apart from a few places indoors
 export const TOWN = { x0: -EDGE.x, z0: -EDGE.z, x1: EDGE.x, z1: HOME.z1 };
-export const inTown = (x, z, r = 0) => (Math.abs(x) <= EDGE.x - r && Math.abs(z) <= EDGE.z - r) || inHome(x, z);
+export const inTown = (x, z, r = 0) => (Math.abs(x) <= EDGE.x - r && Math.abs(z) <= EDGE.z - r) || inHome(x, z) || inLaundry(x, z) || !!lairAt(x, z);
 export const CURB = 0.12;
 
 export const BAR = { x0: -12, x1: 8, z0: 5, z1: 21, h: 4.4 };
@@ -319,11 +322,12 @@ export function buildCity() {
   // These two are half hidden by the building on the corner, so their front is off to one side.
   const AT = { 'GUNS & BUNS': SHOPS.guns.x, 'MATTRESS KINGDOM': -SHOPS.guns.x };
   const pick = (name) => ({ awning: awnings[Math.floor(rnd() * awnings.length)], at: AT[name], garage: name === SHOPS.chop.name });
-  let homeColor = 0;
+  let homeColor = 0, washColor = 0;
   row(['', "LUCKY'S LAUNDRY", 'BIG SLICE PIZZA', 'HOTEL NIGHTCAP', 'CRUMBLE ARMS', 'GUNS & BUNS', ''], -75, 75, (a, b, h, c, n) => {
     const home = n === 'CRUMBLE ARMS';
     if (home) homeColor = c;
-    building(a, EDGE.z, b, EDGE.z + 12, h, c, 'n', n, { ...pick(n), open: home ? POLICE.h : 0 });
+    if (n === "LUCKY'S LAUNDRY") washColor = c;
+    building(a, EDGE.z, b, EDGE.z + 12, h, c, 'n', n, { ...pick(n), open: home ? POLICE.h : washColor === c && n.startsWith('LUCKY') ? LAUNDRY.h : 0 });
   });
   row(['', 'MATTRESS KINGDOM', "VINNY'S MEATS", 'TIPSY TATTOO', 'BAIL BONDS', 'DONUT EMERGENCY', ''],
     -75, 75, (a, b, h, c, n) => building(a, -EDGE.z - 12, b, -EDGE.z, h, c, 's', n, pick(n)));
@@ -334,6 +338,8 @@ export function buildCity() {
 
   buildHome({ box, deco, solid, show, signs, lights, spots, MAT, CURB }, { front: POLICE.h, brick: homeColor });
   buildStores({ box, deco, solid, show, signs, lights, spots, MAT, CURB, rnd: seededRandom(4711) });
+  buildLaundry({ box, deco, solid, show, signs, lights, spots, MAT, CURB, rnd: seededRandom(1312) }, washColor);
+  buildLairs({ box, deco, solid, show, signs, lights, spots, MAT, CURB });
 
   // Road closed at the two ends that lead out of the neighborhood
   const closed = (x, z0, z1, face) => {
@@ -433,7 +439,7 @@ export function buildCity() {
     solid(-7.08, 0, z - 0.18, -6.72, 0.88, z + 0.18);
   }
   // Beer taps
-  for (const z of [15, 15.35, 15.7]) {
+  for (const z of [17.2, 17.55, 17.9]) {
     show('hex', -8.3, 1.36, z, 0.06, 0.34, 0.06, 0xd8dce6);
     show('cup', -8.3, 1.58, z, 0.085, 0.19, 0.085, 0xe0aa38);
   }
@@ -441,13 +447,42 @@ export function buildCity() {
   box(0.4, 0.62, 9.2, 3.6, 0.92, 11, 0x54301e, { mat: MAT.wood });
   deco(0.55, 0.9, 9.35, 3.45, 0.935, 10.85, 0x1f8a57);
   for (const [x, z] of [[0.6, 9.4], [3.4, 9.4], [0.6, 10.8], [3.4, 10.8]]) show('bevel', x, 0.37, z, 0.2, 0.5, 0.2, 0x3d2215);
-  const balls = [0xf3f0e6, 0xe3b52c, 0x2f55b5, 0xc43a32, 0x6b3a93, 0xe07a2c, 0x2f8c4c, 0x1c1c22];
-  balls.forEach((c, i) => show('puff', 1 + rnd() * 2, 0.965, 9.6 + rnd() * 1.0, 0.06, 0.06, 0.06, c, { glow: 0.05 * (i === 0) }));
-  // Dartboard
-  show('cyl', bx1 - t - 0.04, 1.85, 13.4, 0.62, 0.07, 0.62, 0x1c1a1f, { rot: [0, 0, Math.PI / 2] });
-  show('cyl', bx1 - t - 0.06, 1.85, 13.4, 0.5, 0.07, 0.5, 0xd9cba3, { rot: [0, 0, Math.PI / 2] });
-  show('cyl', bx1 - t - 0.075, 1.85, 13.4, 0.3, 0.07, 0.3, 0xb23434, { rot: [0, 0, Math.PI / 2] });
-  show('cyl', bx1 - t - 0.09, 1.85, 13.4, 0.08, 0.07, 0.08, 0x2c8a4f, { rot: [0, 0, Math.PI / 2] });
+  for (let i = 0; i < 16; i++) rnd(); // the balls used to be glued on around here
+  for (const x of [0.52, 2, 3.48]) for (const z of [9.32, 10.88]) show('hex', x, 0.925, z, 0.2, 0.03, 0.2, 0x0d0d10); // pockets
+  spots.push({ id: 'pool', kind: 'pool', x: 2, y: 0.95, z: 10.1 });
+  // Pool cues, on the wall by the alley door
+  deco(6.3, 0.95, bz0 + t, 7.3, 1.02, bz0 + t + 0.1, 0x4a2c20, { mat: MAT.wood });
+  deco(6.3, 1.75, bz0 + t, 7.3, 1.82, bz0 + t + 0.08, 0x4a2c20, { mat: MAT.wood });
+  for (let i = 0; i < 5; i++) {
+    show('hex', 6.42 + i * 0.19, 1.34, bz0 + t + 0.07, 0.035, 0.78, 0.035, 0x2a1c18);
+    show('hex', 6.42 + i * 0.19, 2.08, bz0 + t + 0.07, 0.024, 0.78, 0.024, 0xd9b07a);
+  }
+  spots.push({ id: 'rack', kind: 'rack', x: 6.8, y: 1.5, z: bz0 + t + 0.1 });
+  // Dartboard, on a square of cork for the ones that miss. Every wedge is where shared/darts.js says it is
+  {
+    const { y, z, r, rim } = BOARD, wall = bx1 - t, turn = Math.PI / 10, flat = [0, 0, Math.PI / 2];
+    deco(wall - 0.03, y - 0.62, z - 0.62, wall, y + 0.62, z + 0.62, 0xa9825a);
+    for (const [a, b, c, d] of [[-0.66, -0.66, 0.66, -0.6], [-0.66, 0.6, 0.66, 0.66]]) { deco(wall - 0.05, y + b, z + a, wall, y + d, z + c, 0x4a2c20); deco(wall - 0.05, y + a, z + b, wall, y + c, z + d, 0x4a2c20); }
+    show('cyl', wall - 0.05, y, z, rim * 2, 0.06, rim * 2, 0x17161b, { rot: flat });
+    const ring = (from, to, colors, out) => {
+      for (let i = 0; i < 20; i++) {
+        const a = i * turn, mid = (from + to) / 2, wide = 2 * mid * Math.tan(turn / 2) * 1.03;
+        show('box', wall - out, y + Math.cos(a) * mid, z + Math.sin(a) * mid, 0.006, to - from, wide, colors[i % 2], { rot: [a, 0, 0] });
+      }
+    };
+    ring(RINGS.outer, RINGS.triple[0], [0x1d1c21, 0xe9dcb8], 0.083);
+    ring(RINGS.triple[1], RINGS.double[0], [0x1d1c21, 0xe9dcb8], 0.083);
+    ring(...RINGS.triple, [0xc23b33, 0x2f8a4e], 0.085);
+    ring(...RINGS.double, [0xc23b33, 0x2f8a4e], 0.085);
+    show('cyl', wall - 0.084, y, z, RINGS.outer * 2, 0.008, RINGS.outer * 2, 0x2f8a4e, { rot: flat });
+    show('cyl', wall - 0.087, y, z, RINGS.bull * 2, 0.01, RINGS.bull * 2, 0xc23b33, { rot: flat, glow: 0.15 });
+    ORDER.forEach((n, i) => signs.push({ text: String(n), w: 0.075, h: 0.05, face: 'w', color: '#f3ead2', x: wall - 0.084, y: y + Math.cos(i * turn) * 0.295, z: z + Math.sin(i * turn) * 0.295 }));
+    show('cup', wall - 0.1, 1.0, z + 0.95, 0.13, 0.15, 0.13, 0xd8553f); // darts to take
+    for (const [dx, dz] of [[-0.02, -0.02], [0.02, 0.01], [0, 0.03]]) show('hex', wall - 0.1 + dx, 1.12, z + 0.95 + dz, 0.012, 0.14, 0.012, 0xffd34d);
+    deco(wall - 0.2, 0.88, z + 0.8, wall, 0.92, z + 1.1, 0x4a2c20, { mat: MAT.wood });
+    deco(BOARD.line - 0.03, CURB + 0.011, z - 0.5, BOARD.line + 0.03, CURB + 0.016, z + 0.5, 0xf3ead2); // stand behind this
+    spots.push({ id: 'darts', kind: 'darts', x: wall - 0.1, y: 1.35, z: z + 0.3 });
+  }
   // Booths by the window
   for (const x of [2.4, 5.6]) {
     show('hex', x, 0.82, 18, 1.18, 0.08, 1.18, 0x7a4b2d, { mat: MAT.wood });

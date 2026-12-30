@@ -1,5 +1,6 @@
 // Everyone who lives in Tipsy City: names, jobs, personalities, and what they say.
 import { UNIFORM } from '../shared/config.js';
+import { seededRandom } from '../shared/city.js';
 
 export const TOWNSFOLK = [
   ['Marge Pickett', 'retired bus driver', 'grumpy'],
@@ -62,7 +63,7 @@ export const LINES = {
   nervous: ['Am I in trouble?!', 'I didn\'t do it. Whatever it is.', 'Is that thing loaded?'],
   weird: ['The pigeons know.', 'I dreamed about you. You were a boat.', 'Smell that? Thursday.'],
   cop: ['Enjoy your night off.', 'Stay out of trouble. For once.', 'Cap says hi. He\'s still mad.', 'Don\'t make me do paperwork.'],
-  dale: ['Usual? Taps are busted tonight. Come back soon.', 'Rough shift, huh?', 'Whatever you did, I didn\'t see it.', 'If you\'re ever in trouble, just ask. I\'ve got a back room.'],
+  dale: ['Rough shift, huh?', 'Whatever you did, I didn\'t see it.', 'If you\'re ever in trouble, just ask. I\'ve got a back room.'],
   // Before work
   daleMorning: ['Bit early, isn\'t it?', 'Don\'t you have a job?', 'We open when you get off work.'],
   copMorning: ['You\'re gonna be late.', 'Captain\'s in a mood today.', 'Oh good. You\'re alive.'],
@@ -85,6 +86,7 @@ export const CAR_LINES = {
 
 export const SHOUTS = {
   flee: ['AAAAH!', 'OH NO NO NO!', 'THEY\'VE GOT A GUN!', 'NOT TODAY!', 'HELP!'],
+  hit: ['OW! WHO DOES THAT?!', 'That HURT, you maniac!', 'I came in for ONE drink!', 'WHAT did I ever do to you?!'],
   call: ['Hello, police?!', 'Yeah, one of YOUR guys!', 'Send everybody!'],
   spot: ['HEY! STOP RIGHT THERE!', 'YOU\'RE COMING WITH ME!', 'SERIOUSLY?! AGAIN?!'],
   lost: ['Where\'d they go?', 'Spread out!', 'I had them...'],
@@ -96,6 +98,9 @@ export const SHOUTS = {
   broke: ['You already TOOK everything!', 'I\'ve got a coupon! That\'s ALL!', 'There\'s nothing LEFT!'],
   gunDown: ['PUT IT DOWN!', 'GUN! GUN!', 'Bad idea. BAD IDEA.'],
   payback: ['You picked the WRONG store!', 'Say hello to my insurance!', 'NOBODY robs ME!'],
+  hot: ['What is THAT in your hand?!', 'Is that what I think it is?!', 'You have GOT to be kidding me. Drop it!'],
+  swerving: ['PULL OVER!', 'Are you DRUNK?!', 'You just waved at a mailbox! PULL OVER!'],
+  gross: ['EW!', 'Oh, that\'s nice. That\'s real nice.', 'On my SHOES?!', 'Somebody get a mop!'],
 };
 
 // Shopkeepers, when they won't sell you anything
@@ -158,4 +163,12 @@ export function randomLook(rnd) {
 }
 
 export const copLook = (rnd) => ({ ...randomLook(rnd), ...UNIFORM });
+// Everybody in town looks like themselves in every game you play. `any` is for people without a name.
+export function lookOf(name, any) {
+  if (!name || name === 'Somebody') return any;
+  let n = 2166136261;
+  for (const c of name) n = Math.imul(n ^ c.charCodeAt(0), 16777619);
+  const own = randomLook(seededRandom(n >>> 0));
+  return COP_TYPE_OF[name] ? { ...own, ...UNIFORM } : own;
+}
 export const DALE_LOOK = { skin: '#e0ac7e', hair: '#8c8c92', shirt: '#5a6b4a', pants: '#3a332c', style: 'dale', size: 1.03, wide: 1.25 };

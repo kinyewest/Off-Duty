@@ -264,11 +264,11 @@ export const carMethods = {
     setProp(this.city, id, true);
     this.tell({ t: 'knock', id, vx: round(car.vx), vz: round(car.vz) });
   },
-  breakWall(car) {
+  breakWall(car, who = null) {
     this.wallDown = this.t;
     setCellWall(this.city, true);
     this.tell({ t: 'wall', down: true, vx: round(car.vx), vz: round(car.vz) });
-    const by = this.blame(this.cars.get(car.id) || car);
+    const by = who || this.blame(this.cars.get(car.id) || car);
     for (const p of this.players.values()) if (p.jail) this.note(p, 'The wall is GONE. Get out of there!');
     this.scare(by, (WEAK.x0 + WEAK.x1) / 2, WEAK.z1);
     if (by.kind === 'player') this.crime(by, 1, {});
@@ -280,7 +280,7 @@ export const carMethods = {
     for (const car of this.cars.values()) {
       for (const c of [...this.players.values(), ...this.npcs.values()]) {
         const dx = c.x - car.x, dz = c.z - car.z;
-        if (Math.abs(dx) > 3 || Math.abs(dz) > 3 || c.car || c.dead || c.kind === 'dale' || c.shop || c.y > car.y + 1.2) continue;
+        if (Math.abs(dx) > 3 || Math.abs(dz) > 3 || c.car || c.dead || c.kind === 'dale' || c.shop || c.sits || c.y > car.y + 1.2) continue;
         const p = toCar(car, c.x, c.z), side = HX + BODY - Math.abs(p.x), end = HZ + BODY - Math.abs(p.z);
         if (side <= 0 || end <= 0) continue;
         // How fast is this bit of the car coming at them?
@@ -334,7 +334,7 @@ export const carMethods = {
     const speed = speedOf(car), honk = car.horn > this.t;
     if (speed < 5 && !honk) return;
     for (const n of this.npcs.values()) {
-      if (n.kind !== 'ped' || n.shop || n.car || n.dead || n.dodge || n.stun > this.t || this.t < (n.dodgeAt || 0)) continue;
+      if (n.kind !== 'ped' || n.shop || n.sits || n.car || n.dead || n.dodge || n.stun > this.t || this.t < (n.dodgeAt || 0)) continue;
       const p = toCar(car, n.x, n.z), front = -p.z - HZ;
       if (front < 0 || front > Math.max(speed * 1.1, honk ? 9 : 0) || Math.abs(p.x) > 1.7) continue;
       n.dodgeAt = this.t + 3;
@@ -507,7 +507,7 @@ export const carMethods = {
     // Somebody who isn't doing much takes an abandoned car back out on the road.
     const sold = this.scrapped.find((s) => !s.car.home && this.t > s.at);
     const car = sold?.car || [...this.cars.values()].find((c) => !c.home && !c.ai && !c.seats.some(Boolean) && this.t - c.leftAt > 25 && this.unseen(c.x, c.z));
-    const who = car && [...this.npcs.values()].find((n) => n.kind === 'ped' && !n.shop && !n.car && !n.dead && n.state === 'walk' && n.stun <= this.t && !n.fling && !n.report && !this.cuffOf(n) && !n.heldBy && this.unseen(n.x, n.z));
+    const who = car && [...this.npcs.values()].find((n) => n.kind === 'ped' && !n.shop && !n.post && !n.car && !n.dead && n.state === 'walk' && n.stun <= this.t && !n.fling && !n.report && !this.cuffOf(n) && !n.heldBy && this.unseen(n.x, n.z));
     if (!who) return;
     const lane = this.rnd() < 0.5 ? 0 : 1, i = Math.floor(this.rnd() * LANES[lane].length), at = LANES[lane][i];
     if (!this.unseen(at.x, at.z, 25) || !this.roomFor(at.x, at.z, 0, car) || !this.roomFor(at.x, at.z, Math.PI / 2, car)) return;

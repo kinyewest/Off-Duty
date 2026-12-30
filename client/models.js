@@ -11,8 +11,10 @@ function part(r, m, shape, x, y, z, sx, sy, sz, color, { glow = 0, rx = 0, ry = 
 }
 
 const DARK = '#1b1b21', STEEL = '#8b8f9a';
-const LONG = ['gun', 'taser', 'shotgun']; // things you point at people
-const POSES_WITH_ITEMS = ['wallet', 'walkie', 'cuffs', 'key', 'paperclip', 'hand', 'coffee', 'hotdog', 'donuts', 'scanner', 'cutters'];
+const LONG = ['gun', 'taser', 'shotgun', 'tommy']; // things you point at people
+const POSES_WITH_ITEMS = ['wallet', 'walkie', 'cuffs', 'key', 'paperclip', 'hand', 'coffee', 'hotdog', 'donuts', 'scanner', 'cutters',
+  'beer', 'whiskey', 'cocktail', 'regret', 'water', 'darts', 'cue', 'zoomies', 'moongum', 'numbskulls', 'package', 'boombox'];
+const BOTH_HANDS = ['shotgun', 'tommy']; // the other hand goes up front
 
 // Deterministic 0..1 hash from person id + salt so townsfolk look varied and identical for everyone.
 function pick(id, salt) {
@@ -174,6 +176,113 @@ export function drawItem(r, m, type, { slide = 0, mag = 0, ready = true } = {}) 
     part(r, m, 'limb', 0.052, 0.062, -0.02, 0.022, 0.065, 0.024, '#e0ac7e', { rz: -0.52 });
     part(r, m, 'dome', 0, -0.004, -0.02, 0.064, 0.034, 0.044, '#b3202c', { rx: Math.PI });
     part(r, m, 'hex', 0, -0.016, -0.02, 0.022, 0.016, 0.022, '#f2eee4'); // bone tip
+  } else if (type === 'tommy') {
+    // The kind with the round magazine (muzzle at z=-0.56, sight at y=0.095)
+    const wood = '#8c542c', woodDark = '#62381a';
+    part(r, m, 'bevel', 0, 0.05, -0.05 + slide * 0.4, 0.044, 0.064, 0.27, '#2b2e38'); // receiver
+    part(r, m, 'box', 0.023, 0.062, -0.03 + slide, 0.006, 0.016, 0.05, '#b0b5c2'); // the bit that rattles
+    part(r, m, 'hex', 0, 0.056, -0.34, 0.028, 0.34, 0.028, '#23252e', { rx: Math.PI / 2 }); // barrel
+    for (let i = 0; i < 6; i++) part(r, m, 'hex', 0, 0.056, -0.22 - i * 0.03, 0.044, 0.011, 0.044, '#363a47', { rx: Math.PI / 2 }); // cooling rings
+    part(r, m, 'hex', 0, 0.056, -0.53, 0.038, 0.06, 0.038, '#1b1d24', { rx: Math.PI / 2 });
+    part(r, m, 'hex', 0, 0.056, -0.562, 0.02, 0.006, 0.02, '#08080a', { rx: Math.PI / 2 }); // muzzle
+    part(r, m, 'hex', 0, -0.052 - mag, -0.115, 0.165, 0.062, 0.165, '#343844', { rx: Math.PI / 2 }); // the drum
+    part(r, m, 'hex', 0, -0.052 - mag, -0.149, 0.115, 0.008, 0.115, '#4b5061', { rx: Math.PI / 2 });
+    part(r, m, 'hex', 0, -0.052 - mag, -0.154, 0.034, 0.01, 0.034, STEEL, { rx: Math.PI / 2 });
+    part(r, m, 'bevel', 0, -0.034, 0.012, 0.034, 0.12, 0.05, wood, { rx: 0.25 }); // grip
+    part(r, m, 'bevel', 0, -0.012, -0.315, 0.034, 0.105, 0.044, wood, { rx: 0.2 }); // front grip
+    part(r, m, 'bevel', 0, 0.01, 0.18, 0.038, 0.076, 0.23, wood, { rx: 0.18 }); // stock
+    part(r, m, 'bevel', 0, -0.016, 0.29, 0.04, 0.1, 0.02, woodDark, { rx: 0.18 });
+    part(r, m, 'box', 0, 0.094, -0.5, 0.006, 0.026, 0.01, '#ff7a45', { glow: 0.85 }); // front sight
+    for (const x of [-0.009, 0.009]) part(r, m, 'box', x, 0.09, 0.05, 0.006, 0.014, 0.01, DARK);
+  } else if (type === 'beer') {
+    // A pint with a proper handle
+    part(r, m, 'hex', 0, 0.045, -0.03, 0.088, 0.13, 0.088, '#e8a02c', { glow: 0.16 });
+    part(r, m, 'hex', 0, -0.016, -0.03, 0.094, 0.014, 0.094, '#dfe8ee');
+    for (const a of [0.4, 1.4, 2.6, 3.7, 4.8]) part(r, m, 'box', Math.sin(a) * 0.041, 0.04, -0.03 + Math.cos(a) * 0.041, 0.01, 0.1, 0.01, '#f6c765', { ry: a });
+    part(r, m, 'puff', 0, 0.115, -0.03, 0.1, 0.05, 0.1, '#fffaf0'); // foam
+    part(r, m, 'puff', 0.03, 0.1, -0.06, 0.05, 0.05, 0.05, '#fffaf0');
+    part(r, m, 'torus', -0.062, 0.045, -0.03, 0.07, 0.09, 0.03, '#dfe8ee');
+  } else if (type === 'whiskey') {
+    part(r, m, 'hex', 0, 0.02, -0.03, 0.082, 0.03, 0.082, '#d6e2ea');
+    part(r, m, 'hex', 0, 0.05, -0.03, 0.078, 0.034, 0.078, '#c46a1c', { glow: 0.22 });
+    part(r, m, 'torus', 0, 0.092, -0.03, 0.086, 0.086, 0.018, '#e6f0f6', { rx: Math.PI / 2 });
+    for (let i = 0; i < 6; i++) part(r, m, 'box', Math.sin(i * 1.047) * 0.039, 0.076, -0.03 + Math.cos(i * 1.047) * 0.039, 0.016, 0.04, 0.004, '#c9dbe6', { ry: i * 1.047 });
+    part(r, m, 'box', 0.01, 0.074, -0.036, 0.034, 0.03, 0.034, '#f2fbff', { rx: 0.4, rz: 0.5, glow: 0.1 }); // one ice cube
+  } else if (type === 'cocktail') {
+    // Red at the bottom, yellow at the top, and an umbrella so you know it's serious
+    [['#d8322f', 0.0, 0.056], ['#f0752a', 0.036, 0.064], ['#f7b32b', 0.072, 0.072], ['#ffd85a', 0.106, 0.08]].forEach(([c, y, w]) => part(r, m, 'hex', 0, y, -0.03, w, 0.037, w, c, { glow: 0.22 }));
+    part(r, m, 'torus', 0, 0.126, -0.03, 0.09, 0.09, 0.014, '#e6f0f6', { rx: Math.PI / 2 });
+    part(r, m, 'hex', 0.022, 0.13, -0.05, 0.008, 0.15, 0.008, '#ff5c8a', { rz: -0.25 }); // straw
+    part(r, m, 'hex', -0.026, 0.15, -0.024, 0.005, 0.09, 0.005, '#c9a06a', { rz: 0.35 });
+    part(r, m, 'cone', -0.042, 0.195, -0.024, 0.095, 0.036, 0.095, '#3fb8c4', { rz: 0.35 }); // umbrella
+    part(r, m, 'puff', 0.03, 0.134, -0.004, 0.026, 0.026, 0.026, '#c4182c');
+  } else if (type === 'regret') {
+    // Whatever Dale makes in the bathtub
+    part(r, m, 'hex', 0, 0.035, -0.03, 0.094, 0.11, 0.094, '#7fae2c', { glow: 0.5 });
+    part(r, m, 'hex', 0, 0.1, -0.03, 0.08, 0.026, 0.08, '#cfe0c4');
+    part(r, m, 'hex', 0, 0.122, -0.03, 0.09, 0.022, 0.09, '#c9a54a'); // jar lid
+    for (const [x, y] of [[-0.024, 0.0], [0.02, 0.03], [-0.006, 0.066]]) part(r, m, 'puff', x, y, -0.079, 0.014, 0.014, 0.01, '#d4ff6a', { glow: 0.8 });
+    part(r, m, 'box', 0, 0.03, 0.018, 0.056, 0.056, 0.004, '#f1ead8');
+    part(r, m, 'head', 0, 0.034, 0.022, 0.032, 0.036, 0.008, '#2b2b33');
+  } else if (type === 'water') {
+    part(r, m, 'cup', 0, 0.045, -0.03, 0.078, 0.12, 0.078, '#cfeaf7');
+    part(r, m, 'cyl', 0, 0.098, -0.03, 0.074, 0.008, 0.074, '#8fd4f0', { glow: 0.2 });
+    part(r, m, 'torus', 0, 0.106, -0.03, 0.084, 0.084, 0.012, '#f2fbff', { rx: Math.PI / 2 });
+  } else if (type === 'darts') {
+    dart(r, move(copy(m), 0, 0.05, -0.05));
+  } else if (type === 'cue') {
+    // From the fat end to the tip
+    part(r, m, 'hex', 0, 0.02, 0.1, 0.036, 0.34, 0.036, '#2a1c18', { rx: Math.PI / 2 });
+    part(r, m, 'hex', 0, 0.02, 0.28, 0.038, 0.03, 0.038, '#1b1b21', { rx: Math.PI / 2 });
+    for (const z of [-0.075, -0.09]) part(r, m, 'hex', 0, 0.02, z, 0.036, 0.008, 0.036, '#e0bc56', { rx: Math.PI / 2 });
+    part(r, m, 'hex', 0, 0.02, -0.3, 0.031, 0.42, 0.031, '#c98f4e', { rx: Math.PI / 2 });
+    part(r, m, 'hex', 0, 0.02, -0.72, 0.023, 0.44, 0.023, '#e0b478', { rx: Math.PI / 2 });
+    part(r, m, 'hex', 0, 0.02, -0.955, 0.022, 0.03, 0.022, '#f7f3e8', { rx: Math.PI / 2 });
+    part(r, m, 'hex', 0, 0.02, -0.976, 0.02, 0.012, 0.02, '#3f76a8', { rx: Math.PI / 2 }); // chalk
+  } else if (type === 'zoomies') {
+    // A little orange bottle with a lightning bolt on it
+    part(r, m, 'hex', 0, 0.03, -0.025, 0.06, 0.086, 0.06, '#ff8a2b', { glow: 0.15 });
+    part(r, m, 'hex', 0, 0.086, -0.025, 0.066, 0.028, 0.066, '#f7f3e8');
+    part(r, m, 'box', 0, 0.03, 0.004, 0.048, 0.05, 0.006, '#fff4e2');
+    part(r, m, 'box', 0.004, 0.041, 0.008, 0.008, 0.026, 0.004, '#ffd02e', { rz: -0.5, glow: 0.7 });
+    part(r, m, 'box', -0.004, 0.021, 0.008, 0.008, 0.026, 0.004, '#ffd02e', { rz: -0.5, glow: 0.7 });
+  } else if (type === 'moongum') {
+    part(r, m, 'bevel', 0, 0.035, -0.02, 0.062, 0.1, 0.026, '#6f7fe0');
+    part(r, m, 'box', 0, 0.082, -0.02, 0.05, 0.028, 0.018, '#d8dcf8'); // two sticks poking out
+    part(r, m, 'box', 0.01, 0.094, -0.02, 0.016, 0.03, 0.014, '#b4f0e0');
+    part(r, m, 'puff', 0, 0.036, -0.005, 0.036, 0.036, 0.012, '#fff6c8', { glow: 0.6 });
+    part(r, m, 'puff', 0.011, 0.042, 0.001, 0.028, 0.028, 0.008, '#6f7fe0');
+  } else if (type === 'numbskulls') {
+    // A bag of candy skulls
+    part(r, m, 'soft', 0, 0.03, -0.025, 0.088, 0.1, 0.05, '#7a4f96');
+    part(r, m, 'wedge', 0, 0.09, -0.025, 0.08, 0.034, 0.02, '#5c3a74');
+    part(r, m, 'head', 0, 0.03, 0.0, 0.046, 0.05, 0.016, '#f7f3e8', { glow: 0.12 });
+    for (const x of [-0.01, 0.01]) part(r, m, 'box', x, 0.033, 0.008, 0.011, 0.012, 0.004, '#2b2b33');
+    part(r, m, 'head', 0.026, 0.092, -0.03, 0.036, 0.04, 0.034, '#e986b0', { rz: 0.5 });
+    part(r, m, 'head', -0.022, 0.098, -0.02, 0.034, 0.038, 0.032, '#b4f0e0', { rz: -0.3 });
+  } else if (type === 'package') {
+    // Brown paper and pink yarn. Agnes wraps them herself
+    part(r, m, 'box', 0, 0.075, -0.1, 0.22, 0.13, 0.17, '#b98d5a');
+    part(r, m, 'box', 0, 0.075, -0.1, 0.224, 0.134, 0.016, '#e986b0');
+    part(r, m, 'box', 0, 0.075, -0.1, 0.018, 0.134, 0.174, '#e986b0');
+    for (const s of [-1, 1]) part(r, m, 'torus', s * 0.026, 0.152, -0.1, 0.05, 0.036, 0.02, '#e986b0', { rz: s * 0.5 });
+    part(r, m, 'puff', 0, 0.148, -0.1, 0.022, 0.022, 0.022, '#c4688f');
+    part(r, m, 'box', 0.066, 0.142, -0.05, 0.05, 0.004, 0.03, '#fff4e2');
+  } else if (type === 'boombox') {
+    // Two big speakers and a red light that wasn't in the manual
+    part(r, m, 'bevel', 0, -0.1, -0.03, 0.36, 0.19, 0.1, '#33363f');
+    part(r, m, 'box', 0, -0.03, 0.022, 0.3, 0.03, 0.006, '#8b8f9a');
+    for (const s of [-1, 1]) {
+      part(r, m, 'hex', s * 0.108, -0.112, 0.022, 0.12, 0.014, 0.12, '#9aa0ae', { rx: Math.PI / 2 });
+      part(r, m, 'hex', s * 0.108, -0.112, 0.028, 0.094, 0.014, 0.094, '#17161b', { rx: Math.PI / 2 });
+      part(r, m, 'puff', s * 0.108, -0.112, 0.034, 0.036, 0.036, 0.014, '#e0533f');
+      part(r, m, 'box', s * 0.15, 0.005, -0.03, 0.02, 0.05, 0.026, '#8b8f9a');
+    }
+    part(r, m, 'bevel', 0, -0.112, 0.024, 0.074, 0.062, 0.012, '#e8c454');
+    part(r, m, 'box', 0, -0.106, 0.032, 0.05, 0.024, 0.004, '#17161b');
+    part(r, m, 'box', 0, 0.026, -0.03, 0.32, 0.018, 0.03, '#59607a'); // handle
+    part(r, m, 'puff', 0.0, -0.03, 0.03, 0.018, 0.018, 0.012, '#ff3b3b', { glow: 1.6 });
+    part(r, m, 'hex', 0.13, 0.06, -0.05, 0.006, 0.17, 0.006, STEEL, { rz: -0.5 });
   } else if (type === 'cuffs') {
     // Two crisp low-poly steel cuff rings + keyhole lock blocks + 3-link chain
     for (const s of [-1, 1]) {
@@ -182,6 +291,15 @@ export function drawItem(r, m, type, { slide = 0, mag = 0, ready = true } = {}) 
     }
     for (let i = -1; i <= 1; i++) part(r, m, 'ring', i * 0.012, 0.035, -0.03, 0.018, 0.018, 0.012, STEEL, { rx: i % 2 ? 0 : Math.PI / 2 });
   }
+}
+
+// One dart, pointing at -z. The origin is where your fingers go.
+export function dart(r, m) {
+  part(r, m, 'cone', 0, 0, -0.085, 0.006, 0.06, 0.006, '#d3d8e4', { rx: -Math.PI / 2 }); // tip
+  part(r, m, 'hex', 0, 0, -0.025, 0.013, 0.07, 0.013, '#a8adbb', { rx: Math.PI / 2 });
+  for (const z of [-0.045, -0.03, -0.015]) part(r, m, 'hex', 0, 0, z, 0.0155, 0.006, 0.0155, '#e0bc56', { rx: Math.PI / 2 });
+  part(r, m, 'hex', 0, 0, 0.045, 0.007, 0.08, 0.007, '#1b1b21', { rx: Math.PI / 2 });
+  for (let i = 0; i < 2; i++) part(r, m, 'box', 0, 0, 0.09, i ? 0.05 : 0.003, i ? 0.003 : 0.05, 0.05, i ? '#ffd34d' : '#d8453a', { glow: 0.12 });
 }
 
 // A police uniform on a hanger, facing -z. The origin is the middle of the shirt.
@@ -215,13 +333,15 @@ export function drawUniform(r, m, { shirt, pants }) {
 }
 
 // p: { x, y, z, yaw, pitch, speed, walk (step cycle), pose, crouch, look, t, id }
+// `flags` also says who's had a few: 8 means they can't stand still.
 // In a car it also has: base (where the seat is), turn (which way they look, compared to the car),
 // wheel (how far the steering wheel is turned, only for the driver)
 export function drawPerson(r, p) {
   const L = p.look, W = L.wide, sleeps = p.pose === 'sleep', down = p.pose === 'dead' || p.pose === 'stun' || sleeps, sits = !!p.base;
   const shake = p.pose === 'stun' ? 1 : 0;
   const wob = (k) => Math.sin(p.t * 47 + k * 2.1) * 0.16 * shake;
-  const root = sits ? copy(p.base) : rotY(move(mat(), p.x, p.y, p.z), p.yaw);
+  const chair = p.pose === 'sit', root = sits ? copy(p.base) : rotY(move(mat(), p.x, p.y, p.z), p.yaw);
+  if (p.flags & 8 && !down && !sits) { rotZ(root, Math.sin(p.t * 1.5 + p.id) * 0.085); rotX(root, Math.sin(p.t * 1.1 + p.id * 2) * 0.07); }
   scale(root, L.size, L.size, L.size);
   const fall = sleeps ? 1 : down && !sits ? Math.min(1, p.downFor / 0.28) : 0;
   if (fall) {
@@ -232,8 +352,8 @@ export function drawPerson(r, p) {
   const run = Math.min(1, p.speed / 5), go = Math.min(1, p.speed / 1.2);
   const stride = go * (0.42 + run * 0.5);
   const s = Math.sin(p.walk), low = p.crouch && !down ? 0.42 : 0;
-  const bob = Math.abs(Math.cos(p.walk)) * 0.045 * go - low;
-  const lean = sits ? (p.pose === 'dead' ? -0.5 : 0.1) : down ? 0 : -run * 0.16 - low * 0.5;
+  const bob = chair ? -0.36 : Math.abs(Math.cos(p.walk)) * 0.045 * go - low;
+  const lean = chair ? 0.06 : sits ? (p.pose === 'dead' ? -0.5 : 0.1) : down ? 0 : -run * 0.16 - low * 0.5;
   const civ = L.style !== 'police' && L.style !== 'dale' && L.style !== 'clown' && !L.vest;
   const clown = L.style === 'clown';
   const shoeCol = L.style === 'police' ? '#15161c' : clown ? '#e03535' : SHOE_COLORS[Math.floor(pick(p.id, 11) * SHOE_COLORS.length)];
@@ -243,8 +363,8 @@ export function drawPerson(r, p) {
   // Legs — chunky stylized pants & sneakers/boots
   for (const side of [-1, 1]) {
     // In a car your legs are stretched out, or your shoes would stick out underneath
-    const swing = sits ? 1.66 : side * s * stride + low * 2.1 + wob(side);
-    const bend = sits ? 0.2 : Math.max(0, -side * Math.cos(p.walk)) * stride * 1.3 + low * 4.1 + 0.05 + Math.abs(wob(side + 3));
+    const swing = chair ? 1.5 : sits ? 1.66 : side * s * stride + low * 2.1 + wob(side);
+    const bend = chair ? 1.45 : sits ? 0.2 : Math.max(0, -side * Math.cos(p.walk)) * stride * 1.3 + low * 4.1 + 0.05 + Math.abs(wob(side + 3));
     const leg = rotX(move(copy(root), side * 0.102 * W, 0.87 + bob, 0), swing);
     part(r, leg, 'limb', 0, -0.2, 0, 0.19 * W, 0.49, 0.21, L.pants);
     rotX(move(leg, 0, -0.41, 0), -bend);
@@ -445,6 +565,8 @@ function drawArms(r, p, up, { down, lean, s, stride, run, wob, sits, aiming, lon
     } else if (aiming) {
       lift = Math.PI / 2 - 0.06 + pitch - lean; bend = 0.05; out = 0; inward = side > 0 ? 0.18 : -0.48;
       if (side > 0) item = p.pose;
+    } else if (p.pose === 'sit') {
+      lift = 0.75 + Math.sin(p.t * 5 + side * 1.5) * 0.05; bend = 1.15; inward = side * 0.42; item = 'needle'; // knitting
     } else if (p.pose === 'cuffed') {
       lift = -0.6; bend = 0.3; out = -side * 0.22;
     } else if (side > 0 && POSES_WITH_ITEMS.includes(p.pose)) {
@@ -488,9 +610,12 @@ function drawArms(r, p, up, { down, lean, s, stride, run, wob, sits, aiming, lon
     if ((p.flags & 3) === 2 || ((p.flags & 3) === 1 && side < 0)) {
       part(r, arm, 'torus', 0, -0.225, 0, 0.135, 0.135, 0.045, '#d3d8e4', { rx: Math.PI / 2, glow: 0.15 });
     }
-    if (item) {
+    if (item === 'needle') {
+      part(r, arm, 'hex', 0, -0.34, 0.02, 0.014, 0.26, 0.014, '#d3d8e4', { rx: 0.7, rz: side * 0.5 });
+      if (side < 0) { part(r, arm, 'box', 0.06, -0.36, -0.03, 0.2, 0.012, 0.26, '#c97a9a', { rx: 0.3 }); part(r, arm, 'box', 0.06, -0.37, 0.14, 0.2, 0.2, 0.014, '#e0b03a', { rx: 0.2 }); }
+    } else if (item) {
       const hand = rotX(move(copy(arm), 0, -0.3, -0.02), -Math.PI / 2);
-      if (!LONG.includes(item)) rotX(hand, item === 'donuts' ? 0.15 : 0.5);
+      if (!LONG.includes(item)) rotX(hand, item === 'donuts' || item === 'package' ? 0.15 : item === 'cue' ? 1.05 : 0.5);
       drawItem(r, hand, item);
     }
   }
@@ -573,12 +698,15 @@ function hat(r, m, L) {
 // What you see of yourself: your right arm (and left, on guns) and whatever you're holding.
 export function drawHands(r, camera, v) {
   const m = copy(camera);
-  const aiming = LONG.includes(v.item), long = v.item === 'shotgun';
+  const aiming = LONG.includes(v.item), long = BOTH_HANDS.includes(v.item);
   const a = v.ads;
-  move(m, 0.17 * (1 - a) + v.swayX, -0.15 * (1 - a) - (long ? 0.097 : 0.0915) * a + v.swayY - v.lower * 0.35, -0.42 + 0.02 * a + v.kick * 0.07);
+  move(m, 0.17 * (1 - a) + v.swayX, -0.15 * (1 - a) - (v.item === 'tommy' ? 0.112 : long ? 0.097 : 0.0915) * a + v.swayY - v.lower * 0.35, -0.42 + 0.02 * a + v.kick * 0.07);
   rotX(m, v.kick * 0.22 - v.lower * 0.9 + (v.reload > 0 ? Math.sin(v.reload * Math.PI) * 0.45 : 0));
   rotZ(m, v.reload > 0 ? Math.sin(v.reload * Math.PI) * 0.5 : 0);
   if (!v.item) move(m, 0.07, -0.13, 0.08);
+  else if (v.item === 'cue') { rotY(m, 0.2 - (v.use || 0) * 1.4); rotX(m, 0.85 - (v.use || 0) * 0.85); move(m, 0, 0, -(v.use || 0) * 0.15); }
+  else if (v.item === 'darts') { move(m, -0.02, 0.05 + (v.pull || 0) * 0.05, (v.pull || 0) * 0.12 - (v.use || 0) * 0.24); rotX(m, (v.use || 0) * -0.2); }
+  else if (v.item === 'boombox') move(m, -0.02, 0.07 + (v.use || 0) * 0.2, -0.2);
   else if (!aiming) { move(m, -0.03 + (v.use || 0) * -0.1, -0.02 + (v.use || 0) * 0.07, (v.use || 0) * 0.16); rotX(m, 0.15 + (v.use || 0) * 0.5); rotY(m, 0.15); }
   const sleeve = v.look.shirt, skin = v.look.skin, cuff = tint(sleeve, 0.82);
   const drop = v.reload > 0.12 && v.reload < 0.72 ? (v.reload < 0.42 ? (v.reload - 0.12) / 0.3 : (0.72 - v.reload) / 0.3) : 0;
@@ -594,7 +722,7 @@ export function drawHands(r, camera, v) {
   part(r, arm, 'cyl', 0, 0, 0.175, 0.088, 0.026, 0.092, cuff, { rx: Math.PI / 2 });
   part(r, arm, 'limb', 0, 0, 0.31, 0.116, 0.32, 0.12, sleeve, { rx: Math.PI / 2 });
   if (aiming && !v.lost) {
-    const l = long ? move(copy(m), -0.006, -0.012 - drop * 0.12, -0.33 + v.kick * 0.07 + drop * 0.22) : move(copy(m), -0.02 - drop * 0.02, -0.055 - drop * 0.24, -0.002);
+    const l = long ? move(copy(m), -0.006, (v.item === 'tommy' ? -0.03 : -0.012) - drop * 0.12, (v.item === 'tommy' ? -0.3 : -0.33) + v.kick * 0.07 + drop * 0.22) : move(copy(m), -0.02 - drop * 0.02, -0.055 - drop * 0.24, -0.002);
     part(r, l, 'hand', -0.012, 0, 0, 0.062, 0.076, 0.076, skin);
     const la = rotX(rotY(move(l, -0.03, -0.02, 0.04), -0.5), 0.5);
     part(r, la, 'limb', 0, 0, 0.11, 0.072, 0.26, 0.076, skin, { rx: Math.PI / 2 });

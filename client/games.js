@@ -144,7 +144,7 @@ export function pressPick() {
 // ---- Talking to cops --------------------------------------------------------------------
 export function startTalk(m, send) {
   stopGames();
-  talk = { id: m.id, left: m.seconds, total: m.seconds, count: m.options.length, send };
+  talk = { id: m.id, left: m.seconds, total: m.seconds, count: m.options.length, send, chat: !!m.chat };
   $('talkName').textContent = m.name;
   $('talkText').textContent = m.text;
   $('talkOptions').replaceChildren(...m.options.map((text, i) => {
@@ -169,6 +169,7 @@ function answer(i) {
 export function gameKey(code) {
   if (talk) {
     if (/^(Digit|Numpad)[1-4]$/.test(code)) answer(Number(code.at(-1)) - 1);
+    if (talk.chat && code === 'KeyE') answer(talk.count - 1); // the last one always gets you out of it
     return true;
   }
   if (!game) return false;

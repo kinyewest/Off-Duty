@@ -6,7 +6,7 @@ import os from 'node:os';
 import { randomInt } from 'node:crypto';
 import { Sim } from './sim.js';
 import { acceptSocket } from './ws.js';
-import { TICK_RATE } from '../shared/config.js';
+import { SAVE, TICK_RATE } from '../shared/config.js';
 
 export const DISCOVERY_PORT = 47421;
 const LAN_PORT = 47422;
@@ -14,10 +14,13 @@ const MAX_WRONG_CODES = 5;
 const TOKENS_PER_SECOND = 150; // most messages one player may send
 
 export class Game {
-  constructor({ discoveryPort = DISCOVERY_PORT, door = '0.0.0.0', start = 'morning' } = {}) {
+  constructor({ discoveryPort = DISCOVERY_PORT, door = '0.0.0.0', start = 'morning', slots = null } = {}) {
     this.discoveryPort = discoveryPort;
     this.begin = start; // when the first day starts, see server/nights.js
     this.door = door; // who can knock: 0.0.0.0 is everyone on the network, 127.0.0.1 is just this PC
+    this.slots = slots; // where games get saved (server/slots.js), or null
+    this.slot = 0; // the one we're playing in, or 0 if this game doesn't get saved
+    this.fullAt = 0;
     this.links = new Map(); // player id -> connection
     this.sim = null;
     this.code = null;
@@ -26,9 +29,13 @@ export class Game {
     this.wrong = new Map(); // address -> { count, until }
   }
 
-  start() {
+  // Goes on with what's in that slot, or starts a new game there if it's empty
+  start(slot = 0) {
     this.stop();
-    this.sim = new Sim({ start: this.begin, send: (id, msg) => this.links.get(id)?.send(typeof msg === 'string' ? msg : JSON.stringify(msg)) });
+    const save = this.slots?.good(slot) ? this.slots.read(slot) : null;
+    if (save?.newer) throw new Error('A newer version of Off Duty made that save. Get the newest one to play it');
+    this.slot = this.slots?.good(slot) ? slot : 0;
+    this.sim = new Sim({ start: this.begin, save, send: (id, msg) => this.links.get(id)?.send(typeof msg === 'string' ? msg : JSON.stringify(msg)) });
     let last = performance.now(), owed = 0;
     this.timer = setInterval(() => {
       const now = performance.now();
@@ -41,13 +48,25 @@ export class Game {
         stepped = true;
       }
       if (stepped) this.broadcast();
+      if (this.sim.saveSoon) this.save();
     }, 10);
+    this.saver = setInterval(() => this.save(), SAVE.every * 1000);
     this.pinger = setInterval(() => {
       for (const link of this.links.values()) {
         if (Date.now() - link.lastHeard > 15000) link.close();
         else link.ping();
       }
     }, 4000);
+  }
+
+  save() {
+    const { sim } = this;
+    if (!sim) return;
+    sim.saveSoon = false;
+    if (!this.slot || !(sim.players.size + sim.gone.size) || this.slots.write(this.slot, sim.toSave())) return;
+    if (Date.now() < this.fullAt) return;
+    this.fullAt = Date.now() + 60000;
+    sim.tell({ t: 'note', text: 'Couldn\'t save the game! Is your disk full?' });
   }
 
   broadcast() {
@@ -61,6 +80,8 @@ export class Game {
   }
 
   stop() {
+    this.save();
+    clearInterval(this.saver);
     clearInterval(this.timer);
     clearInterval(this.pinger);
     for (const link of [...this.links.values()]) link.close();
@@ -140,7 +161,7 @@ export class Game {
       const waiting = [];
       const real = this.sim.send;
       this.sim.send = (to, msg) => (this.links.has(to) ? real(to, msg) : waiting.push(msg));
-      try { id = this.sim.addPlayer(m.name); } finally { this.sim.send = real; }
+      try { id = this.sim.addPlayer(m.name, !needCode); } finally { this.sim.send = real; }
       if (!id) return refuse('That game is full');
       this.links.set(id, link);
       for (const msg of waiting) link.send(JSON.stringify(msg));

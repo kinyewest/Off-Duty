@@ -52,7 +52,27 @@ export const SHOTGUN = {
   pellets: 8,
   spread: 0.055,
 };
-export const GUNS = { gun: GUN, shotgun: SHOTGUN };
+// Agnes sells these. You didn't hear it from me.
+export const TOMMY = {
+  mag: 30,
+  cooldown: 0.09,
+  reload: 2.4,
+  range: 60,
+  body: 15,
+  head: 32,
+  auto: true, // keeps going while you hold the button
+};
+export const GUNS = { gun: GUN, shotgun: SHOTGUN, tommy: TOMMY };
+
+// The boombox: it plays a song, and then it doesn't.
+export const BOOM = {
+  throw: 9.5, // how fast it leaves your hand
+  fuse: 3,
+  radius: 6.5,
+  damage: 130, // right next to it. It gets weaker the farther away you are
+  push: 12,
+  bounce: 0.38,
+};
 
 export const TASER = {
   range: 9,
@@ -83,7 +103,7 @@ export const COP = {
 };
 
 export const PED = {
-  count: 22,
+  count: 24, // not counting the ones who always hang around in the same spot
   hp: 70,
   walk: 1.35,
   run: 4.4,
@@ -114,6 +134,7 @@ export const CUFFS = {
 
 export const JAIL = {
   sentence: 180, // how long until they let you go on their own
+  extra: 60, // ...and how much longer if they found something on you that you shouldn't have
   morning: 25, // ...and how long you still have to sit there if you slept it off
   doorOpen: 12, // the cell door swings shut again after this
   rebuild: 100, // how long the hole in the wall stays after someone drives through it
@@ -167,6 +188,68 @@ export const CAR_STYLES = {
   van: { top: 0.84, accel: 0.8, grip: 0.9, mass: 1.45, roof: [1.78, -0.6, 2.08] },
 };
 
+// ---- Dale's ---------------------------------------------------------------------------
+// How much each drink does to you. The drunk meter goes up to 100.
+export const DRINKS = { beer: 14, whiskey: 24, cocktail: 32, regret: 58, water: -30 };
+export const BUZZ = {
+  fade: 0.2, // how much wears off every second
+  cutoff: 80, // Dale won't serve you anything stronger than water after this
+  wobble: 18, // from here on your aim, your feet and your steering start to go
+  aim: 0.11, // how far off your shots can go when it's really bad, in radians
+  driving: 40, // cops can tell when somebody this far gone is behind the wheel
+  puke: 72,
+  pukeEvery: [18, 40],
+  out: 100, // lights out
+  sleep: 4.5, // seconds
+  after: 48, // what's left in you when you wake up
+  food: 8, // eating something helps a bit
+  coffee: 15, // coffee helps more
+  hungover: 40, // go to bed with more than this in you, and the morning is going to hurt
+  headache: 100, // for this many seconds, or until you've had coffee or water
+  round: 40, // drinks for everybody in the bar
+};
+// What Kev and Donny sell. It's all made up, and it all comes with a catch.
+export const DRUGS = {
+  zoomies: { high: 38, seconds: 45, speed: 1.45, crash: 14, slow: 0.62 }, // very fast, and then very slow
+  moongum: { high: 34, seconds: 60, gravity: 0.3 },
+  numbskulls: { high: 44, seconds: 60, armor: 0.35, later: 0.4 }, // you feel this much right away, and some of the rest when it wears off
+};
+export const CUE = { reach: 2.1, damage: 22, cooldown: 0.65, snaps: 6 }; // it breaks after this many good hits
+
+// ---- Getting to know people -------------------------------------------------------------
+export const FRIENDS = {
+  levels: [20, 50, 100], // they know you, you're friends, you're best friends
+  best: 12, // saying just the right thing, and you get to say two things
+  okay: 5,
+  bad: -4,
+  gift: 12,
+  favorite: 30,
+  again: 60, // seconds until you can have another real talk with the same person
+  seconds: 14, // to pick what to say
+  deal: 0.8, // what friends pay
+  sale: 2, // for every time you buy something from them
+  round: 9, // for buying everybody a drink
+  hate: -30, // they won't even talk to you anymore
+  hurt: -45, robbed: -35, tased: -25, cuffed: -20, killed: -120,
+  favor: [15, 40], // best friends slip you some cash, once a day
+};
+
+// ---- The Knitting Circle ----------------------------------------------------------------
+export const MOB = {
+  time: 330, // seconds to get a job done
+  deliver: 90, collect: 80, zap: 130, car: 190, // what they pay
+  boombox: 1, couch: 2, tommy: 3, // how many jobs until Agnes trusts you with these
+  file: 400, // what it costs to make your police file disappear. Works even after a jailbreak
+  sight: 16, // how close a cop has to be to see what you're holding
+};
+
+export const SAVE = {
+  slots: 5,
+  every: 15, // seconds between saves
+  people: 40, // how many friends it remembers
+  version: 1, // goes up when old versions of the game can't read our saves anymore
+};
+
 // One for each player, so you can tell your friends apart: your shirt, your front door and your blanket.
 export const PLAYER_COLORS = ['#d8553f', '#3f86c4', '#e0b03a', '#53a05f', '#9458b5', '#e08bb0'];
 
@@ -191,6 +274,20 @@ export const ITEMS = {
   donuts: { name: 'Box of donuts', click: 'Click to eat, or bribe a cop' },
   scanner: { name: 'Police scanner' },
   cutters: { name: 'Bolt cutters' },
+  beer: { name: 'Beer', click: 'Click to drink it' },
+  whiskey: { name: 'Whiskey', click: 'Click to drink it' },
+  cocktail: { name: 'Tipsy Sunrise', click: 'Click to drink it' },
+  regret: { name: 'The Regret', click: 'Click to drink it, if you must' },
+  water: { name: 'Water', click: 'Click to drink it' },
+  darts: { name: 'Darts', click: 'Hold to aim, let go to throw' },
+  cue: { name: 'Pool cue', click: 'Click to swing it' },
+  // `hot` means you shouldn't let a cop see you with it
+  zoomies: { name: 'Zoomies', click: 'Click to take them', hot: true },
+  moongum: { name: 'Moon Gum', click: 'Click to chew it', hot: true },
+  numbskulls: { name: 'Numbskulls', click: 'Click to eat them', hot: true },
+  package: { name: 'Agnes\'s package', hot: true },
+  boombox: { name: 'Boombox', click: 'Click to throw it. Then run', hot: true },
+  tommy: { name: 'Tommy gun', hot: true },
 };
 
 export const STARTING_ITEMS = ['gun', 'taser', 'wallet', 'walkie', 'cuffs', 'cuffs'];

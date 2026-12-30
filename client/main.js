@@ -1,8 +1,12 @@
 // The game window: reads your keyboard and mouse, talks to the host, and draws what's going on.
-import { PLAYER, GUN, GUNS, TASER, TICK_RATE, CUFFS, DAY, UNIFORM, ITEMS, FOOD, MONEY } from '../shared/config.js';
+import { PLAYER, GUN, GUNS, TASER, TICK_RATE, CUFFS, DAY, UNIFORM, ITEMS, MONEY, DRINKS, DRUGS, CUE } from '../shared/config.js';
 import { buildCity, inBar, inBack, inStation, groundHeight, setCellDoor, setBackDoor, CELL, BACK_DOOR, DALE } from '../shared/city.js';
 import { FLATS, inHome } from '../shared/home.js';
 import { SHOPS, inStore } from '../shared/shops.js';
+import { hideout, inLaundry, lairAt } from '../shared/town.js';
+import { legs } from '../shared/buzz.js';
+import { DART } from '../shared/darts.js';
+import { POOL } from '../shared/pool.js';
 import { moveActor, rayCity, rayPerson, canSee } from '../shared/physics.js';
 import { Renderer } from './gl.js';
 import { skyAt } from './sky.js';
@@ -10,7 +14,10 @@ import { drawPerson, drawHands, drawItem, drawUniform } from './models.js';
 import { mat, copy, move, rotX, rotY, rotZ, scale, perspective, lerp, lerpAngle, clamp } from './math.js';
 import { startSound, setVolume, play, ambience } from './sound.js';
 import { setupCars, showroom, startCars, setRide, riding, driving, stopDriving, sitDown, tilt, seated, carOf, placeCars, driveCar, bumped, pushOut, aimAtCar, ownedCars, carMessages, poseCars, drawCars, hearCars, carHud, peekCars } from './cars.js';
-import { $, setupBag, drawSlots, resetBag, feed, big, drawStatus, drawRide, drawClock, drawRest, drawGoal, dayCard, prompt, hitMark, pain, pop, dollars, drawTags } from './ui.js';
+import { barMessages, clearBar, leaveTable, aimPool, stepPool, playPool, poolCamera, drawTable, drawDarts, dartTags, drawBooms, peekBar } from './bar.js';
+import { openSlots, closeSlots, slotsOpen } from './slots.js';
+import { tipsy, soberUp, drift, tilted, stretched, stumble, steering, drawBuzz } from './buzz.js';
+import { $, setupBag, drawSlots, resetBag, feed, big, blackout, drawStatus, drawRide, drawClock, drawJob, drawRest, drawGoal, dayCard, prompt, hitMark, pain, pop, dollars, drawTags } from './ui.js';
 import { setupShop, openShop, closeShop, shopping, shopKey } from './shop.js';
 import { busy, cuffing, cuffTarget, talkingTo, stopGames, startCuff, endCuff, drawCuffing, aimCuff, startPick, pressPick, startTalk, gameKey, stepGames, peek } from './games.js';
 
@@ -66,6 +73,7 @@ const EMPTY = { slots: [], sel: 0, cash: 0, card: 0, whose: '', debt: 0, frozen:
 let inv = EMPTY, status = null;
 let effects = [], bubbles = new Map(), aimed = null, left = false;
 const keys = new Set();
+let friends = new Map(), jobsDone = 0, records = {}, loves = []; // see server/friends.js and server/bar.js
 let shake = 0, links = [], strain = 0, cellOpen = false, doorSlide = 0, backOpen = false, backSwing = 0, lookedAt = 0, upAt = 0, dingAt = 0;
 const MENU_SKY = skyAt(18.3 * 60);
 setupCars({ city, send: (m) => send(m), burst: (...a) => burst(...a), hear: (x, z) => (me ? hear(x, z) : { d: 999, pan: 0 }), jolt: (hard) => { shake = Math.max(shake, Math.min(2, hard * 0.11)); } });
@@ -74,7 +82,7 @@ function newMe({ id, flat }) {
   return {
     id, flat, bedYaw: 0, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, grounded: true, tp: -1, crouch: 0, walk: 0,
     sel: 0, fireAt: 0, tazeAt: 0, reloadAt: 0, kick: 0, ads: 0, lower: 1, item: null, swayX: 0, swayY: 0, recoil: 0,
-    look: { shirt: '#d8553f', skin: '#e0ac7e' }, aiming: false, useAt: 0, use: 0, side: 0,
+    look: { shirt: '#d8553f', skin: '#e0ac7e' }, aiming: false, useAt: 0, use: 0, side: 0, low: 1, pull: 0, pulling: false,
   };
 }
 
@@ -85,7 +93,14 @@ async function api(path) {
   if (!res.ok) throw new Error(body.error || 'Something went wrong');
   return body;
 }
-async function start(how) {
+// Pick a save first, unless this copy of the game doesn't save anything
+async function choose(how) {
+  $('menuNote').textContent = '';
+  const { saves } = await api('/api/saves').catch(() => ({}));
+  if (!saves) return start(how);
+  openSlots(how === 'solo' ? 'Play solo' : 'Host for friends', saves, { play: (slot) => start(how, slot), erase: async (slot) => (await api(`/api/erase?slot=${slot}`)).saves });
+}
+async function start(how, slot = 0) {
   startSound();
   settings.name = $('name').value.trim();
   save();
@@ -94,8 +109,8 @@ async function start(how) {
   buttons.forEach((b) => { b.disabled = true; });
   try {
     let url = `ws://${location.host}/play`, code;
-    if (how === 'solo') await api('/api/solo');
-    if (how === 'host') { note('Opening your game to the Wi-Fi...'); code = (await api('/api/host')).code; }
+    if (how === 'solo') await api(`/api/solo?slot=${slot}`);
+    if (how === 'host') { note('Opening your game to the Wi-Fi...'); code = (await api(`/api/host?slot=${slot}`)).code; }
     if (how === 'join') {
       code = $('joinCode').value.trim();
       if (!/^\d{4}$/.test(code)) throw new Error('Type the 4-digit code your friend sees.');
@@ -152,7 +167,11 @@ function enter(m) {
   roster.clear(); bubbles.clear();
   snaps = []; clockGap = null; items = []; effects = []; status = null; left = false;
   links = []; strain = 0; upAt = 0; inv = EMPTY;
+  friends = new Map(); jobsDone = 0; records = {}; loves = [];
   stopGames();
+  clearBar();
+  soberUp();
+  blackout(null);
   dayCard(null);
   on.cell({ open: m.cell });
   on.back({ open: m.back });
@@ -166,10 +185,14 @@ function toMenu(text) {
   ws = null; me = null; status = null;
   keys.clear();
   stopGames();
+  leaveTable();
+  soberUp();
+  blackout(null);
   showroom();
   big(null);
   dayCard(null);
   setScreen('menu');
+  closeSlots();
   $('menu').hidden = false;
   $('hud').hidden = true;
   $('menuNote').textContent = text;
@@ -199,7 +222,7 @@ const on = {
     const gap = m.at - now();
     // Trust the quickest messages; slow ones just had a bad trip.
     clockGap = clockGap === null || Math.abs(gap - clockGap) > 0.5 ? gap : gap > clockGap ? lerp(clockGap, gap, 0.3) : lerp(clockGap, gap, 0.01);
-    snaps.push({ at: m.at, people: new Map(m.people.map((p) => [p[0], p])), cars: new Map(m.cars.map((c) => [c[0], c])) });
+    snaps.push({ at: m.at, people: new Map(m.people.map((p) => [p[0], p])), cars: new Map(m.cars.map((c) => [c[0], c])), booms: m.booms });
     if (snaps.length > 30) snaps.shift();
     items = m.items;
     links = m.links;
@@ -273,28 +296,74 @@ const on = {
     if (screen === 'shop') openShop(m, inv);
   },
   shopEnd() { leaveShop(); },
-  yum(m) { const p = at(m.id); if (p) play(m.what === 'coffee' ? 'drink' : 'eat', m.id === me.id ? null : hear(p.x, p.z), 0.7, 14); },
+  yum(m) { const p = at(m.id); if (p) play(m.what === 'coffee' || m.what in DRINKS ? 'drink' : m.what === 'zoomies' ? 'pills' : 'eat', m.id === me.id ? null : hear(p.x, p.z), 0.7, 14); },
+  // ---- Dale's, and the people you know. The rest is in bar.js
+  friends(m) { friends = new Map(m.list); jobsDone = m.jobs; },
+  heart(m) {
+    const p = people.get(m.id);
+    if (!p) return;
+    loves.push({ id: m.id, up: m.up, t: now() });
+    if (loves.length > 12) loves.shift();
+    play(m.up ? 'heart' : 'sad', hear(p.x, p.z), 0.5, 20);
+  },
+  board(m) { records = m.records; },
+  won(m) { const p = at(m.id); if (!p) return; play('win', m.id === me.id ? null : hear(p.x, p.z), 0.6, 20); for (const c of ['#ffc94d', '#ff5c8a', '#63d471', '#6db7ff']) burst([p.x, p.y + 2, p.z], c, 7, [0, 2, 0]); },
+  swing(m) {
+    const p = at(m.id), v = m.hit && at(m.hit);
+    if (p && m.id !== me.id) { play('whoosh', hear(p.x, p.z), 0.5, 15); p.swungAt = now(); }
+    if (!v) return;
+    play('thwack', hear(v.x, v.z), 0.9, 30);
+    if (m.id === me.id) { hitMark(false); shake = Math.max(shake, 0.35); }
+  },
+  broke(m) { const p = at(m.id); if (!p) return; play('snap', hear(p.x, p.z), 0.9, 25); burst([p.x - Math.sin(p.yaw) * 0.7, p.y + 1.2, p.z - Math.cos(p.yaw) * 0.7], '#d9b07a', 12); },
+  puke(m) {
+    const p = at(m.id);
+    play('puke', m.id === me.id ? null : hear(m.x, m.z), 0.8, 20);
+    effects.push({ kind: 'puddle', color: '#a8b84a', x: m.x, z: m.z, t: 0, life: 40 });
+    if (p) burst([p.x - Math.sin(p.yaw) * 0.3, p.y + (m.id === me.id ? eyeHeight() - 0.1 : 1.5), p.z - Math.cos(p.yaw) * 0.3], '#a8b84a', 16, [-Math.sin(p.yaw) * 2, 0, -Math.cos(p.yaw) * 2]);
+    if (m.id === me.id) shake = Math.max(shake, 0.8);
+  },
+  out(m) { stopGames(); closeBag(); leaveTable(); blackout('That was one too many.'); play('drop', null, 0.7); },
+  woke(m) { blackout(m.text, true); },
+  place(m) { play('door', null, 0.6); if (m.inside) feed(`You're in ${m.name}. Nobody will look for you here`); },
+  job(m) { if (m.id === me.id) play('win', null, 0.4); },
+  boom(m) {
+    const h = hear(m.x, m.z);
+    play('boom', h, 1.3, 150);
+    shake = Math.max(shake, clamp(2.3 - h.d / 14, 0, 2.2));
+    effects.push({ kind: 'blast', at: [m.x, m.y + 0.3, m.z], t: 0, life: 0.45 });
+    for (let i = 0; i < 26; i++) {
+      const a = Math.random() * 6.28, up = Math.random(), far = 1 + Math.random() * 3.2, flat = Math.sqrt(1 - up * up);
+      effects.push({ kind: 'puff', at: [m.x, m.y, m.z], to: [Math.cos(a) * flat * far, 0.3 + up * far, Math.sin(a) * flat * far], size: 0.8 + Math.random() * 1.7, t: 0, life: 0.8 + Math.random() * 1.3 });
+    }
+    burst([m.x, m.y + 0.3, m.z], '#33363f', 30, [0, 4, 0], 0.12);
+    burst([m.x, m.y + 0.3, m.z], '#ffb347', 18, [0, 5, 0], 0.04);
+  },
   // Time skipped ahead
   day(m) {
+    leaveTable();
+    blackout(null);
     stopGames();
     closeBag();
     bubbles.clear();
     effects = [];
     dayCard(m);
     upAt = now() + 1.8;
-    play(m.morning ? 'alarm' : 'punch', null, 0.6);
+    play(m.back ? 'door' : m.morning ? 'alarm' : 'punch', null, 0.6);
   },
   cuffStart(m) { const p = people.get(m.id); if (p) { closeBag(); startCuff(m, p, send); } },
   cuffEnd() { endCuff(); },
   click(m) { play('cuffs', hear(m.x, m.z), 0.7, 25); },
   pickStart(m) { closeBag(); startPick(m, send); },
-  talk(m) { closeBag(); startTalk(m, send); },
+  talk(m) { closeBag(); startTalk(m.chat ? { ...m, name: `${m.name}  ${hearts(m.name)}` } : m, send); },
   talkEnd() { stopGames(); },
   rip(m) { burst([m.x, m.y, m.z], '#b3202c', 26); play('hit', hear(m.x, m.z)); play('scream', hear(m.x, m.z)); if (m.id === me.id) { pain(); shake = 2; } },
-  died(m) { stopGames(); stopDriving(); status = { ...status, hp: 0, dead: PLAYER.respawn }; big('WASTED', `${m.by} got you. ${m.jail ? 'Back to your cell you go.' : 'Dale will patch you up.'}`); closeBag(); },
+  died(m) { stopGames(); leaveTable(); blackout(null); stopDriving(); status = { ...status, hp: 0, dead: PLAYER.respawn }; big('WASTED', `${m.by} got you. ${m.jail ? 'Back to your cell you go.' : 'Dale will patch you up.'}`); closeBag(); },
   busted(m) {
     play('cuffs'); play('busted');
     stopGames();
+    leaveTable();
+    blackout(null);
     big('BUSTED', `${m.by} took all your stuff and locked you up.`);
     closeBag();
     setTimeout(() => { if (!status?.dead) big(null); }, 2600);
@@ -302,16 +371,17 @@ const on = {
 };
 
 for (const [k, fn] of Object.entries(carMessages)) on[k] = (m) => fn(m, now());
+for (const [k, fn] of Object.entries(barMessages)) on[k] = (m) => fn(m, { t: now(), hear, at, me });
 
 function muzzle(p, mine) {
   const yaw = p.yaw, pitch = p.pitch || 0, eye = p.y + (mine ? eyeHeight() : 1.38);
   const f = [-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)];
-  const long = (mine ? me.item : p.pose) === 'shotgun' ? 0.42 : 0;
+  const long = { shotgun: 0.42, tommy: 0.3 }[mine ? me.item : p.pose] || 0;
   const side = mine ? 0.14 * (1 - me.ads) : 0.12, out = (mine ? 0.6 : 0.75) + long;
   return [p.x + f[0] * out + Math.cos(yaw) * side, eye + f[1] * out - (mine ? 0.09 : 0), p.z + f[2] * out - Math.sin(yaw) * side];
 }
 function muzzleFlash(p, weapon) {
-  effects.push({ kind: 'flash', at: p, color: weapon === 'taser' ? '#9fe8ff' : '#ffd27a', t: 0, life: 0.05, big: { gun: 1, shotgun: 1.8 }[weapon] || 0.5 });
+  effects.push({ kind: 'flash', at: p, color: weapon === 'taser' ? '#9fe8ff' : '#ffd27a', t: 0, life: 0.05, big: { gun: 1, shotgun: 1.8, tommy: 1.1 }[weapon] || 0.5 });
 }
 function burst(p, color, n, push = [0, 0, 0], big = 0) {
   for (let i = 0; i < n; i++) {
@@ -323,13 +393,16 @@ function burst(p, color, n, push = [0, 0, 0], big = 0) {
 }
 
 // ---- Controls ---------------------------------------------------------------------------
-$('solo').onclick = () => start('solo');
-$('host').onclick = () => start('host');
+$('solo').onclick = () => choose('solo');
+$('host').onclick = () => choose('host');
+$('slotsBack').onclick = closeSlots;
+addEventListener('keydown', (e) => { if (e.code === 'Escape' && !me && slotsOpen()) closeSlots(); });
 $('join').onclick = () => start('join');
 $('joinCode').onkeydown = (e) => { if (e.key === 'Enter') start('join'); };
 $('resume').onclick = () => { if (me) setScreen('play'); else showSettings(false); };
 $('settings').onclick = () => showSettings(true);
 $('leave').onclick = () => { left = true; ws?.close(); };
+for (const id of ['solo', 'host', 'join', 'settings']) $(id).disabled = false; // everything's loaded
 setupBag((a, b) => send({ t: 'swap', a, b }));
 setupShop((m) => send(m), () => leaveShop());
 
@@ -361,6 +434,7 @@ function grabMouse(until) {
   Promise.resolve($('view').requestPointerLock()).catch(() => { if (now() < until) setTimeout(grabMouse, 150, until); });
 }
 const mouse = { fire: false, aim: false, fresh: false };
+const atTable = () => status?.hold === 'pool'; // playing pool
 let escHeld = false;
 const locked = () => debug || !!document.pointerLockElement;
 const closeBag = () => { if (screen === 'bag' || screen === 'shop') setScreen('play'); };
@@ -371,7 +445,7 @@ addEventListener('blur', () => { keys.clear(); mouse.fire = mouse.aim = escHeld 
 addEventListener('keydown', (e) => {
   if (screen === 'menu' && e.code === 'Escape') showSettings(false);
   if (screen === 'menu' || !me) return;
-  if (e.code === 'KeyI' && !e.repeat) { if (screen === 'play' && !status?.dead) setScreen('bag'); else if (screen === 'bag') setScreen('play'); return; }
+  if (e.code === 'KeyI' && !e.repeat) { if (screen === 'play' && !status?.dead && !atTable()) setScreen('bag'); else if (screen === 'bag') setScreen('play'); return; }
   if (e.code === 'Escape') { if (e.repeat) return; if (screen === 'play') setScreen('pause'); else escHeld = true; return; }
   if (screen === 'shop') {
     if (!/^F\d/.test(e.code)) e.preventDefault();
@@ -383,6 +457,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyE' && status?.rest && !e.repeat) { send({ t: 'rise' }); return; }
   if (e.code === 'Space' && status?.hold === 'cuff' && !e.repeat) { e.preventDefault(); send({ t: 'struggle' }); return; }
   if (busy()) { e.preventDefault(); if (!e.repeat) gameKey(e.code); return; }
+  if (atTable()) { e.preventDefault(); if (e.code === 'KeyE' && !e.repeat) send({ t: 'poolLeave' }); return; }
   if (['Space', 'Tab', 'KeyS', 'KeyF', 'KeyR', 'KeyD'].includes(e.code) || e.ctrlKey) e.preventDefault();
   if (e.repeat) return;
   keys.add(e.code);
@@ -410,7 +485,8 @@ addEventListener('mouseup', (e) => { if (e.button === 0) mouse.fire = false; if 
 addEventListener('mousemove', (e) => {
   if (screen !== 'play' || !locked() || !me || status?.dead || talkingTo()) return;
   if (cuffing()) { aimCuff(e.movementX * settings.sens, e.movementY * settings.sens); return; }
-  const k = 0.0022 * settings.sens * (1 - me.ads * 0.4);
+  if (atTable()) { aimPool(e.movementX * settings.sens, e.movementY * settings.sens, mouse.aim); return; }
+  const k = 0.0022 * settings.sens * (1 - me.ads * 0.4) * (1 - me.pull * 0.55);
   lookedAt = now();
   me.yaw -= e.movementX * k;
   me.pitch = clamp(me.pitch - e.movementY * k, -1.5, 1.5);
@@ -420,8 +496,9 @@ addEventListener('mousemove', (e) => {
 addEventListener('wheel', (e) => { if (screen === 'play' && me) pick((me.sel + (e.deltaY > 0 ? 1 : 2)) % 3); }, { passive: true });
 
 function pick(slot) {
-  if (slot === me.sel || busy()) return;
+  if (slot === me.sel || busy() || atTable()) return;
   me.sel = slot;
+  me.pulling = false;
   me.reloadAt = me.use = 0;
   me.lower = 1;
   send({ t: 'select', slot });
@@ -442,13 +519,34 @@ const facing = () => [-Math.sin(me.yaw) * Math.cos(me.pitch), Math.sin(me.pitch)
 function tryFire(t) {
   const it = inv.slots[me.sel], fresh = mouse.fresh;
   mouse.fresh = false;
+  // Darts go when you let go of the button
+  if (it?.type === 'darts' && !riding()) {
+    if (mouse.fire && !me.pulling) me.pulling = t >= me.useAt;
+    if ((mouse.fire || !me.pulling) && !(fresh && !mouse.fire)) return;
+    me.pulling = false;
+    if (t < me.useAt || status.cuff?.hands === 2) return;
+    me.useAt = t + DART.cooldown + 0.05;
+    me.use = 1;
+    const d = facing(), wild = (1 - me.pull) * 0.05; // throw it without taking your time, and it goes wherever it likes
+    send({ t: 'fire', d: d.map((v) => v + (Math.random() - 0.5) * 2 * wild) });
+    play('whoosh', null, 0.25);
+    return;
+  }
+  me.pulling = false;
   if (!mouse.fire && !fresh) return;
   if (!it || stopped() || me.reloadAt || status.cuff?.hands === 2 || driving()) return;
   const gun = GUNS[it.type];
   if (gun) {
-    if (!fresh || t < me.fireAt) return;
-    if (it.ammo <= 0) { play('dry'); reload(); return; }
-    me.fireAt = t + gun.cooldown;
+    if ((!fresh && !gun.auto) || t < me.fireAt) return;
+    if (it.ammo <= 0) { if (fresh) play('dry'); reload(); return; }
+    me.fireAt = (t - me.fireAt < 0.03 ? me.fireAt : t) + gun.cooldown;
+  } else if (['cue', 'boombox'].includes(it.type)) {
+    if (!fresh || t < me.useAt || riding()) return;
+    me.useAt = t + CUE.cooldown;
+    me.use = 1;
+    send({ t: 'fire', d: facing() });
+    play('whoosh', null, 0.6);
+    return;
   } else if (ITEMS[it.type].click) {
     // Eating, drinking, dropping a twenty
     if (!fresh || t < me.useAt) return;
@@ -467,7 +565,8 @@ function tryFire(t) {
   play(it.type, null, 0.8);
   muzzleFlash(muzzle(me, true), it.type);
   me.kick = 1;
-  if (gun) me.recoil += it.type === 'shotgun' ? 0.07 : 0.02;
+  if (gun) me.recoil += { shotgun: 0.07, tommy: 0.011 }[it.type] || 0.02;
+  if (gun?.auto) me.yaw += (Math.random() - 0.5) * 0.012;
   if (it.type === 'shotgun') shake = Math.max(shake, 0.5);
 }
 
@@ -482,7 +581,7 @@ function control(dt) {
   const crouching = !riding() && (k('KeyC') || k('ControlLeft'));
   if (riding()) {
     if (driving()) {
-      const input = status?.dead || status?.stun > 0 ? null : { gas: k('KeyW') - k('KeyS'), steer: k('KeyA') - k('KeyD'), hand: !!k('Space') };
+      const input = status?.dead || status?.stun > 0 ? null : { gas: k('KeyW') - k('KeyS'), steer: steering(k('KeyA') - k('KeyD'), t, dt), hand: !!k('Space') };
       driveCar(input, !!k('KeyH'), dt, t, t + (clockGap || 0));
     }
     poseCars(dt, t);
@@ -500,8 +599,10 @@ function control(dt) {
   if (status?.rest) { me.vx = me.vy = me.vz = 0; finishMove(dt, t, false, 0); return; }
   me.crouch = lerp(me.crouch, crouching, 1 - Math.exp(-14 * dt));
   if (me.flying && me.grounded && me.vy <= 0 && Math.hypot(me.vx, me.vz) < 1) me.flying = false;
-  const sprinting = !crouching && k('ShiftLeft') && fz < 0 && !mouse.aim;
-  const speed = (crouching ? PLAYER.crouch : sprinting ? PLAYER.sprint : PLAYER.walk) * (status?.rush > 0 ? FOOD.rush : 1);
+  const sprinting = !crouching && k('ShiftLeft') && fz < 0 && !mouse.aim && !(status?.head > 0);
+  const speed = (crouching ? PLAYER.crouch : sprinting ? PLAYER.sprint : PLAYER.walk) * legs(status || {}) * (1 - tipsy() * 0.22);
+  if (fx || fz) fx += stumble(t); // a few drinks in, straight ahead isn't
+  me.low = status?.trip?.moongum ? DRUGS.moongum.gravity : 1;
   const s = Math.sin(me.yaw), c = Math.cos(me.yaw), grip = 1 - Math.exp(-(me.flying ? (me.grounded ? 5 : 0.3) : me.grounded ? 14 : 3) * dt);
   me.vx = lerp(me.vx, (fx * c + fz * s) * speed, grip);
   me.vz = lerp(me.vz, (fz * c - fx * s) * speed, grip);
@@ -529,12 +630,21 @@ function control(dt) {
 
 // The part that's the same on foot and in a car: shooting, whatever's in your hands, and telling the host.
 function finishMove(dt, t, free, crouching) {
-  if (free) tryFire(t); else mouse.fresh = false;
+  const [side, up] = drift(t, dt, status || {}, me.pull);
+  if (free) { me.yaw += side; me.pitch = clamp(me.pitch + up, -1.5, 1.5); }
+  me.pull = lerp(me.pull, me.pulling ? 1 : 0, 1 - Math.exp(-11 * dt));
+  if (atTable()) { playPool(dt, t, me, screen === 'play' ? mouse : {}, send, [side, up]); mouse.fresh = false; } else leaveTable();
+  if (free) tryFire(t); else { mouse.fresh = false; me.pulling = false; }
   const it = inv.slots[me.sel], gun = GUNS[it?.type];
   if (me.reloadAt && t > me.reloadAt + reloadTime()) me.reloadAt = 0;
   if (stopped() || !gun) me.reloadAt = 0;
-  const chewing = me.use > 0 && ITEMS[me.item]?.click; // finish your bite before it's gone
-  if (me.item !== (it?.type || null) && !chewing) { me.item = it?.type || null; me.lower = 1; }
+  const chewing = me.use > 0.35 && ITEMS[me.item]?.click; // finish your bite before it's gone
+  if (me.item !== (it?.type || null) && !chewing) {
+    if (me.sel === me.had) me.fireAt = Math.max(me.fireAt, t + 0.5); // your gun just came back into your hand. Don't shoot Dale
+    me.had = me.sel;
+    me.item = it?.type || null;
+    me.lower = 1;
+  }
   me.lower = Math.max(0, me.lower - dt * 4);
   me.kick = Math.max(0, me.kick - dt * (me.item === 'shotgun' ? 3.6 : 9));
   me.use = Math.max(0, me.use - dt * 3);
@@ -611,12 +721,18 @@ function placePeople({ a, b, k }, dt) {
 
 const morning = () => status.clock < DAY.work;
 // Dale opens up for you, or to let you in with a friend who's already hiding there
+const level = (name) => friends.get(name) || 0, hearts = (name) => (level(name) < 0 ? '' : '♥'.repeat(level(name)) + '♡'.repeat(3 - level(name)));
 const needsHiding = () => !inBack(me.x, me.z) && (status.wanted > 0 || [...people.values()].some((p) => p.card.kind === 'player' && p.shown && p.pose !== 'dead' && inBack(p.x, p.z)));
 function spotText(s) {
   if (s.kind === 'bed') return s.flat !== me.flat || morning() ? '' : 'Go to sleep';
-  if (s.kind === 'cot') return !morning() ? 'Sleep here' : status.wanted >= 3 ? 'Sleep until tonight' : '';
+  if (s.kind === 'cot' || s.kind === 'couch') return !morning() ? 'Sleep here' : status.wanted >= 3 ? 'Sleep until tonight' : '';
+  if (s.kind === 'exit') return 'Go outside';
+  if (s.kind === 'hideout') { const h = hideout(s.lair); return (h.jobs ? jobsDone >= h.jobs : level(h.who[0]) > 1) ? `Go inside. ${h.who[0]} won't mind` : h.jobs ? 'Try the basement door' : 'Knock on the door'; }
   if (s.kind === 'bunk') return !status.jail ? '' : morning() ? 'Sleep until tonight' : 'Sleep until morning';
   if (status.cuff?.hands === 2) return '';
+  if (s.kind === 'pool') return `Play pool${records.pool ? ` (${records.pool.name}'s record: ${records.pool.shots} shots)` : ''}`;
+  if (s.kind === 'darts') return me.item === 'darts' ? '' : `${inv.slots.some((i) => i?.type === 'darts') ? 'Get your darts back' : 'Take three darts'}${records.darts ? ` (${records.darts.name}'s record: ${records.darts.points})` : ''}`;
+  if (s.kind === 'rack') return inv.slots.some((i) => i?.type === 'cue') ? 'Put the pool cue back' : 'Take a pool cue';
   if (s.kind === 'uniform') return s.flat !== me.flat ? '' : status.uniform ? 'Take off your uniform' : 'Put on your uniform';
   if (s.kind === 'work') return morning() ? 'Clock in' : '';
   if (s.kind === 'backdoor') return backOpen ? '' : inBack(me.x, me.z) ? 'Open the door' : 'Try the door';
@@ -649,8 +765,9 @@ function carText(c) {
   return c.hp > 0 ? `Drive ${what}` : `Get in ${what} (it's wrecked)`;
 }
 function personText(id, p) {
-  const name = p.card.name;
-  if (p.card.shop) return status.cuff?.hands === 2 || p.pose || p.crouch ? '' : SHOPS[p.card.shop].verb;
+  const name = p.card.name, s = SHOPS[p.card.shop];
+  if (s) return status.cuff?.hands === 2 || (p.pose && p.pose !== 'sit') || p.crouch ? '' : s.street && level(name) > 0 ? `Buy something from ${name} ${hearts(name)}` : s.street ? `${s.verb} ${hearts(name)}` : s.verb;
+  if (status.job?.id === id && p.pose !== 'stun' && status.job.kind !== 'zap') return status.job.kind === 'deliver' ? `Give ${name} the package` : `Ask ${name} for Agnes's money`;
   if (status.cuff?.hands !== 2) {
     if (status.leash) return status.leash === id ? `Let go of ${name}` : p.cuff ? '' : `Cuff them to ${name}`;
     if (p.cuff && inv.slots.some((i) => i?.type === 'key' && i.cuff === p.cuff)) return `Uncuff ${name}`;
@@ -658,7 +775,15 @@ function personText(id, p) {
     if (inv.slots[me.sel]?.type === 'cuffs') return `Cuff ${name}`;
   }
   if (p.card.kind === 'dale' && !backOpen && needsHiding()) return 'Ask Dale to hide you';
-  return p.card.kind === 'player' || p.pose === 'stun' ? '' : `Talk to ${name} (${p.card.job})`;
+  if (p.card.kind === 'dale' && !morning() && status.cuff?.hands !== 2) return 'Order a drink';
+  if (level(name) < 0) return `${name} doesn't want to talk to you`;
+  return p.card.kind === 'player' || p.pose === 'stun' ? '' : `Talk to ${name} (${p.card.job})${p.card.kind === 'ped' ? ` ${hearts(name)}` : ''}`;
+}
+
+// The pool table is big, so looking at any part of it counts
+function onTable(o, d) {
+  const far = d[1] < -0.05 ? (POOL.y - o[1]) / d[1] : 2;
+  return { x: clamp(o[0] + d[0] * far, POOL.x0, POOL.x1), y: POOL.y, z: clamp(o[2] + d[2] * far, POOL.z0, POOL.z1) };
 }
 
 // What are you looking at that E would do something to?
@@ -676,10 +801,10 @@ function look() {
   if (!best) {
     let closest = Infinity;
     for (const s of city.spots) {
-      const v = [s.x - o[0], s.y - o[1], s.z - o[2]], l = Math.hypot(...v);
+      const at = s.kind === 'pool' ? onTable(o, d) : s, v = [at.x - o[0], at.y - o[1], at.z - o[2]], l = Math.hypot(...v);
       if (l > PLAYER.reach || l > wall + 0.6) continue;
       // How far past the middle of it you're looking. Beds are big and low, so those are easier.
-      const ahead = v[0] * d[0] + v[1] * d[1] + v[2] * d[2], miss = Math.sqrt(Math.max(0, l * l - ahead * ahead)) - (['bed', 'cot', 'bunk'].includes(s.kind) ? 0.4 : 0);
+      const ahead = v[0] * d[0] + v[1] * d[1] + v[2] * d[2], miss = Math.sqrt(Math.max(0, l * l - ahead * ahead)) - (['bed', 'cot', 'bunk', 'couch'].includes(s.kind) ? 0.4 : 0);
       if (ahead <= 0 || miss > Math.max(0.5, l * 0.51) || miss >= closest) continue;
       const text = spotText(s);
       if (text) { closest = miss; best = { id: s.id, text }; }
@@ -717,6 +842,8 @@ function canRob(o, d) {
 
 // Where the game sends you next, and what it says about it
 function goal() {
+  const lair = lairAt(me.x, me.z);
+  if (lair) return status.wanted < 3 ? null : { text: morning() ? 'Lie low. You can sleep until tonight' : 'You\'re safe in here. Get some sleep', name: 'Somewhere to sleep', ...lair.room.beds[0], y: 1.2 };
   const spot = (id) => city.spots.find((s) => s.id === id);
   switch (status.goal) {
     case 'uniform': return { text: 'Put on your uniform', name: 'Your uniform', ...FLATS[me.flat].closet, y: 1.95 };
@@ -728,6 +855,14 @@ function goal() {
       return { text: 'Ask Dale to hide you', name: 'Dale', ...DALE, y: 2.3 };
     default: return null;
   }
+}
+
+// Where Agnes sent you
+function errand(t) {
+  const { job } = status, p = job && people.get(job.id);
+  if (!job?.at || status.rest || t < upAt || screen === 'bag' || screen === 'shop' || lairAt(me.x, me.z)) return null;
+  const [x, z] = p?.shown ? [p.x, p.z] : job.at;
+  return { name: p ? p.card.name : 'Bring it here', x, y: 2.35, z, d: Math.hypot(x - me.x, z - me.z) };
 }
 
 function drawEffects(dt) {
@@ -769,7 +904,13 @@ function drawEffects(dt) {
     }
     if (e.kind === 'puddle') {
       const s = 0.95 * Math.min(1, e.t / 1.5);
-      gfx.add('cyl', scale(move(mat(), e.x, groundHeight(e.x, e.z) + 0.022, e.z), s, 0.012, s * 0.8), '#e6cf3f');
+      gfx.add('cyl', scale(move(mat(), e.x, groundHeight(e.x, e.z) + 0.022, e.z), s, 0.012, s * 0.8), e.color || '#e6cf3f');
+    }
+    if (e.kind === 'blast') gfx.flash(...e.at, [9 * (1 - k), 5.2 * (1 - k), 2.2 * (1 - k)], 26);
+    if (e.kind === 'puff') {
+      const out = 1 - (1 - k) ** 3, s = e.size * Math.sin(Math.min(1, 0.12 + k) * Math.PI) ** 0.7;
+      const [color, glow] = k < 0.12 ? ['#fff3c4', 4] : k < 0.3 ? ['#ffb13d', 2.4] : k < 0.5 ? ['#e0532a', 1.1] : ['#7d7888', 0.05];
+      if (s > 0.02) gfx.add('puff', scale(rotY(move(mat(), e.at[0] + e.to[0] * out, e.at[1] + e.to[1] * out + k * 0.6, e.at[2] + e.to[2] * out), e.size * 9 + k), s, s, s), color, glow);
     }
   }
 }
@@ -814,7 +955,7 @@ function drawPlaces(dt) {
 // Cops on the night shift carry flashlights, so you can see them coming
 function flashlights(dark) {
   const cops = [...people.values()].filter((p) => p.shown && p.card.kind === 'cop').map((p) => ({ p, d: Math.hypot(p.x - me.x, p.z - me.z) }));
-  for (const { p } of cops) p.torch = dark && !p.pose && !p.car && !inBar(p.x, p.z) && !inStation(p.x, p.z) && !inStore(p.x, p.z);
+  for (const { p } of cops) p.torch = dark && !p.pose && !p.car && !inBar(p.x, p.z) && !inStation(p.x, p.z) && !inStore(p.x, p.z) && !inLaundry(p.x, p.z);
   for (const { p } of cops.filter(({ p, d }) => p.torch && d < 45).sort((a, b) => a.d - b.d).slice(0, 4)) {
     const f = [-Math.sin(p.yaw), -Math.cos(p.yaw)];
     for (const [far, up, bright, size] of [[2.2, 0.7, 0.9, 4], [5, 0.9, 0.6, 5.5]]) gfx.flash(p.x + f[0] * far, p.y + up, p.z + f[1] * far, [bright, bright * 0.92, bright * 0.7], size);
@@ -832,27 +973,30 @@ function frame(ms) {
     // Behind the menu: a slow look at Dale's from across the street
     spinner += dt;
     const camera = rotX(rotY(move(mat(), 3.5 + Math.sin(spinner * 0.12) * 4, 2.5, 34), 0.28 + Math.sin(spinner * 0.12) * 0.1), 0.05);
+    const projection = perspective(0.95, aspect, 0.08, 220);
     gfx.sky = MENU_SKY;
     ambience({ playing: false });
     poseCars(dt, t);
+    gfx.look(camera, projection);
     drawCars(gfx, t, dt, [camera[12], camera[13], camera[14]]);
     hearCars(t);
-    gfx.draw({ camera, projection: perspective(0.95, aspect, 0.08, 220) });
+    gfx.draw({ camera, projection });
     return;
   }
   const moment = between();
   if (moment) placeCars(moment.a, moment.b, moment.k, dt, t);
   control(dt);
   if (moment) placePeople(moment, dt);
+  stepPool(dt, hear);
   stepGames(dt);
   const cop = people.get(talkingTo() || shopping()?.npc);
   // Whoever you're buying from has better things to do now, or you got pushed away
-  if (screen === 'shop' && (!cop?.shown || cop.pose || status.dead || status.stun > 0 || status.hold || Math.hypot(cop.x - me.x, cop.z - me.z) > 4.6)) leaveShop();
+  if (screen === 'shop' && (!cop?.shown || (cop.pose && cop.pose !== 'sit') || status.dead || status.stun > 0 || status.hold || Math.hypot(cop.x - me.x, cop.z - me.z) > 4.6)) leaveShop();
   if (cop?.shown) {
     // Look at whoever is talking to you
     const k = 1 - Math.exp(-9 * dt), dx = cop.x - me.x, dz = cop.z - me.z;
     me.yaw = lerpAngle(me.yaw, Math.atan2(-dx, -dz), k);
-    me.pitch = lerp(me.pitch, -0.12, k);
+    me.pitch = lerp(me.pitch, cop.pose === 'sit' ? -0.4 : -0.12, k);
   }
   look();
   gfx.sky = skyAt(status.clock);
@@ -870,7 +1014,17 @@ function frame(ms) {
   const camera = move(mat(), me.x + Math.sin(me.bedYaw) * pillow, me.y + me.eyeNow + Math.abs(Math.sin(me.walk)) * 0.045 * bob, me.z + Math.cos(me.bedYaw) * pillow);
   rotY(camera, me.yaw + Math.sin(t * 41) * 0.012 * shake);
   rotX(camera, me.pitch + lean.pitch + Math.sin(t * 53) * 0.012 * shake);
-  rotZ(camera, (dead ? (inCar ? 0.5 : 1.1) : 0) + lean.roll + Math.sin(t * 37) * 0.02 * shake);
+  rotZ(camera, (dead ? (inCar ? 0.5 : 1.1) : 0) + lean.roll + tilted(t) + Math.sin(t * 37) * 0.02 * shake);
+  const playing = atTable() && !dead;
+  if (playing) camera.set(poolCamera(tilted(t)));
+  const hud = carHud();
+  me.wide = lerp(me.wide || 0, inCar ? Math.min(1, hud.mph / 55) : 0, 1 - Math.exp(-4 * dt)); // speed makes everything look wider
+  const fast = me.fast = lerp(me.fast || 0, status.trip.zoomies ? Math.min(1, pace / 6) : 0, 1 - Math.exp(-5 * dt));
+  const fov = playing ? 0.95 + stretched(t) * 0.5 : lerp(lerp(1.22 + me.wide * 0.2 + fast * 0.28 + stretched(t), { shotgun: 1.02, tommy: 1 }[me.item] || 0.85, me.ads), 0.72, me.pull), lens = perspective(fov, aspect, 0.06, 220);
+  // Whoever you're buying from stands next to the list of things they sell, not behind it
+  me.side = lerp(me.side, screen === 'shop' && innerWidth > 900 ? 0.36 : 0, 1 - Math.exp(-9 * dt));
+  lens[8] = me.side;
+  gfx.look(camera, lens);
   drawCars(gfx, t, dt, [camera[12], camera[13], camera[14]]);
   if (inCar) {
     // Your own arms and legs
@@ -882,8 +1036,8 @@ function frame(ms) {
   const tags = [];
   for (const [id, p] of people) {
     if (!p.shown) continue;
-    drawPerson(gfx, { ...p, id, t, hideArms: cuffTarget() === id });
-    const top = p.y + (['dead', 'stun', 'sleep'].includes(p.pose) ? 0.8 : 2.05);
+    if (gfx.sees(p.x, p.y + 0.9, p.z, 1.5, 2)) drawPerson(gfx, { ...p, id, t, hideArms: cuffTarget() === id });
+    const top = p.y + (['dead', 'stun', 'sleep'].includes(p.pose) ? 0.8 : p.pose === 'sit' ? 1.6 : 2.05);
     const d = Math.hypot(p.x - me.x, p.z - me.z), b = bubbles.get(id);
     // You can only read what people say if you see them. In Dale's back room you can hear the bar through the wall.
     if (b && b.until > t && d < 26 && ((d < 14 && inBack(me.x, me.z)) || canSee(me.x, me.y + me.eyeNow, me.z, p.x, p.y + 1.7, p.z, city.solids))) tags.push({ key: `b${id}`, kind: 'bubble', who: p.card.kind === 'player' ? '' : p.card.name, text: b.text, x: p.x, y: top, z: p.z });
@@ -891,6 +1045,9 @@ function frame(ms) {
     if (p.card.kind === 'player') tags.push({ key: `n${id}`, kind: 'name', text: p.pose === 'sleep' ? `${p.card.name} · zzz` : p.card.name, x: p.x, y: top, z: p.z });
   }
   for (const [id, b] of bubbles) if (b.until < t) bubbles.delete(id);
+  loves = loves.filter((l) => t - l.t < 1.3);
+  loves.forEach((l) => { const p = people.get(l.id); if (p?.shown) tags.push({ key: `h${l.t}${l.id}`, kind: l.up ? 'heart' : 'heart broken', text: l.up ? '♥' : '♥', x: p.x, y: p.y + 2.25 + (t - l.t) * 0.45, z: p.z }); });
+  tags.push(...(inBar(me.x, me.z) ? dartTags(t, me) : []));
   for (const c of ownedCars()) {
     if (inCar?.car === c.id || Math.hypot(c.x - me.x, c.z - me.z) > (c.own === myName() ? 80 : 14)) continue;
     const what = theCar(c);
@@ -905,8 +1062,11 @@ function frame(ms) {
   drawEffects(dt);
   drawCuffs(dt);
   drawPlaces(dt);
+  if (Math.hypot(me.x - 2, me.z - 13) < 30) { drawTable(gfx, me, playing, t); }
+  drawDarts(gfx, t, dt, at);
+  if (moment) drawBooms(gfx, moment.a, moment.b, moment.k, t);
 
-  const hands = !dead && !lying && status.stun <= 0 && !(inCar && inCar.seat === 0) && (cuffing() || (status.cuff?.hands !== 2 && status.hold !== 'cuff'));
+  const hands = !dead && !lying && !playing && status.stun <= 0 && !(inCar && inCar.seat === 0) && (cuffing() || (status.cuff?.hands !== 2 && status.hold !== 'cuff'));
   if (hands && cuffing()) {
     gfx.target = gfx.hands;
     drawCuffing(gfx, camera, t, dt, mouse.fire, me.look.skin);
@@ -914,36 +1074,33 @@ function frame(ms) {
   } else if (hands) {
     gfx.target = gfx.hands;
     drawHands(gfx, camera, {
-      item: me.item, look: me.look, ads: me.ads, kick: me.kick, lower: Math.max(me.lower, Math.min(1, me.side * 4)), use: Math.sin(me.use * Math.PI), ready: t > me.tazeAt,
+      item: me.item, look: me.look, ads: me.ads, kick: me.kick, pull: me.pull, lower: Math.max(me.lower, Math.min(1, me.side * 4)), use: Math.sin(me.use * Math.PI), ready: t > me.tazeAt,
       reload: me.reloadAt ? clamp((t - me.reloadAt) / reloadTime(), 0, 1) : 0, lost: status.lost,
       swayX: me.swayX * (1 - me.ads * 0.7) + Math.sin(me.walk) * 0.009 * bob * (1 - me.ads),
       swayY: me.swayY * (1 - me.ads * 0.7) - Math.abs(Math.cos(me.walk)) * 0.011 * bob * (1 - me.ads) + Math.sin(t * 1.6) * 0.0016,
     });
     gfx.target = gfx.moving;
   }
-  const hud = carHud();
-  me.wide = lerp(me.wide || 0, inCar ? Math.min(1, hud.mph / 55) : 0, 1 - Math.exp(-4 * dt)); // speed makes everything look wider
-  const fov = lerp(1.22 + me.wide * 0.2, me.item === 'shotgun' ? 1.02 : 0.85, me.ads), lens = perspective(fov, aspect, 0.06, 220);
-  // Whoever you're buying from stands next to the list of things they sell, not behind it
-  me.side = lerp(me.side, screen === 'shop' && innerWidth > 900 ? 0.36 : 0, 1 - Math.exp(-9 * dt));
-  lens[8] = me.side;
   const vp = gfx.draw({
     camera, projection: lens,
     handProjection: hands ? perspective(lerp(0.96, 0.8, me.ads), aspect, 0.01, 5) : null,
   });
   drawTags(tags, vp);
   drawStatus(status, inCar?.seat === 0 || screen === 'shop' ? null : inv.slots[me.sel], me.tazeAt - t, inv, strain, [...people.values()].filter((p) => p.shown && p.card.kind === 'cop' && p.pose !== 'dead').length);
-  drawRide(hud, !!GUNS[me.item], screen === 'shop');
+  drawRide(hud, !!GUNS[me.item], screen === 'shop', playing);
+  drawBuzz(status, t);
+  drawJob(status.job);
   const next = goal();
   drawClock(status, next?.text, !morning() && status.clock > DAY.end - 30 || morning() && status.clock > DAY.work - 30);
   drawRest(status.rest);
   drawGoal(next && !status.rest && screen !== 'bag' && screen !== 'shop' && t > upAt ? { ...next, d: Math.hypot(next.x - me.x, next.z - me.z) } : null, vp);
+  drawGoal(errand(t), vp, 'job');
   hearCars(t);
-  const aimer = (GUNS[me.item] || me.item === 'taser') && inCar?.seat !== 0;
+  const aimer = (GUNS[me.item] || me.item === 'taser' || (me.item === 'darts' && me.pull > 0.4)) && inCar?.seat !== 0;
   $('cross').className = aimer ? '' : 'dot';
-  $('cross').style.setProperty('--gap', `${(me.item === 'shotgun' ? 15 : 4) + pace * 1.6 + me.kick * 8}px`);
-  $('cross').style.opacity = me.ads > 0.6 || dead || busy() || screen === 'shop' ? 0 : 0.9;
-  const hour = (status.clock / 60) % 24, indoors = inBar(me.x, me.z) || inStation(me.x, me.z) || inHome(me.x, me.z) || inStore(me.x, me.z);
+  $('cross').style.setProperty('--gap', `${({ shotgun: 15, tommy: 7 }[me.item] || 4) + pace * 1.6 + me.kick * 8}px`);
+  $('cross').style.opacity = me.ads > 0.6 || dead || playing || busy() || screen === 'shop' ? 0 : 0.9;
+  const hour = (status.clock / 60) % 24, indoors = inBar(me.x, me.z) || inStation(me.x, me.z) || inHome(me.x, me.z) || inStore(me.x, me.z) || inLaundry(me.x, me.z) || !!lairAt(me.x, me.z);
   ambience({
     playing: true, inside: inBar(me.x, me.z), barDistance: Math.hypot(me.x + 2, me.z - 14) - 8, hot: status.hot,
     nature: hour > 5 && hour < 12 ? 'birds' : hour > 20 || hour < 5 ? 'crickets' : '', muffled: indoors,
@@ -951,4 +1108,4 @@ function frame(ms) {
 }
 requestAnimationFrame(frame);
 
-if (debug) window.offduty = { get me() { return me; }, get status() { return status; }, get inv() { return inv; }, get items() { return items; }, people: () => people, get aimed() { return aimed; }, get code() { return $('code').querySelector('b')?.textContent; }, copy, gfx, peek, get strain() { return strain; }, get links() { return links; }, cars: peekCars, roster: () => roster, goal: () => (me && status ? goal() : null), get backOpen() { return backOpen; }, get screen() { return screen; }, shop: shopping, city };
+if (debug) window.offduty = { get me() { return me; }, get status() { return status; }, get inv() { return inv; }, get items() { return items; }, people: () => people, get aimed() { return aimed; }, get code() { return $('code').querySelector('b')?.textContent; }, copy, gfx, peek, get strain() { return strain; }, get links() { return links; }, cars: peekCars, roster: () => roster, goal: () => (me && status ? goal() : null), get backOpen() { return backOpen; }, get screen() { return screen; }, shop: shopping, city, bar: peekBar, get friends() { return friends; }, get records() { return records; }, tipsy };

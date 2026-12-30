@@ -1,6 +1,7 @@
 // The stores in Tipsy City: where they are, who runs them, and what they sell.
 //
-// `card` means they take your credit card. The sketchy ones only want cash.
+// `card` means they take your credit card. The sketchy ones only want cash, and the `street` ones don't have a
+// store at all. `know` is how well you have to know them before they'll sell you anything, see FRIENDS in config.js.
 // x, z is the middle of the counter and `face` is the side customers stand on: n, s, e or w.
 // The keeper stands `back` meters behind it.
 import { MONEY } from './config.js';
@@ -17,12 +18,22 @@ export const GOODS = {
   vest: { price: 150, name: 'Bulletproof vest', about: 'Takes the next 100 damage for you' },
   scanner: { price: 90, about: 'See every cop, even through walls' },
   cutters: { price: 45, about: 'Cuts anybody out of handcuffs' },
+  beer: { price: 5, about: 'A beer. It\'s cold. That\'s all it needs to be' },
+  whiskey: { price: 9, about: 'Older than you, and meaner' },
+  cocktail: { price: 14, about: 'Tastes like juice. It is not juice' },
+  regret: { price: 20, about: 'Dale makes it in the bathtub. Don\'t' },
+  water: { price: 0, about: 'It\'s free. Drink it' },
+  zoomies: { price: 20, about: 'Run like you stole something' },
+  moongum: { price: 25, about: 'Makes you weigh about as much as a cat' },
+  numbskulls: { price: 30, about: 'Nothing hurts. For now' },
+  boombox: { price: 75, about: 'It drops the bass, and then the building' },
+  tommy: { price: 850, about: 'Thirty rounds. Hold on to your hat' },
 };
 export const TICKET = { price: 5, prizes: [[0.002, 500], [0.02, 50], [0.08, 10], [0.14, 5]] }; // [chance, dollars]
 
 // What CASH 4 STUFF gives you for things
 export const WORTH = { gun: 60, taser: 45, shotgun: 240, walkie: 15, cuffs: 6, scanner: 35, cutters: 18, donuts: 4 };
-export const GEAR = { gun: 75, taser: 55, walkie: 20, cuffs: 8 }; // ...and what the station bills you to replace them
+export const GEAR = { gun: 75, taser: 60, walkie: 20, cuffs: 8 }; // ...and what the station bills you to replace them
 export const HAND_WORTH = 120; // at Vinny's. Don't ask
 export const CAR_WORTH = { sedan: 80, taxi: 90, van: 110, sport: 220, police: 300 };
 export const CHOP_SPOT = { x: -38.5, z: 0, r: 7 }; // where to leave them
@@ -115,8 +126,41 @@ export const SHOPS = {
     hello: ['What do I gotta do to put you in a car today?', 'We sell more taxis than we drive. Long story.', 'You look like somebody who makes bad decisions. I love that.'],
     thanks: ['She\'s all yours! Don\'t read the paperwork!', 'It\'s parked right there. No returns!'],
   },
+  kev: {
+    name: 'KEV', verb: 'Talk to Kev', x: 9.6, z: 9.1, face: 's', back: 0.6, sketchy: true, street: true, know: 1, sells: ['moongum', 'zoomies'],
+    who: ['Kev', 'nobody knows', 'cool'], look: look('#9a6440', '#2b1d16', 'afro', '#4f8a5b', '#2f3b57', 0.95, 1.03),
+    hello: ['Sup. You didn\'t see me. I barely see me.', 'It\'s all natural, man. I don\'t know what nature, but.', 'You\'re cool. For a cop. That\'s weird, right?'],
+    thanks: ['Enjoy. Don\'t operate anything heavy. Like a car.', 'First one\'s... no, they all cost money.', 'You\'ll feel that in your knees.'],
+    strange: ['Sell WHAT? I\'m just standing here, man.', 'I don\'t know you. Do I know you?', 'I only sell to friends. Not that I sell. Friends of what?'],
+  },
+  donny: {
+    name: 'DONNY TWO-SHOES', verb: 'Talk to Donny', x: 13.4, z: -4.2, face: 'n', back: 0.6, sketchy: true, street: true, know: 1, sells: ['numbskulls', 'zoomies'],
+    who: ['Donny Two-Shoes', 'shoe salesman', 'shady'], look: look('#f1c9a5', '#3f3352', 'cap', '#7a4f96', '#23232b', 1.05),
+    hello: ['Shoes? What shoes? Oh, right. SHOES. Yes.', 'What size are you? In shoes. And in general.', 'Keep your voice down. The hospital can hear us.'],
+    thanks: ['These go great with sneakers.', 'Pleasure doing shoes with you.', 'Don\'t take two. Fine. Take two.'],
+    strange: ['I sell shoes, officer. That\'s it. SHOES.', 'You smell like a badge.', 'Come back when I know your face.'],
+  },
+  circle: {
+    name: 'THE KNITTING CIRCLE', verb: 'Talk to Agnes', x: -36.4, z: 42.4, face: 'w', back: 1.4, sketchy: true, street: true, know: 1, sits: true, sells: ['boombox', 'tommy'],
+    who: ['Agnes Bloom', 'knitting champion', 'friendly'], look: look('#f6d7be', '#d9dbe4', 'bun', '#c97a9a', '#6b5b46', 1.12, 0.94),
+    hello: ['Hello, dearie. Are you eating enough?', 'Sit up straight. Now, about that favor.', 'I made you a scarf. It\'s itchy. You\'ll wear it.', 'Knit one, bury two. Oh, it\'s just a rhyme.'],
+    thanks: ['Such a good kid.', 'You remind me of my nephew. He\'s gone now.', 'Lovely. Mind the blood on your shoe, dearie.'],
+    strange: ['Oh, hello! Are you here for the knitting?', 'We\'re a knitting circle, dearie. We knit.', 'You look hungry. Do you have any donuts?'],
+  },
 };
 for (const [id, s] of Object.entries(SHOPS)) Object.assign(s, { id, back: s.back ?? 1.15 });
+
+// Dale isn't one of the stores: he works for himself, he only opens at night, and he can't be robbed.
+export const DALES = {
+  id: 'dale', name: 'DALE\'S BAR', x: -7.7, z: 15.5, card: true, sells: ['beer', 'whiskey', 'cocktail', 'regret', 'water'],
+  hello: [
+    'Rough shift, huh? What are you having?', 'The usual? You don\'t have a usual. We should fix that.', 'Taps are working again. Mostly.', 'If you\'re ever in trouble, just ask. I\'ve got a back room.',
+    'Table\'s free, if you want to lose at pool.', 'You can throw darts at anything in here except me.', 'Kev\'s out in the alley again. He won\'t talk to strangers.',
+    'Agnes at the laundromat is the sweetest lady in town. Bring her donuts. Don\'t ask about the basement.', 'Make some friends in this town. You never know when you\'ll need a place to sleep.',
+  ],
+  thanks: ['Cheers.', 'Don\'t throw up on the pool table.', 'That\'s the spirit. Literally.', 'I never saw you drink that.'],
+  enough: ['Water. You\'re having water.', 'That\'s enough for you, bud.', 'How many fingers am I holding up? ...No.'],
+};
 
 export const OUT = { n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] };
 // Where the keeper stands, looking at the customer
@@ -190,7 +234,7 @@ export function buildStores({ box, deco, solid, show, signs, lights, spots, MAT,
   const t = 0.3, floor = CURB + 0.01, wood = { mat: MAT.wood }, tile = { mat: MAT.tile };
   const of = (list) => list[Math.floor(rnd() * list.length)];
   const SNACKS = [0xe3b52c, 0xc43a32, 0x2f8c4c, 0x2f55b5, 0xe07a2c, 0xd94f8a, 0x45b8c4, 0xf1ead8];
-  for (const s of Object.values(SHOPS)) spots.push({ id: `shop:${s.id}`, kind: 'shop', shop: s.id, x: s.x + OUT[s.face][0] * 0.05, y: 1.2, z: s.z + OUT[s.face][1] * 0.05 });
+  for (const s of Object.values(SHOPS)) if (!s.street) spots.push({ id: `shop:${s.id}`, kind: 'shop', shop: s.id, x: s.x + OUT[s.face][0] * 0.05, y: 1.2, z: s.z + OUT[s.face][1] * 0.05 });
 
   // A front wall with a door in the middle and a window on each side. `windows` is [from, to, bottom, top].
   const shell = ({ x0, x1, z0, z1, h }, color, o, front, door, windows) => {

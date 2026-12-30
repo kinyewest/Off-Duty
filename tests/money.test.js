@@ -10,7 +10,7 @@ import { inCell, inTown } from '../shared/city.js';
 const DT = 1 / 20;
 function setup(players = 1, { start = 'night', ...o } = {}) {
   const log = [];
-  const sim = new Sim({ seed: 11, peds: 0, cops: 0, jailer: false, traffic: 0, parked: false, keepers: true, start, send: (id, m) => log.push({ to: id, ...m }), ...o });
+  const sim = new Sim({ seed: 11, peds: 0, cops: 0, jailer: false, traffic: 0, parked: false, keepers: true, regulars: false, start, send: (id, m) => log.push({ to: id, ...m }), ...o });
   const join = (name) => sim.players.get(sim.addPlayer(name));
   const ps = Array.from({ length: players }, (_, i) => join(['Ann', 'Ben', 'Cat'][i]));
   const run = (s) => { for (let i = 0; i < Math.round(s / DT); i++) sim.step(DT); };
@@ -39,11 +39,14 @@ test('you start with $27 and a card that\'s good for $5000', () => {
 test('every store has a counter you can walk up to, somebody behind it, and something to say', () => {
   const { sim, ps: [p], go, act, shown, log } = setup();
   for (const [id, s] of Object.entries(SHOPS)) {
+    p.talkAt = 0;
+    p.friends[s.who[0]] = 25; // the ones without a store only sell to people they know
     go(p, id);
     assert.ok(inTown(p.x, p.z) && sim.canStand(p.x, p.z), `room in front of ${s.name}`);
     const path = sim.nav.path(0, 29, p.x, p.z, { rushing: true });
     assert.ok(path && Math.hypot(path.at(-1).x - p.x, path.at(-1).z - p.z) < 0.8, `a way to ${s.name}`);
-    act(p, 'use', { id: `shop:${id}` });
+    if (!s.street) act(p, 'use', { id: `shop:${id}` });
+    else act(p, 'use', { id: sim.keeperOf(s).id });
     const m = shown(p);
     assert.equal(m?.id, id, s.name);
     assert.equal(m.who, s.who[0]);
@@ -268,7 +271,7 @@ test('CASH 4 STUFF, and what a hand is worth at Vinny\'s', () => {
   const { ps: [a, b], go, buy, act, shown, count, notes } = setup(2);
   go(a, 'stuff');
   act(a, 'use', { id: 'shop:stuff' });
-  assert.deepEqual(shown(a).goods.map((g) => g.k).sort(), ['cuffs', 'gun', 'taser', 'walkie'], 'not your wallet');
+  assert.deepEqual(shown(a).goods.map((g) => g.k).sort(), ['chat', 'cuffs', 'gun', 'taser', 'walkie'], 'not your wallet');
   buy(a, 'stuff', 'cuffs'); buy(a, 'stuff', 'cuffs'); buy(a, 'stuff', 'cuffs');
   assert.deepEqual([a.cash, count(a, 'cuffs')], [27 + WORTH.cuffs * 2, 0]);
   go(a, 'meats');
@@ -352,7 +355,7 @@ test('bail gets a friend out, with their stuff', () => {
   const { sim, ps: [a, b], go, buy, act, shown, run } = setup(2);
   go(a, 'bail');
   act(a, 'use', { id: 'shop:bail' });
-  assert.equal(shown(a).goods.length, 0);
+  assert.deepEqual(shown(a).goods.map((g) => g.k), ['chat'], 'nothing to do here yet');
   sim.bust(b, { name: 'A cop' });
   assert.ok(inCell(b.x, b.z));
   buy(a, 'bail', `bail${b.id}`, 'card');
@@ -630,7 +633,7 @@ test('everything you can buy or carry has a picture and a name', () => {
   p.inv = ['gun', 'taser', 'wallet', 'walkie', 'cuffs', 'shotgun', 'scanner', 'cutters', 'donuts', 'hand', null, null].map((type) => type && { type, owner: p.id, name: 'Ann' });
   p.debt = 600; p.cash = 550;
   const used = new Set(Object.keys(ITEMS));
-  for (const id of Object.keys(SHOPS)) { go(p, id); act(p, 'use', { id: `shop:${id}` }); for (const g of shown(p).goods) { used.add(g.icon); assert.ok(g.name && g.about && g.price >= 0 && !('go' in g), g.k); } }
+  for (const [id, s] of Object.entries(SHOPS)) { p.friends[s.who[0]] = 25; go(p, id); act(p, 'use', { id: sim.keeperOf(s).id }); for (const g of shown(p).goods) { used.add(g.icon); assert.ok(g.name && g.about && g.price >= 0 && !('go' in g), g.k); } }
   for (const type of used) assert.ok(new RegExp(`\\n  ${type}: `).test(icons), `icon for ${type}`);
   for (const type of Object.keys(ITEMS)) assert.ok(models.includes(`'${type}'`), `model for ${type}`);
   assert.ok(sim.stores.size === Object.keys(SHOPS).length && COP.count > 0);
