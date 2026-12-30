@@ -24,6 +24,7 @@ Your friends get their things back whenever they join, as long as they use the s
 | Left / right click | Use what's in your hand / aim |
 | E, Q, R | Interact, drop, reload |
 | F | Pick the lock when you're cuffed |
+| G | Throw up on somebody, when the vomit meter is full |
 | 1 2 3 or mouse wheel | Pick from the hotbar. The same number again, or H, puts it away |
 | I | Inventory |
 | M | Map. Click it to put a pin somewhere |
@@ -67,6 +68,9 @@ Your friends get their things back whenever they join, as long as they use the s
 - Press E on Dale to order a drink. The meter in the top right shows how drunk you are. A bit is fine, but
   after that your aim, your feet and your steering start to go. Too much and you pass out, and who knows where
   you'll wake up. Water, coffee and food help. So does sleep, if you don't mind the headache.
+- Booze, hot dogs and donuts also fill up your vomit meter. When it's full, press G to throw up on whoever is in
+  front of you. People run away, and a cop can't see for a few seconds (but knows it was you). Hold it for more than
+  30 seconds and it comes out by itself. Water settles your stomach.
 - **Pool:** press E at the table. Aim with the mouse, hold click for power and let go to shoot. Sink all the
   colors, and the black one last. With friends you take turns, and whoever sinks the most wins.
 - **Darts:** take three out of the cup next to the board. Hold click to aim and let go to throw.

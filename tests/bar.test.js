@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Sim } from '../server/sim.js';
-import { BUZZ, CUE, DAY, DRINKS, DRUGS, MOB, PLAYER } from '../shared/config.js';
+import { BUZZ, CUE, DAY, DRINKS, DRUGS, MOB, PLAYER, VOMIT } from '../shared/config.js';
 import { DALES, GOODS } from '../shared/shops.js';
 import { groundHeight, inBar } from '../shared/city.js';
 import { legs, wobble } from '../shared/buzz.js';
@@ -73,7 +73,8 @@ test('it wears off, and food and coffee help', () => {
   sim.swallow(p, 'coffee');
   assert.ok(Math.abs(p.drunk - (before - BUZZ.food - BUZZ.coffee)) < 0.1);
   p.drunk = 0;
-  assert.match(sim.swallow(p, 'hotdog'), /not hungry/);
+  p.sick = 100;
+  assert.match(sim.swallow(p, 'hotdog'), /coming back up/);
 });
 
 test('one too many: you pass out, can\'t do anything, and wake up somewhere', () => {
@@ -360,4 +361,67 @@ test('you can\'t hit Dale, but he remembers', () => {
   click(p, sim.dale.x, 1.3, sim.dale.z);
   assert.equal(p.wanted, 0);
   assert.equal(got(p, 'swing').length, 1);
+});
+
+// ---- Throwing up ----------------------------------------------------------------------------
+test('junk food and booze fill the vomit meter, and it settles again', () => {
+  const { sim, ps: [p], run, act, got } = setup();
+  sim.swallow(p, 'hotdog');
+  assert.equal(p.sick, VOMIT.fills.hotdog, 'you can eat junk even when you\'re not hurt');
+  sim.swallow(p, 'coffee');
+  assert.equal(p.sick, VOMIT.fills.hotdog);
+  run(VOMIT.settle - 1);
+  assert.equal(p.sick, VOMIT.fills.hotdog);
+  act(p, 'puke');
+  assert.equal(got(p, 'puke').length, 0, 'not enough in there');
+  sim.swallow(p, 'water');
+  assert.ok(p.sick < 10);
+  run(VOMIT.settle + 10);
+  assert.equal(sim.status(p).sick, 0);
+});
+
+test('a full meter and G: it gets whoever is in front of you', () => {
+  const { sim, ps: [p, friend], run, act, put, got, notes } = setup(2);
+  put(p, 0, 22.3); put(friend, 0.4, 20.2 + 0.6);
+  const ped = put(sim.addNpc('ped', { x: 0, z: 22 }), 0, 24), far = put(sim.addNpc('ped', { x: 0, z: 22 }), 9, 22.3);
+  put(friend, -1.8, 22.3);
+  p.yaw = Math.PI; // facing the pedestrian
+  for (const food of ['hotdog', 'donuts', 'hotdog']) sim.swallow(p, food);
+  assert.ok(sim.status(p).spill > 0);
+  assert.ok(notes(p).some((t) => /Press G/.test(t)));
+  act(p, 'puke'); act(p, 'puke');
+  run(0.3);
+  assert.ok(ped.gooUntil > sim.t);
+  assert.equal(ped.state, 'flee');
+  assert.ok(!far.gooUntil && !friend.gooUntil);
+  p.yaw = Math.PI / 2; // turn while it's still coming
+  run(0.3);
+  assert.ok(friend.gooUntil > sim.t);
+  assert.match(notes(friend).at(-1), /Ann threw up on you/);
+  run(1);
+  assert.deepEqual([got(p, 'puke').length, p.sick, p.spew, p.wanted], [1, 0, null, 0]);
+});
+
+test('a cop who gets it can\'t see you for a bit, but knows it was you', () => {
+  const { sim, ps: [p], run, act, put } = setup();
+  put(p, 0, 22.3, Math.PI);
+  const cop = put(sim.addNpc('cop', { x: 0, z: 24 }), 0, 24);
+  Object.assign(p, { sick: 100, fullAt: sim.t });
+  act(p, 'puke');
+  run(0.2);
+  assert.equal(p.wanted, 1);
+  assert.ok(!sim.copSees(cop, p));
+  run(VOMIT.blind - 1);
+  assert.ok(Math.hypot(cop.x, cop.z - 24) < 0.1, 'busy wiping');
+  run(1.5);
+  assert.ok(cop.dazed <= sim.t);
+});
+
+test('hold it too long and it comes out by itself', () => {
+  const { sim, ps: [p], run, got } = setup();
+  for (let i = 0; i < 3; i++) sim.swallow(p, 'hotdog');
+  run(VOMIT.hold - 1);
+  assert.equal(got(p, 'puke').length, 0);
+  run(2);
+  assert.equal(got(p, 'puke').length, 1);
 });

@@ -1,5 +1,5 @@
 // The game window: reads your keyboard and mouse, talks to the host, and draws what's going on.
-import { NET, PLAYER, GUN, GUNS, TASER, TICK_RATE, CUFFS, DAY, UNIFORM, ITEMS, MONEY, DRINKS, DRUGS, CUE, bribePrice } from '../shared/config.js';
+import { NET, PLAYER, GUN, GUNS, TASER, TICK_RATE, CUFFS, DAY, UNIFORM, ITEMS, MONEY, DRINKS, DRUGS, CUE, VOMIT, bribePrice } from '../shared/config.js';
 import { buildCity, inBar, inBack, inStation, groundHeight, setCellDoor, setBackDoor, CELL, BACK_DOOR, DALE } from '../shared/city.js';
 import { FLATS, inHome } from '../shared/home.js';
 import { SHOPS, inStore } from '../shared/shops.js';
@@ -20,7 +20,7 @@ import { setupCars, showroom, startCars, setRide, riding, driving, stopDriving, 
 import { barMessages, clearBar, leaveTable, aimPool, stepPool, playPool, poolCamera, drawTable, drawDarts, dartTags, drawBooms, peekBar } from './bar.js';
 import { openSlots, closeSlots, slotsOpen } from './slots.js';
 import { tipsy, soberUp, drift, tilted, stretched, stumble, steering, drawBuzz } from './buzz.js';
-import { $, setupBag, drawSlots, resetBag, feed, big, blackout, drawStatus, drawRide, drawClock, drawJob, drawRest, drawGoal, dayCard, prompt, hitMark, pain, pop, dollars, drawTags, drawVoices, drawVolumes } from './ui.js';
+import { $, setupBag, drawSlots, resetBag, feed, big, blackout, drawStatus, drawRide, drawClock, drawJob, drawRest, drawGoal, dayCard, prompt, hitMark, pain, gooed, pop, dollars, drawTags, drawVoices, drawVolumes } from './ui.js';
 import { setupShop, openShop, closeShop, shopping, shopKey } from './shop.js';
 import { busy, cuffing, cuffTarget, talkingTo, stopGames, startCuff, endCuff, drawCuffing, aimCuff, startPick, pressPick, startTalk, gameKey, stepGames, peek } from './games.js';
 
@@ -413,8 +413,16 @@ const on = {
     if (m.id === me.id) { hitMark(false); shake = Math.max(shake, 0.35); }
   },
   broke(m) { const p = at(m.id); if (!p) return; play('snap', hear(p.x, p.z), 0.9, 25); burst([p.x - Math.sin(p.yaw) * 0.7, p.y + 1.2, p.z - Math.cos(p.yaw) * 0.7], '#d9b07a', 12); },
+  goo(m) {
+    const p = at(m.id);
+    if (!p) return;
+    burst([p.x, p.y + 1.3, p.z], '#a8b84a', 14);
+    effects.push({ kind: 'puddle', color: '#a8b84a', x: p.x, z: p.z, t: 0, life: 40 });
+    if (m.id === me.id) { gooed(); play('splash', null, 0.8); shake = Math.max(shake, 0.6); }
+  },
   puke(m) {
     const p = at(m.id);
+    if (m.spew) effects.push({ kind: 'spew', by: m.id, t: 0, life: VOMIT.seconds });
     play('puke', m.id === me.id ? null : hear(m.x, m.z), 0.8, 20);
     effects.push({ kind: 'puddle', color: '#a8b84a', x: m.x, z: m.z, t: 0, life: 40 });
     if (p) burst([p.x - Math.sin(p.yaw) * 0.3, p.y + (m.id === me.id ? eyeHeight() - 0.1 : 1.5), p.z - Math.cos(p.yaw) * 0.3], '#a8b84a', 16, [-Math.sin(p.yaw) * 2, 0, -Math.cos(p.yaw) * 2]);
@@ -569,6 +577,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyQ' && inv.slots[me.sel]) { send({ t: 'drop' }); play('drop'); }
   if (e.code === 'KeyE' && riding()) send({ t: 'exit' });
   else if (e.code === 'KeyE' && aimed) send({ t: 'use', id: aimed.id });
+  if (e.code === 'KeyG' && status?.spill > 0) send({ t: 'puke' });
   if (e.code === 'KeyF' && status?.cuff) send({ t: 'pick' });
 });
 addEventListener('keyup', (e) => {
@@ -1010,7 +1019,15 @@ function drawEffects(dt) {
       e.x += e.vx * dt; e.z += e.vz * dt;
       e.y = Math.max(groundHeight(e.x, e.z) + 0.01, e.y + e.vy * dt);
       const s = e.size * (1 - k);
-      gfx.add('box', scale(rotY(move(mat(), e.x, e.y, e.z), e.t * 9), s, s, s), e.color);
+      gfx.add(e.shape || 'box', scale(rotY(move(mat(), e.x, e.y, e.z), e.t * 9), s, s, s), e.color);
+    }
+    if (e.kind === 'spew') {
+      const p = at(e.by), mine = e.by === me?.id;
+      if (p) for (let i = 0; i < 4; i++) {
+        const dx = -Math.sin(p.yaw), dz = -Math.cos(p.yaw), r = () => (Math.random() - 0.5) * 0.9, go = 4 + Math.random() * 1.6;
+        effects.push({ kind: 'bit', x: p.x + dx * (mine ? 0.75 : 0.35), y: p.y + (mine ? eyeHeight() - 0.25 : 1.55), z: p.z + dz * (mine ? 0.75 : 0.35), vx: dx * go + r(), vy: 1 + r() + Math.sin(p.pitch || 0) * 3, vz: dz * go + r(),
+          color: ['#a8b84a', '#93a53c', '#c9c06a', '#d08a3a'][Math.floor(Math.random() * 4)], size: 0.07 + Math.random() * 0.1, t: 0, life: 0.9, shape: 'puff' });
+      }
     }
     if (e.kind === 'puddle') {
       const s = 0.95 * Math.min(1, e.t / 1.5);

@@ -250,8 +250,10 @@ test('food fixes you up, and coffee makes you faster', () => {
   const { ps: [p], act, run, put, sim } = setup();
   put(p, 0, 29);
   p.inv[0] = { type: 'hotdog' }; p.inv[1] = { type: 'coffee' };
+  p.sick = 100;
   act(p, 'fire', { d: [0, 0, -1] });
-  assert.equal(p.inv[0]?.type, 'hotdog', 'not hungry');
+  assert.equal(p.inv[0]?.type, 'hotdog', 'too full');
+  p.sick = 0;
   p.hp = 20; p.hurtAt = sim.t; run(0.5);
   act(p, 'fire', { d: [0, 0, -1] });
   assert.equal(p.hp, 20 + FOOD.hotdog);

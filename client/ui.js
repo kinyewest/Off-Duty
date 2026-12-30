@@ -319,6 +319,8 @@ export function hitMark(head) {
   m.classList.toggle('head', head);
   m.animate([{ opacity: 1, transform: 'scale(1.2)' }, { opacity: 0, transform: 'scale(0.9)' }], 260);
 }
+// Somebody got you with all of it
+export const gooed = () => $('goo').animate([{ opacity: 0.97, transform: 'none' }, { opacity: 0.9, offset: 0.5, transform: 'translateY(4%)' }, { opacity: 0, transform: 'translateY(16%)' }], 4000);
 export const pain = () => $('pain').animate([{ opacity: 1 }, { opacity: 0 }], 550);
 
 // ---- Name tags and speech bubbles, stuck to people in the 3D world ------------------------

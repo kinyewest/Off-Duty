@@ -6,7 +6,7 @@ import { $, icon } from './ui.js';
 
 let woozy = 0, high = 0, sore = 0, was = [0, 0], look = '';
 export const tipsy = () => woozy;
-export function soberUp() { woozy = high = sore = 0; was = [0, 0]; tintView(''); $('buzz').hidden = true; }
+export function soberUp() { woozy = high = sore = 0; was = [0, 0]; tintView(''); $('buzz').hidden = $('sick').hidden = true; }
 
 // Your head doesn't stay where you put it: how far your view drifted since the last frame, [sideways, up].
 // Holding something steady takes some effort even when you're sober, and `steady` says how hard you're trying.
@@ -53,12 +53,20 @@ export function drawBuzz(s, t) {
   } else if (sore > 0.1) list.push(`brightness(${n(1 + sore * 0.22, 0.05)}) contrast(0.92)`);
   tintView(list.join(' '));
 
+  // Only there while something's coming up
+  const full = s.spill > 0;
+  $('sick').hidden = !s.sick;
+  $('sick').classList.toggle('full', full);
+  $('sickBar').style.width = `${s.sick}%`;
+  const say = full ? `Press G to throw up. You can hold it for ${s.spill}s` : s.sick >= 60 ? 'You don\'t feel so good' : 'Your stomach gurgles';
+  if ($('sickSay').textContent !== say) $('sickSay').textContent = say;
+
   const on = s.drunk > 0 || s.high > 0 || s.slow > 0 || s.head > 0;
   $('buzz').hidden = !on;
   if (!on) return;
   const word = s.drunk > 0 ? howDrunk(s.drunk) : s.high > 0 ? 'HIGH' : s.head > 0 ? 'HUNGOVER' : 'COMING DOWN';
   if ($('buzzWord').textContent !== word) $('buzzWord').textContent = word;
-  $('buzz').classList.toggle('bad', s.drunk >= BUZZ.puke);
+  $('buzz').classList.toggle('bad', s.drunk >= BUZZ.wasted);
   $('buzzDrunk').style.width = `${Math.min(100, s.drunk)}%`;
   $('buzzHigh').style.width = `${Math.min(100 - Math.min(100, s.drunk), s.high)}%`;
   const rows = Object.entries(s.trip).map(([type, left]) => `${icon(type)}<span>${ITEMS[type].name} ${left}s</span>`);

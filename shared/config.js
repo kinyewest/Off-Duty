@@ -2,7 +2,7 @@
 
 export const MAX_PLAYERS = 6; // you + up to 5 friends
 export const TICK_RATE = 20;
-export const NET = 11; // goes up when players with an older version can't join anymore
+export const NET = 12; // goes up when players with an older version can't join anymore
 
 // The city is big, so people nobody can see move to where somebody can. Distances from the closest player.
 export const CROWD = {
@@ -216,8 +216,7 @@ export const BUZZ = {
   wobble: 18, // from here on your aim, your feet and your steering start to go
   aim: 0.11, // how far off your shots can go when it's really bad, in radians
   driving: 40, // cops can tell when somebody this far gone is behind the wheel
-  puke: 72,
-  pukeEvery: [18, 40],
+  wasted: 72,
   out: 100, // lights out
   sleep: 4.5, // seconds
   after: 48, // what's left in you when you wake up
@@ -232,6 +231,19 @@ export const DRUGS = {
   zoomies: { high: 38, seconds: 45, speed: 1.45, crash: 14, slow: 0.62 }, // very fast, and then very slow
   moongum: { high: 34, seconds: 60, gravity: 0.3 },
   numbskulls: { high: 44, seconds: 60, armor: 0.35, later: 0.4 }, // you feel this much right away, and some of the rest when it wears off
+};
+// Booze and junk food fill up a meter, out of 100. When it's full you can throw up on people.
+export const VOMIT = {
+  fills: { beer: 18, whiskey: 24, cocktail: 30, regret: 60, hotdog: 35, donuts: 30, water: -30 },
+  settle: 15, // seconds after your last bite or sip until it starts going down
+  fade: 1.2, // how much goes away every second after that
+  hold: 30, // how long you can keep it in once it's full. Then it comes out by itself
+  seconds: 0.9, // how long it keeps coming, so you can turn and get more than one person
+  reach: 3.4,
+  wide: Math.cos((30 * Math.PI) / 180),
+  sober: 15, // you're this much less drunk afterwards
+  blind: 5, // seconds until a cop can see again
+  goo: 45, // how long it stays on people
 };
 export const CUE = { reach: 2.1, damage: 22, cooldown: 0.65, snaps: 6 }; // it breaks after this many good hits
 
@@ -249,7 +261,7 @@ export const FRIENDS = {
   sale: 2, // for every time you buy something from them
   round: 9, // for buying everybody a drink
   hate: -30, // they won't even talk to you anymore
-  hurt: -45, robbed: -35, tased: -25, cuffed: -20, killed: -120,
+  puked: -20, hurt: -45, robbed: -35, tased: -25, cuffed: -20, killed: -120,
   favor: [15, 40], // best friends slip you some cash, once a day
 };
 

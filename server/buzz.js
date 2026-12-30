@@ -5,8 +5,9 @@
 //   p.slowUntil       after the Zoomies comes the opposite of Zoomies
 //   p.owed            damage the Numbskulls are saving for later
 //   p.headUntil       a hangover
+//   p.sick            0 to 100, how close you are to throwing up. p.fullAt is when it got there
 //   p.out             out cold until then
-import { BUZZ, COP, DRINKS, DRUGS, FOOD, ITEMS, MOB, PLAYER } from '../shared/config.js';
+import { BUZZ, COP, DRINKS, DRUGS, FOOD, FRIENDS, ITEMS, MOB, PLAYER, VOMIT } from '../shared/config.js';
 import { inHome } from '../shared/home.js';
 import { wobble } from '../shared/buzz.js';
 import { LOST, lairAt } from '../shared/town.js';
@@ -15,11 +16,12 @@ import { dist } from './util.js';
 import { SHOUTS } from './people.js';
 
 // All of it out of your system
-export const SOBER = () => ({ drunk: 0, high: 0, trip: {}, slowUntil: 0, owed: 0, headUntil: 0, out: 0, pukeAt: 0, eyed: 0, sinking: 0 });
+export const SOBER = () => ({ drunk: 0, high: 0, trip: {}, slowUntil: 0, owed: 0, headUntil: 0, out: 0, sick: 0, ateAt: 0, fullAt: 0, spew: null, eyed: 0, sinking: 0 });
 
 export const buzzMethods = {
   // You ate, drank or chewed it. Returns why you'd rather not, if there's a reason.
   swallow(p, type) {
+    if (type in FOOD && VOMIT.fills[type] && p.sick >= 100) return 'One more bite and it\'s ALL coming back up';
     const less = (n) => { p.drunk = Math.max(0, p.drunk - n); };
     if (type === 'water' || type === 'coffee') p.headUntil = 0;
     if (type in DRINKS) {
@@ -35,9 +37,15 @@ export const buzzMethods = {
       p.rushUntil = this.t + FOOD.coffee;
       less(BUZZ.coffee);
     } else {
-      if (p.hp >= PLAYER.hp && p.drunk < 1) return 'You\'re not hungry. Save it for when you\'re hurt';
       p.hp = Math.min(PLAYER.hp, p.hp + FOOD[type]);
       less(BUZZ.food);
+    }
+    const fill = VOMIT.fills[type];
+    if (fill) {
+      p.sick = Math.max(0, Math.min(100, p.sick + fill));
+      p.ateAt = this.t;
+      if (p.sick < 100) p.fullAt = 0;
+      else if (!p.fullAt) { p.fullAt = this.t; this.note(p, 'Oh no. Press G to throw up on somebody'); }
     }
     return '';
   },
@@ -74,13 +82,43 @@ export const buzzMethods = {
     this.send(p.id, { t: 'woke', text: s.text });
   },
 
+  // The meter is full, and here it comes. Turn while it lasts and you can get a few people.
   puke(p) {
-    p.pukeAt = 0;
-    p.drunk = Math.max(0, p.drunk - 6);
-    const go = p.car ? 0 : 0.7;
-    this.tell({ t: 'puke', id: p.id, x: p.x - Math.sin(p.yaw) * go, z: p.z - Math.cos(p.yaw) * go });
-    const near = [...this.npcs.values()].filter((n) => !n.dead && n.stun <= this.t && dist(n, p) < 5);
-    if (near.length) this.say(near[0], this.of(SHOUTS.gross));
+    if (p.sick < 100 || p.stun > this.t || p.spew) return;
+    Object.assign(p, { sick: 0, fullAt: 0, drunk: Math.max(0, p.drunk - VOMIT.sober), spew: { until: this.t + VOMIT.seconds, got: new Set() } });
+    const go = p.car ? 0 : 1.9;
+    this.tell({ t: 'puke', id: p.id, spew: true, x: p.x - Math.sin(p.yaw) * go, z: p.z - Math.cos(p.yaw) * go });
+  },
+  stepSick(p, dt) {
+    if (p.sick >= 100) { if (this.t - p.fullAt > VOMIT.hold && !p.talk) this.puke(p); } // couldn't hold it
+    else if (this.t - p.ateAt > VOMIT.settle) p.sick = Math.max(0, p.sick - VOMIT.fade * dt);
+    if (!p.spew) return;
+    const fx = -Math.sin(p.yaw), fz = -Math.cos(p.yaw), { got } = p.spew;
+    for (const c of [...this.players.values(), ...this.npcs.values()]) {
+      if (c === p || c.dead || got.has(c.id) || c.car !== p.car) continue;
+      const d = dist(c, p);
+      // Everybody in the car gets some
+      if (!p.car && (d > VOMIT.reach || Math.abs(c.y - p.y) > 1.5 || (d > 0.5 && ((c.x - p.x) * fx + (c.z - p.z) * fz) / d < VOMIT.wide) || !this.sees(p, 1.5, c, c.crouch ? 0.7 : 1.2))) continue;
+      got.add(c.id);
+      this.pukedOn(p, c);
+    }
+    if (this.t < p.spew.until) return;
+    // If you missed, somebody still has to look at it
+    const near = !got.size && [...this.npcs.values()].find((n) => !n.dead && n.stun <= this.t && dist(n, p) < 6);
+    if (near) this.say(near, this.of(SHOUTS.gross));
+    p.spew = null;
+  },
+  pukedOn(p, c) {
+    c.gooUntil = this.t + VOMIT.goo;
+    this.tell({ t: 'goo', id: c.id, by: p.id });
+    if (c.kind === 'player') { this.note(c, `${p.name} threw up on you`); return this.note(p, `You threw up on ${c.name}`); }
+    this.upset(p, c, FRIENDS.puked);
+    if (c.kind === 'cop') {
+      // Right in the eyes. That buys you a few seconds, but they know it was you
+      Object.assign(c, { dazed: this.t + VOMIT.blind, blindUntil: this.t + VOMIT.blind, grab: 0, path: null });
+      this.crime(p, 1, c);
+    } else if (c.kind === 'ped' && !c.sits && !c.car) this.flee(c, p); // gross, but not worth calling the cops for
+    if (c.stun <= this.t) this.say(c, this.of(SHOUTS.pukedOn)); // last, so it's this and not a scream
   },
 
   stepBuzz(p, dt) {
@@ -89,9 +127,7 @@ export const buzzMethods = {
     p.high = Math.max(0, p.high - BUZZ.fade * (Object.keys(p.trip).length ? 1 : 5) * dt);
     for (const type of Object.keys(p.trip)) if (this.t > p.trip[type]) { delete p.trip[type]; this.comeDown(p, type); }
     if (p.dead) return;
-    if (p.drunk < BUZZ.puke) p.pukeAt = 0;
-    else if (!p.pukeAt) p.pukeAt = this.t + this.between(BUZZ.pukeEvery);
-    else if (this.t > p.pukeAt) this.puke(p);
+    this.stepSick(p, dt);
     if (this.t < p.lookAt) return;
     p.lookAt = this.t + 0.25;
     this.watched(p);

@@ -1,7 +1,7 @@
 // The game itself. One Sim runs on the host's PC and decides everything that matters:
 // who got hit, who's wanted, who has which item. Players only send what they're trying to do.
 import {
-  MAX_PLAYERS, NET, PLAYER, GUNS, SHOTGUN, TASER, COP, PED, CAR, WANTED, CROWD, INVENTORY, ITEMS, STARTING_ITEMS, STARTING_CASH, PLAYER_COLORS, MONEY, FRIENDS, BUZZ, DRUGS,
+  MAX_PLAYERS, NET, PLAYER, GUNS, SHOTGUN, TASER, COP, PED, CAR, WANTED, CROWD, INVENTORY, ITEMS, STARTING_ITEMS, STARTING_CASH, PLAYER_COLORS, MONEY, FRIENDS, BUZZ, DRUGS, VOMIT,
 } from '../shared/config.js';
 import { SHOPS, DALES } from '../shared/shops.js';
 import { REGULARS, lairAt, levelOf } from '../shared/town.js';
@@ -189,6 +189,7 @@ export class Sim {
     if (m.t === 'poolShot') return this.poolShot(p, m);
     if (m.t === 'poolLeave') return this.leavePool(p);
     if (p.pool) return;
+    if (m.t === 'puke') return this.puke(p); // you don't need your hands for that
     if (m.t === 'latch') return this.latch(p);
     if (m.t === 'cuffDone') return this.endCuffing(p);
     if (m.t === 'struggle') return this.struggle(p);
@@ -738,7 +739,7 @@ export class Sim {
 
   copSees(n, p, far = COP.sight) {
     const d = dist(n, p);
-    if (d > far || this.paidOff(n, p)) return false;
+    if (d > far || n.blindUntil > this.t || this.paidOff(n, p)) return false;
     if (d > COP.closeSense && n.target !== p.id) {
       const facing = (-Math.sin(n.yaw) * (p.x - n.x) - Math.cos(n.yaw) * (p.z - n.z)) / d;
       if (facing < COP.fov) return false;
@@ -974,7 +975,7 @@ export class Sim {
     const people = [];
     for (const c of [...this.players.values(), ...this.npcs.values()]) {
       people.push([c.id, round(c.x), round(c.y), round(c.z), round(c.yaw), round(c.pitch || 0), round(c.speed), this.pose(c), c.crouch ? 1 : 0,
-        (this.cuffs.size && this.handsCuffed(c)) | (c.lost ? 4 : 0) | (c.drunk + c.high > BUZZ.driving ? 8 : 0), this.cuffs.size ? this.cuffOf(c)?.id || 0 : 0, c.car, c.seat]);
+        (this.cuffs.size && this.handsCuffed(c)) | (c.lost ? 4 : 0) | (c.drunk + c.high > BUZZ.driving ? 8 : 0) | (c.gooUntil > this.t ? 16 : 0) | (c.spew ? 32 : 0), this.cuffs.size ? this.cuffOf(c)?.id || 0 : 0, c.car, c.seat]);
     }
     // Cuffs with something on the other end: [who, other person or 0, x, z]
     const links = [];
@@ -998,6 +999,7 @@ export class Sim {
       hp: Math.ceil(p.hp), wanted: p.wanted, hot: p.wanted > 0 && this.t - p.seenAt < WANTED.lostAfter,
       left: p.wanted && p.wanted < 3 ? Math.ceil(p.wantedUntil - this.t) : 0,
       dead: p.dead ? Math.max(0, round(p.dead + PLAYER.respawn - this.t)) : 0,
+      sick: Math.ceil(p.sick), spill: p.sick >= 100 ? Math.max(1, Math.ceil(p.fullAt + VOMIT.hold - this.t)) : 0,
       drunk: Math.ceil(p.drunk), high: Math.ceil(p.high), out: p.out ? Math.max(0.1, round(p.out - this.t)) : 0, slow: Math.max(0, Math.ceil(p.slowUntil - this.t)), head: Math.max(0, Math.ceil(p.headUntil - this.t)),
       trip: Object.fromEntries(Object.entries(p.trip).map(([type, until]) => [type, Math.max(1, Math.ceil(until - this.t))])), job: this.jobStatus(p),
       vest: Math.ceil(p.vest), rush: Math.max(0, Math.ceil(p.rushUntil - this.t)), rob: p.rob && !p.rob.done && p.rob.need > 1 ? round(p.rob.held / p.rob.need) : 0,

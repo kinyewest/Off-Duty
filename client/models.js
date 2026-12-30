@@ -362,7 +362,7 @@ export function drawPerson(r, p) {
   const stride = go * (0.42 + run * 0.5);
   const s = Math.sin(p.walk), low = p.crouch && !down ? 0.42 : 0;
   const bob = chair ? -0.36 : Math.abs(Math.cos(p.walk)) * 0.045 * go - low;
-  const lean = chair ? 0.06 : sits ? (p.pose === 'dead' ? -0.5 : 0.1) : down ? 0 : -run * 0.16 - low * 0.5;
+  const lean = chair ? 0.06 : sits ? (p.pose === 'dead' ? -0.5 : 0.1) : down ? 0 : -run * 0.16 - low * 0.5 - (p.flags & 32 ? 0.45 : 0);
   const civ = L.style !== 'police' && L.style !== 'dale' && L.style !== 'clown' && !L.vest;
   const clown = L.style === 'clown';
   const shoeCol = L.style === 'police' ? '#15161c' : clown ? '#e03535' : SHOE_COLORS[Math.floor(pick(who(p), 11) * SHOE_COLORS.length)];
@@ -403,6 +403,11 @@ export function drawPerson(r, p) {
   body(r, up, 'ptorso', L.shirt, 1.06 * W, 1, W);
   if (!p.headless) part(r, up, 'cyl', 0, 0.635, 0.006, 0.14, 0.13, 0.14, L.skin);
 
+  if (p.flags & 16) {
+    // Somebody threw up on them
+    for (const [x, y, w, h] of [[-0.05, 0.5, 0.2, 0.15], [0.09, 0.4, 0.15, 0.2], [-0.1, 0.32, 0.12, 0.17], [0.02, 0.22, 0.1, 0.16], [0.12, 0.16, 0.07, 0.1]]) part(r, up, 'puff', x * W, y, -0.155 * W, w, h, 0.075, y > 0.35 ? '#a8b84a' : '#93a53c');
+    for (const side of [-1, 1]) part(r, up, 'puff', side * 0.17 * W, 0.59, -0.02, 0.13, 0.07, 0.14, '#a8b84a');
+  }
   if (L.style === 'police') {
     // Crisp low-poly police uniform: collar, tie, tie-clip, 3D gold badge, pockets, epaulets, utility belt
     for (const side of [-1, 1]) {
@@ -518,6 +523,7 @@ function expression(p, L, scared, down) {
   if (p.pose === 'sleep') return ['shut', Math.sin(p.t * 1.6 + p.id) > 0 ? 'snore' : 'flat'];
   let [eyes, mouth] = L.style === 'police' ? ['open', 'flat'] : L.style === 'clown' ? ['happy', 'clown'] : L.style === 'dale' ? ['open', 'smile'] : MOODS[Math.floor(pick(who(p), 31) * MOODS.length)];
   if (p.flags & 8) [eyes, mouth] = ['drunk', 'crooked'];
+  if (p.flags & 32) return ['shut', 'scream'];
   if (p.pose === 'cuffed') [eyes, mouth] = ['sad', 'frown'];
   if (LONG.includes(p.pose)) [eyes, mouth] = ['angry', 'teeth'];
   if (scared) [eyes, mouth] = ['scared', p.pose === 'up' ? 'wobbly' : 'scream'];
