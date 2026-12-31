@@ -48,6 +48,7 @@ export function drawBuzz(s, t) {
   if (blur > 0.2) list.push(`blur(${n(blur, 0.25)}px)`);
   if (high > 0.05) {
     if (s.trip.numbskulls) list.push(`grayscale(${n(high * 0.5, 0.1)}) contrast(1.15)`);
+    else if (s.trip.shrooms) list.push(`hue-rotate(${n(Math.sin(t * 0.9) * 110 * Math.min(1, s.high / 80), 5)}deg) saturate(${n(1.3 + s.high * 0.012, 0.1)})`);
     else if (s.trip.moongum) list.push(`hue-rotate(${n(Math.sin(t * 0.6) * 75 * high, 5)}deg) saturate(1.4)`);
     else list.push(`saturate(${n(1 + high * 0.9, 0.1)}) contrast(1.1)`);
   } else if (sore > 0.1) list.push(`brightness(${n(1 + sore * 0.22, 0.05)}) contrast(0.92)`);

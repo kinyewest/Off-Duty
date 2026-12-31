@@ -13,6 +13,7 @@ import { buildLaundry, buildLairs } from './rooms.js';
 import { BOARD, ORDER, RINGS } from './darts.js';
 import { MAP, MORE_PARKED, isRoad } from './map.js';
 import { buildSewer, inGunk, inSewer } from './sewer.js';
+import { buildOtherSide, inOther } from './otherside.js';
 import { buildDistricts } from './districts.js';
 import { sortWalls } from './near.js';
 import { seededRandom } from './random.js';
@@ -30,7 +31,7 @@ export const TOWN = MAP;
 // The buildings around the old town are closed, apart from the ones where somebody lives or does laundry
 const CLOSED = [[-75, -49, 75, -37], [-75, 37, 75, 49], [-75, -37, -43, 21], [43, -21, 75, 37]];
 export const onMap = (x, z, r = 0) => x >= MAP.x0 + r && x <= MAP.x1 - r && z >= MAP.z0 + r && z <= MAP.z1 - r;
-export const inTown = (x, z, r = 0) => (onMap(x, z, r) && !CLOSED.some(([x0, z0, x1, z1]) => x > x0 - r && x < x1 + r && z > z0 - r && z < z1 + r)) || inHome(x, z) || inLaundry(x, z) || !!lairAt(x, z) || inSewer(x, z);
+export const inTown = (x, z, r = 0) => (onMap(x, z, r) && !CLOSED.some(([x0, z0, x1, z1]) => x > x0 - r && x < x1 + r && z > z0 - r && z < z1 + r)) || inHome(x, z) || inLaundry(x, z) || !!lairAt(x, z) || inSewer(x, z) || inOther(x, z);
 export const CURB = 0.12;
 
 export const BAR = { x0: -12, x1: 8, z0: 5, z1: 21, h: 4.4 };
@@ -287,6 +288,7 @@ export function buildCity() {
   buildLaundry({ box, deco, solid, show, signs, lights, spots, MAT, CURB, rnd: seededRandom(1312) }, washColor);
   buildLairs({ box, deco, solid, show, signs, lights, spots, MAT, CURB });
   buildSewer({ box, deco, solid, show, signs, lights, spots, MAT, CURB });
+  buildOtherSide({ box, deco, solid, show, signs, lights, MAT, CURB });
 
   // ---- Dale's bar ---------------------------------------------------------------------
   const { x0: bx0, x1: bx1, z0: bz0, z1: bz1, h: bh } = BAR;

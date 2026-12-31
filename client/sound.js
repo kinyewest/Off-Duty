@@ -152,7 +152,15 @@ const NATURE = {
   },
   crickets(o) { for (let i = 0; i < 4; i++) beep(o, { type: 'triangle', from: 4300, end: 4100, len: 0.035, vol: 0.6, at: i * 0.055 }); },
 };
+NATURE.weird = (o) => { const f = 220 * 2 ** ([0, 3, 5, 7, 10, 12, 15][Math.floor(Math.random() * 7)] / 12); beep(o, { type: 'triangle', from: f * 2, end: f * (Math.random() < 0.5 ? 1.9 : 2.12), len: 0.9, vol: 0.9 }); beep(o, { from: f, end: f * 1.03, len: 1.3, vol: 0.8, at: 0.05 }); };
 const SOUNDS = {
+  // Another dimension
+  blaster(o) { beep(o, { type: 'square', from: 1500, end: 260, len: 0.1, vol: 0.4 }); beep(o, { type: 'triangle', from: 700, end: 120, len: 0.12, vol: 0.7 }); },
+  cluck(o) { const f = 480 + Math.random() * 260; for (let i = 0, n = 1 + Math.floor(Math.random() * 3); i < n; i++) beep(o, { type: 'sawtooth', from: f, end: f * 0.6, len: 0.06, vol: 0.35, at: i * 0.13 }); if (Math.random() < 0.4) beep(o, { type: 'sawtooth', from: f, end: f * 1.9, len: 0.22, vol: 0.35, at: 0.36 }); },
+  bigcluck(o) { for (let i = 0; i < 2; i++) beep(o, { type: 'sawtooth', from: 170, end: 90, len: 0.16, vol: 0.7, at: i * 0.24 }); beep(o, { type: 'sawtooth', from: 150, end: 330, len: 0.6, vol: 0.6, at: 0.5 }); },
+  chomp(o) { noise(o, { from: 2600, end: 400, len: 0.06, vol: 0.9 }); beep(o, { type: 'square', from: 260, end: 110, len: 0.07, vol: 0.4 }); },
+  splat(o) { beep(o, { type: 'sawtooth', from: 900, end: 1900, len: 0.1, vol: 0.3 }); noise(o, { from: 2200, end: 160, len: 0.22, vol: 0.9, at: 0.05 }); beep(o, { from: 340, end: 760, len: 0.07, vol: 0.5, at: 0.06 }); },
+  cross(o) { for (let i = 0; i < 14; i++) beep(o, { type: 'triangle', from: 160 * 1.16 ** i, end: 160 * 1.16 ** (i + 2), len: 0.3, vol: 0.35, at: i * 0.09 }); noise(o, { type: 'bandpass', from: 200, end: 4200, len: 1.5, vol: 0.5 }); },
   alarm(o) { for (let i = 0; i < 8; i++) beep(o, { type: 'square', from: 1046, len: 0.075, vol: 0.22, at: Math.floor(i / 4) * 0.62 + (i % 4) * 0.11 }); },
   punch(o) { noise(o, { from: 1800, end: 200, len: 0.09 }); beep(o, { type: 'square', from: 210, end: 90, len: 0.08, vol: 0.4 }); beep(o, { type: 'triangle', from: 1976, len: 0.7, vol: 0.3, at: 0.13 }); },
   rustle(o) { for (let i = 0; i < 4; i++) noise(o, { type: 'bandpass', from: 1500 + Math.random() * 1500, end: 900, len: 0.13, vol: 0.7, at: i * 0.12 }); },

@@ -18,9 +18,9 @@ const SLOTS = INVENTORY.hotbar + INVENTORY.bag, RICHEST = 1e9;
 export const saveMethods = {
   // ---- What's yours ---------------------------------------------------------------------
   keep(p) {
-    const at = p.rest && p.rest !== 'work' && p.upAt ? p.upAt : p; // not in the bed, next to it
+    const at = p.away || (p.rest && p.rest !== 'work' && p.upAt ? p.upAt : p); // not in the bed, next to it. And not in another dimension
     return {
-      id: p.id, name: p.name, look: p.look, hair: p.hair, uniform: p.uniform, inv: p.inv, stash: p.stash, evidence: p.evidence,
+      id: p.id, name: p.name, look: p.look, hair: p.hair, uniform: p.uniform, inv: (p.away || p).inv, stash: p.stash, evidence: p.evidence,
       cash: p.cash, debt: p.debt, frozen: p.frozen, advanced: p.advanced, vest: p.vest, lost: p.lost, drunk: p.drunk,
       friends: p.friends, favors: p.favors, jobs: p.jobs,
       wanted: p.wanted, left: p.wanted ? Math.max(0, p.wantedUntil - this.t) : 0, jail: p.jail ? Math.max(1, p.jail.until - this.t) : 0, cleared: p.cleared,
@@ -30,7 +30,8 @@ export const saveMethods = {
   // Leaving doesn't pay your debt, and it doesn't get you out of jail either.
   remember(p) {
     p.job = null; // Agnes finds somebody else
-    p.inv = p.inv.map((i) => (i?.type === 'package' ? null : i));
+    const mine = p.away || p;
+    mine.inv = mine.inv.map((i) => (i?.type === 'package' ? null : i));
     this.gone.set(p.name.toLowerCase(), this.keep(p));
     this.saveSoon = true;
   },
@@ -150,7 +151,7 @@ const spot = (v) => (Array.isArray(v) && v.length === 3 && v.every((n) => typeof
 const has = (o, k) => typeof k === 'string' && Object.hasOwn(o, k);
 
 function tidyItem(i) {
-  if (!i || !has(ITEMS, i.type) || ['key', 'package'].includes(i.type)) return null;
+  if (!i || !has(ITEMS, i.type) || ['key', 'package', 'blaster'].includes(i.type)) return null;
   const it = { type: i.type };
   if (GUNS[i.type]) it.ammo = whole(i.ammo, 0, GUNS[i.type].mag);
   if (['wallet', 'hand'].includes(i.type)) Object.assign(it, { owner: word(i.owner), name: word(i.name) });
@@ -185,7 +186,7 @@ export function tidySave(d) {
   const people = d.people.slice(-SAVE.people).map(tidyPerson).filter(Boolean), record = (r, what) => (r && word(r.name, 24) ? { name: word(r.name, 24), [what]: whole(r[what], 1, 999) } : null);
   return {
     v: SAVE.version, saved: num(d.saved, 0, 1e14), host: word(d.host, 24).toLowerCase(), day: whole(d.day, 1, 1e6), clock: num(d.clock, DAY.wake, DAY.end - 1), chopped: whole(d.chopped, 0, 99),
-    records: { darts: record(d.records?.darts, 'points'), pool: record(d.records?.pool, 'shots') }, people,
+    records: { darts: record(d.records?.darts, 'points'), pool: record(d.records?.pool, 'shots'), goobers: record(d.records?.goobers, 'kills') }, people,
     items: list(d.items, 80).filter((i) => Array.isArray(i) && i.slice(1).every((n) => typeof n === 'number' && Math.abs(n) < 2000)).map(([i, x, y, z]) => [tidyItem(i), x, y, z]).filter(([i]) => i),
     cars: list(d.cars, 12).filter((c) => RIDES.some((r) => r.style === c?.style) && word(c.own, 24) && spot(c.at)).map((c) => ({ style: c.style, color: color(c.color, '#d8553f'), own: word(c.own, 24), hp: num(c.hp, 0, 100, 100), at: c.at, home: c.home })),
     stores: list(d.stores, 40).filter((s) => has(SHOPS, s?.id)).map((s) => ({ id: s.id, till: whole(s.till, 0, 5000), mad: list(s.mad, 40).map((n) => word(n, 24)) })),

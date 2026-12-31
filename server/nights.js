@@ -148,6 +148,7 @@ export const nightMethods = {
 
   // 9:00. The day goes by, and everyone ends up at Dale's.
   toEvening() {
+    this.endTrips();
     this.clock = DAY.evening;
     this.uncuffEveryone();
     for (const p of this.players.values()) {
@@ -180,6 +181,7 @@ export const nightMethods = {
 
   // 4:00, or everybody's asleep. You wake up where you slept.
   toMorning() {
+    this.endTrips();
     this.day++;
     this.clock = DAY.wake;
     this.openStores();

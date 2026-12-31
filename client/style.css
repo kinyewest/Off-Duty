@@ -210,6 +210,10 @@ body:has(#talk:not([hidden])) #subs { display: none; }
 #buzzNow p { display: flex; align-items: center; gap: 7px; margin-top: 6px; font-size: 0.9rem; line-height: 1.2; }
 #buzzNow svg { flex: none; width: 26px; height: 26px; }
 #pool { position: absolute; left: 50%; top: 18px; transform: translateX(-50%); min-width: 300px; padding: 10px 24px 14px; border-radius: 14px; text-align: center; background: rgb(23 18 42 / 0.75); }
+#trip { position: absolute; left: 50%; top: 14px; transform: translateX(-50%); padding: 6px 26px 9px; border-radius: 14px; text-align: center; background: rgb(48 14 66 / 0.72); }
+#trip b { font: 900 1.9rem/1.15 "Arial Black", sans-serif; color: #ff9ae0; }
+#trip p { font-weight: 800; color: #b6ff8a; }
+#trip.late b { color: #ff5a4f; }
 #pool b { font: 900 1.35rem/1.2 "Arial Black", sans-serif; color: var(--gold); }
 #pool p { white-space: pre; font-weight: 800; }
 #pool small { font-size: 0.85rem; color: var(--dim); }

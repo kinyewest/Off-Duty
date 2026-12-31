@@ -18,7 +18,7 @@ export const barMethods = {
     this.pool = { balls: rackUp(), who: [], turn: 0, score: {}, shots: 0, sunk: 0, rollUntil: 0, down: null, over: 0, since: 0 };
     this.darts = new Map(); // in the air right now
     this.booms = new Map(); // see mob.js
-    this.records = { darts: null, pool: null }; // { name, points } and { name, shots }
+    this.records = { darts: null, pool: null, goobers: null }; // { name, points } and { name, shots }
   },
 
   // ---- Pool -----------------------------------------------------------------------------

@@ -5,6 +5,7 @@ import { HOME } from '../shared/home.js';
 import { POLICE, WING } from '../shared/city.js';
 import { LAUNDRY } from '../shared/town.js';
 import { inSewer } from '../shared/sewer.js';
+import { BIL, inOther } from '../shared/otherside.js';
 import { nice, manholes } from './sewer.js';
 import { $ } from './ui.js';
 
@@ -15,6 +16,7 @@ const PLACES = [
   { name: 'Dale\'s Bar', x: -2, z: 13, at: [-2, 23] },
   { name: 'Your building', x: (HOME.x0 + HOME.x1) / 2, z: 43, at: [(HOME.x0 + HOME.x1) / 2, 35.6] },
   { name: 'Police station', x: -21, z: -14, at: [-16, -24.4] },
+  { name: 'Bilbottom', x: BIL.x, z: BIL.z, at: [BIL.x, BIL.z + 1.6] },
   { name: 'Laundromat', x: (LAUNDRY.x0 + LAUNDRY.x1) / 2, z: 42, at: [LAUNDRY.door, 35.6] },
   ...Object.values(SHOPS).filter((s) => !s.street).map((s) => {
     const [dx, dz] = { n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] }[s.face];
@@ -127,7 +129,7 @@ export function drawMap(dots, goals) {
 // Which part of town this is, for the corner of the screen. It speaks up when that changes.
 let area = '';
 export function drawArea(x, z) {
-  const now = inSewer(x, z) ? 'The Sewer' : x > 900 ? '' : named(areaAt(x, z)), el = $('area');
+  const now = inSewer(x, z) ? 'The Sewer' : inOther(x, z) ? 'Not Tipsy City' : x > 900 ? '' : named(areaAt(x, z)), el = $('area');
   if (now === area) return;
   area = now;
   el.textContent = now;

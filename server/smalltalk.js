@@ -64,6 +64,7 @@ export const FOLK = {
   },
   Kev: { wants: 'hotdog', great: ['Haha. Dude. DUDE.', 'You\'re not like other cops, man.'] },
   'Donny Two-Shoes': { wants: 'beer', best: 'hush', okay: ['ask', 'joke'], great: ['Now THAT\'S a customer.', 'You and me? We never met. I love it.'] },
+  Bilbottom: { wants: 'soda', best: 'joke', okay: ['ask', 'nice'], open: ['I met you already. Tomorrow.', 'The big one behind me is named Gary.', 'I\'m barefoot on purpose.'], great: ['Gary likes you. Gary doesn\'t like ANYBODY.', 'Hehehe. You get it. Nobody gets it.'] },
   'Omar Haddad': { open: ['Checking in? Please say no.', 'Every room has a smell. You get used to it.', 'Third night shift in a row.'] },
   'Walt Humphrey': { open: ['WELCOME TO MATTRESS KINGDOM! WE\'RE CLOSED!', 'I SLEEP ON THE MERCHANDISE! NOBODY CAN STOP ME!', 'KING SIZE! QUEEN SIZE! I\'VE GOT THE WHOLE ROYAL FAMILY!'] },
   'Tina Vance': { open: ['Want a tattoo? I do cops half price. And half good.', 'Third anchor today. It\'s not even four.', 'Nice arms. Blank, though.'] },

@@ -71,7 +71,9 @@ export const TOMMY = {
   head: 32,
   auto: true, // keeps going while you hold the button
 };
-export const GUNS = { gun: GUN, shotgun: SHOTGUN, tommy: TOMMY };
+// Only works in another dimension
+export const BLASTER = { mag: 40, cooldown: 0.105, reload: 1.1, range: 70, body: 11, head: 11, auto: true };
+export const GUNS = { gun: GUN, shotgun: SHOTGUN, tommy: TOMMY, blaster: BLASTER };
 
 // The boombox: it plays a song, and then it doesn't.
 export const BOOM = {
@@ -256,6 +258,18 @@ export const DRUGS = {
   zoomies: { high: 38, seconds: 45, speed: 1.45, crash: 14, slow: 0.62 }, // very fast, and then very slow
   moongum: { high: 34, seconds: 60, gravity: 0.3 },
   numbskulls: { high: 44, seconds: 60, armor: 0.35, later: 0.4 }, // you feel this much right away, and some of the rest when it wears off
+  shrooms: { high: 34, seconds: 60 }, // one is nice, two is weird, and three is TRIP
+};
+// The dimension you go to when you've had enough of Bilbottom's mushrooms
+export const TRIP = {
+  enough: 90, // how high you have to be
+  delay: 1.6, // seconds until it hits
+  seconds: 120, // and then you're back
+  quiet: 3.5, // before the first goober
+  hatch: [1.5, 0.5], // seconds between goobers, at the start and at the end
+  most: 18, // at the same time, and more if you're with friends
+  mother: 75,
+  after: 40, glow: 20, // how high you still are when you're back, and for how long it shows
 };
 // Booze and junk food fill up a meter, out of 100. When it's full you can throw up on people.
 export const VOMIT = {
@@ -375,6 +389,8 @@ export const ITEMS = {
   package: { name: 'Agnes\'s package', hot: true },
   boombox: { name: 'Boombox', click: 'Click to throw it. Then run', hot: true },
   tommy: { name: 'Tommy gun', hot: true },
+  shrooms: { name: 'Mushrooms', click: 'Click to eat one. How many is too many?', hot: true },
+  blaster: { name: 'Goober blaster' },
 };
 
 export const STARTING_ITEMS = ['gun', 'taser', 'wallet', 'walkie', 'cuffs', 'cuffs'];

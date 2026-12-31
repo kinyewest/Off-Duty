@@ -29,6 +29,7 @@ const WARES = {
   pawn(p) { return this.shelf(p, 'pawn'); },
   kev(p) { return this.shelf(p, 'kev'); },
   donny(p) { return this.shelf(p, 'donny'); },
+  bilbottom(p) { return this.shelf(p, 'bilbottom'); },
   // The ones out in the rest of the city
   ...Object.fromEntries(['burger', 'coffee', 'armor', 'gas', 'fish'].map((id) => [id, function (p) { return this.shelf(p, id); }])),
 

@@ -199,8 +199,8 @@ test('handcuffs, packages and other things that can\'t last', () => {
 
 test('one save with one of everything', () => {
   const one = play(), a = one.join('Ann', true);
-  a.inv = Object.keys(ITEMS).filter((t) => !['key', 'package'].includes(t)).slice(0, a.inv.length).map((type) => one.sim.makeItem(type, a));
-  const rest = Object.keys(ITEMS).filter((t) => !['key', 'package'].includes(t)).slice(a.inv.length);
+  a.inv = Object.keys(ITEMS).filter((t) => !['key', 'package', 'blaster'].includes(t)).slice(0, a.inv.length).map((type) => one.sim.makeItem(type, a));
+  const rest = Object.keys(ITEMS).filter((t) => !['key', 'package', 'blaster'].includes(t)).slice(a.inv.length);
   a.evidence = rest.map((type) => (type === 'cash' ? { type, amount: 5 } : one.sim.makeItem(type, a)));
   one.sim.bust(a, { name: 'A cop' });
   const d = tidySave(JSON.parse(JSON.stringify(one.sim.toSave())));

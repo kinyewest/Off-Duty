@@ -4,6 +4,7 @@
 // store at all. `know` is how well you have to know them before they'll sell you anything, see FRIENDS in config.js.
 // x, z is the middle of the counter and `face` is the side customers stand on: n, s, e or w.
 // The keeper stands `back` meters behind it.
+import { BIL } from './otherside.js';
 import { MONEY } from './config.js';
 
 const look = (skin, hair, style, shirt, pants, wide = 1, size = 1) => ({ skin, hair, style, shirt, pants, wide, size });
@@ -30,6 +31,7 @@ export const GOODS = {
   zoomies: { price: 20, about: 'Run like you stole something' },
   moongum: { price: 25, about: 'Makes you weigh about as much as a cat' },
   numbskulls: { price: 30, about: 'Nothing hurts. For now' },
+  shrooms: { price: 9, about: 'Found them himself. Three is too many' },
   boombox: { price: 75, about: 'It drops the bass, and then the building' },
   tommy: { price: 850, about: 'Thirty rounds. Hold on to your hat' },
 };
@@ -185,6 +187,13 @@ Object.assign(SHOPS, {
     thanks: ['Someday I may ask you for a favor. Bring a cooler.', 'Sleep well. Not with the fishes.', 'You saw nothing. You smelled plenty.'],
   },
 });
+// In the park, next to a mushroom that's bigger than he is. He sells to anybody
+SHOPS.bilbottom = {
+  name: 'BILBOTTOM', verb: 'Talk to Bilbottom', x: BIL.x, z: BIL.z, face: 's', back: 0.6, sketchy: true, street: true, sells: ['shrooms'],
+  who: ['Bilbottom', 'mushroom expert', 'weird'], look: look('#f1c9a5', '#d9dbe4', 'long', '#7a4f96', '#5b6b3a', 1.25, 0.88),
+  hello: ['Bilbottom greets you. Bilbottom is me.', 'One for a giggle. Two for a wiggle. Three? Say hi to the goobers for me.', 'They grow where I sleep. I sleep where they grow.', 'You look like somebody who\'s stuck in ONE dimension.'],
+  thanks: ['Chew. Don\'t think.', 'If a chicken with fins talks to you, do NOT talk back.', 'See you on the other side. Or this one.', 'No refunds in any dimension.'],
+};
 for (const [id, s] of Object.entries(SHOPS)) Object.assign(s, { id, back: s.back ?? 1.15 });
 
 // Dale isn't one of the stores: he works for himself, he only opens at night, and he can't be robbed.

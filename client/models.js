@@ -19,10 +19,10 @@ function body(r, m, name, color, kx = 1, ky = 1, kz = 1, glow = 0, material = 0)
 }
 
 const DARK = '#1b1b21', STEEL = '#8b8f9a';
-const LONG = ['gun', 'taser', 'shotgun', 'tommy']; // things you point at people
+const LONG = ['gun', 'taser', 'shotgun', 'tommy', 'blaster']; // things you point at people
 const POSES_WITH_ITEMS = ['wallet', 'walkie', 'cuffs', 'key', 'paperclip', 'hand', 'coffee', 'hotdog', 'donuts', 'scanner', 'cutters',
-  'beer', 'whiskey', 'cocktail', 'regret', 'water', 'darts', 'cue', 'zoomies', 'moongum', 'numbskulls', 'package', 'boombox', 'soda', 'gascan', 'matches', 'bucket'];
-const BOTH_HANDS = ['shotgun', 'tommy']; // the other hand goes up front
+  'beer', 'whiskey', 'cocktail', 'regret', 'water', 'darts', 'cue', 'zoomies', 'moongum', 'numbskulls', 'package', 'boombox', 'soda', 'gascan', 'matches', 'bucket', 'shrooms'];
+const BOTH_HANDS = ['shotgun', 'tommy', 'blaster']; // the other hand goes up front
 
 // Deterministic 0..1 hash from person id + salt so townsfolk look varied and identical for everyone.
 // People with a name have the same face in every game
@@ -203,6 +203,23 @@ export function drawItem(r, m, type, { slide = 0, mag = 0, ready = true, lit = f
     part(r, m, 'bevel', 0, -0.016, 0.29, 0.04, 0.1, 0.02, woodDark, { rx: 0.18 });
     part(r, m, 'box', 0, 0.094, -0.5, 0.006, 0.026, 0.01, '#ff7a45', { glow: 0.85 }); // front sight
     for (const x of [-0.009, 0.009]) part(r, m, 'box', x, 0.09, 0.05, 0.006, 0.014, 0.01, DARK);
+  } else if (type === 'blaster') {
+    // You've never seen it before, and you know exactly how it works (muzzle at z=-0.56, sight at y=0.095)
+    part(r, m, 'bevel', 0, 0.045, -0.06 + slide * 0.4, 0.06, 0.075, 0.28, '#8a4fe0'); part(r, m, 'box', 0, 0.045, -0.06 + slide * 0.4, 0.063, 0.012, 0.284, '#5fe8ff', { glow: 0.9 });
+    part(r, m, 'cyl', 0, 0.052, -0.33, 0.034, 0.3, 0.034, '#f2e6ff', { rx: Math.PI / 2 });
+    for (let i = 0; i < 4; i++) part(r, m, 'torus', 0, 0.052, -0.25 - i * 0.062, 0.085 - i * 0.008, 0.085 - i * 0.008, 0.05, ['#ff5fa0', '#ffd34d', '#b6ff5f', '#5fe8ff'][i], { glow: 0.7 });
+    part(r, m, 'cone', 0, 0.052, -0.51, 0.09, 0.1, 0.09, '#ff5fa0', { rx: Math.PI / 2 }); part(r, m, 'puff', 0, 0.052, -0.553, 0.05, 0.05, 0.02, '#fff3a0', { glow: 1.8 });
+    part(r, m, 'puff', 0, -0.045 - mag, -0.13, 0.1, 0.12, 0.1, '#fbf3df'); part(r, m, 'puff', 0, -0.045 - mag, -0.13, 0.104, 0.045, 0.104, '#b6ff5f', { glow: 0.9 }); // it runs on eggs
+    part(r, m, 'bevel', 0, -0.034, 0.012, 0.034, 0.12, 0.05, '#5b2f86', { rx: 0.25 }); part(r, m, 'bevel', 0, -0.012, -0.315, 0.034, 0.105, 0.044, '#5b2f86', { rx: 0.2 });
+    part(r, m, 'bevel', 0, 0.012, 0.17, 0.042, 0.074, 0.2, '#5b2f86', { rx: 0.18 });
+    part(r, m, 'box', 0, 0.094, -0.44, 0.006, 0.03, 0.01, '#ffd34d', { glow: 1 }); for (const x of [-0.009, 0.009]) part(r, m, 'box', x, 0.09, 0.05, 0.006, 0.014, 0.01, '#ffd34d', { glow: 0.5 });
+  } else if (type === 'shrooms') {
+    // Three of them, in a paper bag that has seen things
+    part(r, m, 'soft', 0, 0.02, -0.025, 0.085, 0.09, 0.055, '#b98d5a'); part(r, m, 'box', 0, 0.062, -0.025, 0.08, 0.012, 0.05, '#8a6a42');
+    for (const [x, y, z, s, c, a] of [[0.004, 0.105, -0.03, 1, '#d8433c', 0.05], [-0.027, 0.09, -0.02, 0.72, '#a65fd0', 0.35], [0.03, 0.088, -0.022, 0.66, '#e8702a', -0.4]]) {
+      part(r, m, 'cone', x, y - 0.018 * s, z, 0.024 * s, 0.07 * s, 0.024 * s, '#f1e4cf', { rz: a }); part(r, m, 'dome', x - Math.sin(a) * 0.014, y + 0.022 * s, z, 0.066 * s, 0.045 * s, 0.066 * s, c, { rz: a });
+      part(r, m, 'puff', x - Math.sin(a) * 0.014 + 0.008, y + 0.03 * s, z + 0.024 * s, 0.015 * s, 0.013 * s, 0.01, '#fff6e8', { glow: 0.3 });
+    }
   } else if (type === 'beer') {
     // A pint with a proper handle
     part(r, m, 'hex', 0, 0.045, -0.03, 0.088, 0.13, 0.088, '#e8a02c', { glow: 0.16 });
@@ -728,6 +745,8 @@ const GRIPS = {
   taser: { at: [0, -0.034, 0.012], w: 0.019, d: 0.028, trigger: true },
   shotgun: { at: [0, -0.03, 0.034], w: 0.02, d: 0.03, trigger: true },
   tommy: { at: [0, -0.04, 0.014], w: 0.018, d: 0.027, trigger: true },
+  blaster: { at: [0, -0.04, 0.014], w: 0.018, d: 0.027, trigger: true },
+  shrooms: { at: [0, 0.005, -0.025], w: 0.042, d: 0.026 },
   beer: { at: [0, 0.035, -0.03], w: 0.045, d: 0.045 },
   whiskey: { at: [0, 0.035, -0.03], w: 0.041, d: 0.041 },
   cocktail: { at: [0, 0.03, -0.03], w: 0.034, d: 0.034 },
@@ -760,6 +779,7 @@ const SUPPORT = { // the other hand on a gun
   gun: { at: [0, -0.044, 0.004], w: 0.036, d: 0.04, left: true, over: true },
   shotgun: { at: [0, 0.034, -0.33], w: 0.027, d: 0.027, along: true, left: true, side: true },
   tommy: { at: [0, -0.014, -0.315], w: 0.018, d: 0.023, left: true },
+  blaster: { at: [0, -0.014, -0.315], w: 0.018, d: 0.023, left: true },
 };
 
 // Closes a hand around something. Answers where the wrist is.
@@ -824,7 +844,7 @@ export function drawHands(r, camera, v) {
   const aiming = LONG.includes(v.item), long = BOTH_HANDS.includes(v.item);
   const a = v.ads;
   rotX(rotY(m, v.swayX * 1.6 * (1 - a)), v.swayY * -1.2 * (1 - a)); // your hands turn a little later than you do
-  move(m, 0.17 * (1 - a) + v.swayX, -0.15 * (1 - a) - (v.item === 'tommy' ? 0.112 : long ? 0.097 : 0.0915) * a + v.swayY - v.lower * 0.35, -0.42 + 0.02 * a + v.kick * 0.07);
+  move(m, 0.17 * (1 - a) + v.swayX, -0.15 * (1 - a) - (v.item === 'tommy' || v.item === 'blaster' ? 0.112 : long ? 0.097 : 0.0915) * a + v.swayY - v.lower * 0.35, -0.42 + 0.02 * a + v.kick * 0.07);
   rotX(m, v.kick * 0.22 - v.lower * 0.9 + (v.reload > 0 ? Math.sin(v.reload * Math.PI) * 0.45 : 0));
   rotZ(m, v.reload > 0 ? Math.sin(v.reload * Math.PI) * 0.5 : 0);
   if (!v.item) { move(m, 0.01, 0.045, -0.05); rotX(m, 0.3); rotY(m, 0.3); rotZ(m, 0.3); }

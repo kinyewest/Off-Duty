@@ -19,6 +19,8 @@ import { startSound, setVolume, setVoiceVolume, play, ambience } from './sound.j
 import { hostOnline, joinOnline } from './online.js';
 import { setupVoice, voiceKey, wantsRadio, stepVoice, leaveVoice, hearFriend, micState, voiceOf, isTalking, overRadio, testMic, micTested, changeMic, listMics, peekVoice } from './voice.js';
 import { setupCars, showroom, startCars, setRide, riding, driving, stopDriving, sitDown, tilt, seated, carOf, placeCars, driveCar, bumped, pushOut, aimAtCar, aimAtTank, ownedCars, carMessages, poseCars, drawCars, hearCars, carHud, peekCars } from './cars.js';
+import { tripSky, drawGoobers, otherMessages, drawTrip } from './otherside.js';
+import { GOOBERS } from '../shared/otherside.js';
 import { fireMessages, clearFire, drawFire, peekFire } from './fire.js';
 import { drawSewer, splashOf, wayUp, wading, nice, GUNKY } from './sewer.js';
 import { barMessages, clearBar, leaveTable, aimPool, stepPool, playPool, poolCamera, drawTable, drawDarts, dartTags, drawBooms, peekBar } from './bar.js';
@@ -322,7 +324,7 @@ const on = {
     while (i > 0 && snaps[i - 1].at > m.at) i--; // over the internet a newer one can overtake it
     const latest = i === snaps.length;
     if (i) bumpy = Math.max(bumpy - 0.0005, Math.min(0.5, clockGap - gap + m.at - snaps[i - 1].at));
-    snaps.splice(i, 0, { at: m.at, people: new Map(m.people.map((p) => [p[0], p])), cars: new Map(m.cars.map((c) => [c[0], c])), booms: m.booms });
+    snaps.splice(i, 0, { at: m.at, people: new Map(m.people.map((p) => [p[0], p])), cars: new Map(m.cars.map((c) => [c[0], c])), booms: m.booms, goobs: new Map((m.goobs || []).map((g) => [g[0], g])) });
     if (snaps.length > 30) snaps.shift();
     if (!latest) return;
     items = m.items;
@@ -373,11 +375,11 @@ const on = {
       dingAt = now();
     }
     const zap = m.w === 'taser', loud = m.w !== 'pellet' || Math.random() < 0.3;
-    effects.push({ kind: zap ? 'wire' : 'trace', from, to: m.to, hit: m.hit, by: m.by, t: 0, life: zap ? 0.7 : 0.07 });
+    effects.push({ kind: zap ? 'wire' : 'trace', from, to: m.to, hit: m.hit, by: m.by, t: 0, life: zap ? 0.7 : 0.07, color: m.w === 'blaster' ? '#8affc8' : '#ffe6a3' });
     if (m.hit) {
       const v = at(m.hit);
       if (loud) play('hit', hear(m.to[0], m.to[2]), 0.7);
-      if (!zap) burst(m.to, v?.card?.kind === 'dale' ? '#ffe28a' : '#b3202c', 9);
+      if (!zap) burst(m.to, m.goob ? '#ff9ad5' : v?.card?.kind === 'dale' ? '#ffe28a' : '#b3202c', m.goob ? 4 : 9);
     } else if (m.wall) {
       if (loud) play('wall', hear(m.to[0], m.to[2]), 0.5);
       burst(m.to, '#c9bfae', 5);
@@ -427,6 +429,15 @@ const on = {
     burst([p.x, p.y + 1.3, p.z], color, 14);
     if (!wading(p)) effects.push({ kind: 'puddle', color, x: p.x, z: p.z, t: 0, life: 40 });
     if (m.id === me.id) { gooed(); play('splash', null, 0.8); shake = Math.max(shake, 0.6); }
+  },
+  cross() { stopGames(); closeBag(); leaveTable(); leaveShop(); if (screen !== 'play' && screen !== 'pause') setScreen('play'); blackout('You ate too many.', true); play('cross', null, 0.8); feed('Something is clucking. Click to shoot, R to reload, 1 and 2 to switch'); },
+  back2(m) { play('cross', null, 0.5); blackout(m.text, true); feed(m.text); },
+  splat(m) {
+    const s = GOOBERS[m.kind].size;
+    play('splat', hear(m.x, m.z), Math.min(1.2, 0.5 + s * 0.25), 45);
+    for (const [c, n] of [['#ffffff', 9], ['#6f93ad', 6], ['#ff7fb8', 7]]) burst([m.x, m.y + 0.5 * s, m.z], c, Math.round(n * Math.sqrt(s)), [0, 1.5, 0], 0.07 * s);
+    effects.push({ kind: 'puddle', color: '#ff7fb8', x: m.x, z: m.z, t: 0, life: 12 });
+    if (m.kind === 'mother') { shake = 1.4; feed('MOTHER GOOBER is down!'); }
   },
   sewer(m) { feed(m.down ? 'You\'re in the sewer. No cop is paid enough to follow you down here' : `You're back on the street: ${nice(m.name)}`); if (m.down && !inv.slots.some((i) => i?.type === 'bucket')) feed('All this gunk, and you didn\'t bring a bucket'); },
   lid(m) { play('lid', hear(m.x, m.z), 0.7, 30); },
@@ -496,17 +507,18 @@ const on = {
 
 for (const [k, fn] of Object.entries(carMessages)) on[k] = (m) => fn(m, now());
 for (const [k, fn] of Object.entries(fireMessages)) on[k] = (m) => fn(m, { t: now(), hear, at, me });
+for (const [k, fn] of Object.entries(otherMessages)) on[k] = (m) => fn(m, { t: now(), hear });
 for (const [k, fn] of Object.entries(barMessages)) on[k] = (m) => fn(m, { t: now(), hear, at, me });
 
 function muzzle(p, mine) {
   const yaw = p.yaw, pitch = p.pitch || 0, eye = p.y + (mine ? eyeHeight() : 1.38);
   const f = [-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)];
-  const long = { shotgun: 0.42, tommy: 0.3 }[mine ? me.item : p.pose] || 0;
+  const long = { shotgun: 0.42, tommy: 0.3, blaster: 0.3 }[mine ? me.item : p.pose] || 0;
   const side = mine ? 0.14 * (1 - me.ads) : 0.12, out = (mine ? 0.6 : 0.75) + long;
   return [p.x + f[0] * out + Math.cos(yaw) * side, eye + f[1] * out - (mine ? 0.09 : 0), p.z + f[2] * out - Math.sin(yaw) * side];
 }
 function muzzleFlash(p, weapon) {
-  effects.push({ kind: 'flash', at: p, color: weapon === 'taser' ? '#9fe8ff' : '#ffd27a', t: 0, life: 0.05, big: { gun: 1, shotgun: 1.8, tommy: 1.1 }[weapon] || 0.5 });
+  effects.push({ kind: 'flash', at: p, color: weapon === 'taser' ? '#9fe8ff' : weapon === 'blaster' ? '#8affc8' : '#ffd27a', t: 0, life: 0.05, big: { gun: 1, shotgun: 1.8, tommy: 1.1, blaster: 0.9 }[weapon] || 0.5 });
 }
 function burst(p, color, n, push = [0, 0, 0], big = 0) {
   for (let i = 0; i < n; i++) {
@@ -576,7 +588,7 @@ addEventListener('keydown', (e) => {
   if (screen === 'menu' || !me) return;
   if (voiceKey(e.code, true)) { e.preventDefault(); return; }
   if (e.code === 'KeyI' && !e.repeat) { if (screen === 'play' && !status?.dead && !atTable()) setScreen('bag'); else if (screen === 'bag') setScreen('play'); return; }
-  if (e.code === 'KeyM' && !e.repeat) { if (screen === 'play' && !status?.dead && !status?.rest && !atTable() && !busy()) setScreen('map'); else if (screen === 'map') setScreen('play'); return; }
+  if (e.code === 'KeyM' && !e.repeat) { if (screen === 'play' && !status?.dead && !status?.rest && !atTable() && !busy()) { if (status?.away) feed('Nobody ever made a map of this place'); else setScreen('map'); } else if (screen === 'map') setScreen('play'); return; }
   if (e.code === 'Escape') { if (e.repeat) return; if (screen === 'play') setScreen('pause'); else escHeld = true; return; }
   if (screen === 'map') return;
   if (screen === 'shop') {
@@ -699,7 +711,7 @@ function tryFire(t) {
   play(it.type, null, 0.8);
   muzzleFlash(muzzle(me, true), it.type);
   me.kick = 1;
-  if (gun) me.recoil += { shotgun: 0.07, tommy: 0.011 }[it.type] || 0.02;
+  if (gun) me.recoil += { shotgun: 0.07, tommy: 0.011, blaster: 0.006 }[it.type] || 0.02;
   if (gun?.auto) me.yaw += (Math.random() - 0.5) * 0.012;
   if (it.type === 'shotgun') shake = Math.max(shake, 0.5);
 }
@@ -1036,7 +1048,7 @@ function drawEffects(dt) {
   };
   for (const e of effects) {
     const k = e.t / e.life;
-    if (e.kind === 'trace') line(e.from.map((v, i) => lerp(v, e.to[i], k * 0.7)), e.to, 0.014, '#ffe6a3', 3);
+    if (e.kind === 'trace') line(e.from.map((v, i) => lerp(v, e.to[i], k * 0.7)), e.to, 0.014, e.color, 3);
     if (e.kind === 'wire') {
       const to = e.hit && at(e.hit) ? [at(e.hit).x, at(e.hit).y + 0.35 + 0.6 * (1 - k), at(e.hit).z] : e.to;
       const from = at(e.by) ? muzzle(at(e.by), e.by === me?.id) : e.from;
@@ -1183,7 +1195,7 @@ function frame(ms) {
     me.pitch = lerp(me.pitch, cop.pose === 'sit' ? -0.4 : -0.12, k);
   }
   look();
-  gfx.sky = skyAt(status.clock);
+  gfx.sky = status.away ? tripSky(t) : skyAt(status.clock);
 
   const dead = status.dead > 0, inCar = riding(), lying = status.rest && status.rest.how !== 'work';
   if (!dead && $('bigTitle').textContent === 'WASTED' && !$('big').hidden) big(null);
@@ -1207,7 +1219,7 @@ function frame(ms) {
   const hud = carHud();
   me.wide = lerp(me.wide || 0, inCar ? Math.min(1, hud.mph / 55) : 0, 1 - Math.exp(-4 * dt)); // speed makes everything look wider
   const fast = me.fast = lerp(me.fast || 0, status.trip.zoomies ? Math.min(1, pace / 6) : 0, 1 - Math.exp(-5 * dt));
-  const fov = playing ? 0.95 + stretched(t) * 0.5 : lerp(lerp(1.22 + me.wide * 0.2 + fast * 0.28 + stretched(t), { shotgun: 1.02, tommy: 1 }[me.item] || 0.85, me.ads), 0.72, me.pull), lens = perspective(fov, aspect, 0.06, FAR);
+  const fov = playing ? 0.95 + stretched(t) * 0.5 : lerp(lerp(1.22 + me.wide * 0.2 + fast * 0.28 + stretched(t), { shotgun: 1.02, tommy: 1, blaster: 1 }[me.item] || 0.85, me.ads), 0.72, me.pull), lens = perspective(fov, aspect, 0.06, FAR);
   // Whoever you're buying from stands next to the list of things they sell, not behind it
   me.side = lerp(me.side, screen === 'shop' && innerWidth > 900 ? 0.36 : 0, 1 - Math.exp(-9 * dt));
   lens[8] = me.side;
@@ -1258,6 +1270,8 @@ function frame(ms) {
   drawDarts(gfx, t, dt, at);
   drawFire(gfx, t, [camera[12], camera[13], camera[14]], { people, cars: peekCars().cars, me, hear, onFire: status.fire });
   drawSewer(gfx, me, t, dt, hear);
+  if (status.away && moment) drawGoobers(gfx, moment, t, dt, hear, me);
+  drawTrip(status.away);
   if (moment) drawBooms(gfx, moment.a, moment.b, moment.k, t);
 
   const hands = !dead && !lying && !playing && status.stun <= 0 && !(inCar && inCar.seat === 0) && (cuffing() || (status.cuff?.hands !== 2 && status.hold !== 'cuff'));
@@ -1287,11 +1301,11 @@ function frame(ms) {
   drawVoices({ ...voice, open: settings.voice === 'open' }, [...(voice.how === 2 ? ['You'] : []), ...[...roster.values()].filter((p) => overRadio(p.id)).map((p) => p.name)]);
   drawBuzz(status, t);
   drawJob(status.job);
-  const want = goal(), next = wayUp(me, want);
+  const want = status.away ? null : goal(), next = wayUp(me, want);
   drawClock(status, next?.text, !morning() && status.clock > DAY.end - 30 || morning() && status.clock > DAY.work - 30);
   drawRest(status.rest);
   drawGoal(next && !status.rest && screen !== 'bag' && screen !== 'shop' && screen !== 'map' && t > upAt ? { ...next, d: Math.hypot(next.x - me.x, next.z - me.z) } : null, vp);
-  const sent = errand(t), job = wayUp(me, sent), pin = pinned(), away = pin && Math.hypot(pin.x - me.x, pin.z - me.z);
+  const sent = status.away ? null : errand(t), job = wayUp(me, sent), pin = pinned(), away = pin && Math.hypot(pin.x - me.x, pin.z - me.z);
   drawGoal(screen === 'map' ? null : job, vp, 'job');
   drawGoal(pin && screen === 'play' && !status.rest && (me.x < 900 || inSewer(me.x, me.z)) ? wayUp(me, { ...pin, d: away }) : null, vp, 'pin');
   if (pin && away < 5) { setPin(null); feed(`You made it: ${pin.name}`); }
@@ -1308,12 +1322,12 @@ function frame(ms) {
   hearCars(t);
   const aimer = (GUNS[me.item] || me.item === 'taser' || (me.item === 'darts' && me.pull > 0.4)) && inCar?.seat !== 0;
   $('cross').className = aimer ? '' : 'dot';
-  $('cross').style.setProperty('--gap', `${({ shotgun: 15, tommy: 7 }[me.item] || 4) + pace * 1.6 + me.kick * 8}px`);
+  $('cross').style.setProperty('--gap', `${({ shotgun: 15, tommy: 7, blaster: 6 }[me.item] || 4) + pace * 1.6 + me.kick * 8}px`);
   $('cross').style.opacity = me.ads > 0.6 || dead || playing || busy() || screen === 'shop' ? 0 : 0.9;
   const hour = (status.clock / 60) % 24, indoors = inBar(me.x, me.z) || inStation(me.x, me.z) || inHome(me.x, me.z) || inStore(me.x, me.z) || inLaundry(me.x, me.z) || !!lairAt(me.x, me.z), under = inSewer(me.x, me.z);
   ambience({
     playing: true, inside: inBar(me.x, me.z), barDistance: Math.hypot(me.x + 2, me.z - 14) - 8, hot: status.hot,
-    nature: under ? '' : hour > 5 && hour < 12 ? 'birds' : hour > 20 || hour < 5 ? 'crickets' : '', muffled: indoors,
+    nature: under ? '' : status.away ? 'weird' : hour > 5 && hour < 12 ? 'birds' : hour > 20 || hour < 5 ? 'crickets' : '', muffled: indoors,
   });
 }
 requestAnimationFrame(frame);

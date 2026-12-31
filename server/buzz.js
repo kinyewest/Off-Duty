@@ -32,6 +32,7 @@ export const buzzMethods = {
       p.high = Math.min(100, p.high + DRUGS[type].high);
       p.trip[type] = this.t + DRUGS[type].seconds;
       if (type === 'zoomies') p.slowUntil = 0;
+      if (type === 'shrooms') this.mushroom(p);
       const n = !p.wanted && !p.car && this.copWatching(p, MOB.sight);
       if (n) { this.say(n, this.of(SHOUTS.hot)); this.report(p, 1); }
     } else if (type === 'coffee') {
@@ -143,7 +144,8 @@ export const buzzMethods = {
     if (type === 'zoomies') {
       p.slowUntil = this.t + DRUGS.zoomies.crash;
       this.note(p, 'And that\'s the end of the zoom');
-    } else if (type === 'moongum') {
+    } else if (type === 'shrooms') this.note(p, 'The sidewalk stopped breathing. You kind of miss it');
+    else if (type === 'moongum') {
       p.sinking = this.t + 15;
       this.note(p, 'You weigh a normal amount again');
     } else {

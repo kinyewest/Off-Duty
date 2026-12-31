@@ -120,6 +120,16 @@ Your friends get their things back whenever they join, as long as they use the s
 | GAS & SIP | The same snacks, gas cans, matches and buckets, and pumps out front |
 | THE CODFATHER (cash) | Bolt cutters, hot dogs, and something long wrapped in newspaper |
 
+## Bilbottom and the other dimension
+
+Bilbottom stands next to a giant mushroom in Tipsy Park (he's on the map). He sells mushrooms for $9, cash only, to anybody.
+
+- One is nice. Two is weird. Eat a third while the first two are still going and you leave this dimension.
+- Over there it's a shooter. You get a goober blaster and a shotgun, and goobers (half chicken, half shark) come at you from every side. There are fast ones, chonky ones, and after a while there's MOTHER GOOBER.
+- After 2 minutes you're back where you were. If they get you, you're back sooner. You don't really die, and your own things are safe the whole time.
+- Friends who eat enough land on the same island. You can't shoot each other there.
+- The game remembers who popped the most goobers.
+
 ## The sewer
 
 - There are ten manholes in the streets, with green dots on the map (M). Press E on one to climb down.

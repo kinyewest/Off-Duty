@@ -218,7 +218,7 @@ export const jailMethods = {
           else { if (p.talk.chat) this.say(cop, this.of(CHAT.silent)); this.endTalk(p); }
         }
       }
-      if (!p.jail || p.dead) continue;
+      if (!p.jail || p.dead || p.away) continue; // your body never left
       if (!inCell(p.x, p.z)) {
         p.jail = null;
         p.wanted = 3;
