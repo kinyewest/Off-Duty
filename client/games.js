@@ -1,6 +1,7 @@
 // The up-close stuff: putting cuffs on someone, picking a lock, and talking to a cop.
 // Only one of these runs at a time, and your feet stay put while it does.
 import { move, copy, rotX, rotZ, scale, clamp, lerp } from './math.js';
+import { pinch } from './models.js';
 import { play } from './sound.js';
 import { $ } from './ui.js';
 
@@ -83,7 +84,7 @@ export function drawCuffing(r, camera, t, dt, holding, skin) {
     ring(me[0], me[1], false);
     chain(on[0] || [g.x + 0.12, g.y - 0.09], me);
     if (!on.length) ring(g.x + 0.12, g.y - 0.09, false);
-    put('hand', g.x - 0.01, g.y - 0.075, Z + 0.05, 0.088, 0.104, 0.072, skin);
+    pinch(r, move(copy(camera), g.x, g.y - 0.05, Z + 0.06), skin);
     put('limb', g.x + 0.03, g.y - 0.21, Z + 0.09, 0.078, 0.24, 0.078, skin, { rz: 0.15 });
   }
 

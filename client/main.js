@@ -1,4 +1,5 @@
 // The game window: reads your keyboard and mouse, talks to the host, and draws what's going on.
+import { Turn, spring, step } from './feel.js';
 import { NET, PLAYER, GUN, GUNS, TASER, TICK_RATE, CUFFS, DAY, UNIFORM, ITEMS, MONEY, DRINKS, DRUGS, CUE, FIRE, VOMIT, bribePrice } from '../shared/config.js';
 import { buildCity, inBar, inBack, inStation, groundHeight, setCellDoor, setBackDoor, CELL, BACK_DOOR, DALE } from '../shared/city.js';
 import { FLATS, inHome } from '../shared/home.js';
@@ -340,7 +341,8 @@ const on = {
   },
   tp(m) {
     Object.assign(me, { x: m.x, y: m.y, z: m.z, vx: 0, vy: 0, vz: 0, tp: m.n, grounded: true });
-    if (m.yaw !== undefined) { me.yaw = me.bedYaw = m.yaw; me.pitch = 0; }
+    me.stairs = 0;
+    if (m.yaw !== undefined) { turn.clear(); me.yaw = me.bedYaw = m.yaw; me.pitch = 0; }
   },
   ride(m) { setRide(m, me); closeBag(); if (!m.car) me.reloadAt = 0; },
   bump(m) { bumped(m, now()); },
@@ -542,7 +544,9 @@ function setScreen(s) {
 // It can be refused for about a second after Esc, so keep asking. After that, a click does it.
 function grabMouse(until) {
   if (debug || screen !== 'play' || document.pointerLockElement) return;
-  Promise.resolve($('view').requestPointerLock()).catch(() => { if (now() < until) setTimeout(grabMouse, 150, until); });
+  const ask = (how) => Promise.resolve($('view').requestPointerLock(how));
+  // Straight from the mouse, without Windows speeding it up when you move fast
+  ask({ unadjustedMovement: true }).catch((e) => { if (e?.name === 'NotSupportedError') return ask(); throw e; }).catch(() => { if (now() < until) setTimeout(grabMouse, 150, until); });
 }
 const mouse = { fire: false, aim: false, fresh: false };
 const atTable = () => status?.hold === 'pool'; // playing pool
@@ -605,10 +609,7 @@ addEventListener('mousemove', (e) => {
   if (atTable()) { aimPool(e.movementX * settings.sens, e.movementY * settings.sens, mouse.aim); return; }
   const k = 0.0022 * settings.sens * (1 - me.ads * 0.4) * (1 - me.pull * 0.55);
   lookedAt = now();
-  me.yaw -= e.movementX * k;
-  me.pitch = clamp(me.pitch - e.movementY * k, -1.5, 1.5);
-  me.swayX = clamp(me.swayX - e.movementX * 0.00012, -0.03, 0.03);
-  me.swayY = clamp(me.swayY + e.movementY * 0.00012, -0.03, 0.03);
+  turn.add(-e.movementX * k, -e.movementY * k);
 });
 addEventListener('wheel', (e) => { if (screen === 'play' && me) pick(((me.sel + 1 + (e.deltaY > 0 ? 1 : 3)) % 4) - 1); }, { passive: true });
 
@@ -690,6 +691,17 @@ function tryFire(t) {
 }
 
 // ---- Every frame ------------------------------------------------------------------------
+const turn = new Turn();
+// Turns you as far as the mouse says, with your hands a little behind
+function lookAround(dt) {
+  if (screen !== 'play' || status?.dead || cuffing() || atTable()) turn.clear();
+  const [yaw, pitch] = turn.take(dt);
+  me.yaw += yaw;
+  me.pitch = clamp(me.pitch + pitch, -1.5, 1.5);
+  me.swayX = spring(me.lagX ||= [0, 0], clamp(yaw / dt * 0.007, -0.03, 0.03), dt);
+  me.swayY = spring(me.lagY ||= [0, 0], clamp(-pitch / dt * 0.007, -0.03, 0.03), dt);
+}
+
 let lastMove = 0;
 function control(dt) {
   const t = now(), free = screen === 'play' && !stopped();
@@ -726,7 +738,10 @@ function control(dt) {
   me.vx = lerp(me.vx, (fx * c + fz * s) * speed, grip);
   me.vz = lerp(me.vz, (fz * c - fx * s) * speed, grip);
   if (k('Space') && me.grounded) { me.vy = PLAYER.jump; me.grounded = false; }
+  const y = me.y, fell = me.vy, up = me.grounded;
   if (!status?.dead) { moveActor(me, dt, city.solids); pushOut(me, dt); }
+  if (up && me.grounded) me.stairs = clamp((me.stairs || 0) + y - me.y, -0.5, 0.5); // your eyes take a moment to follow you up a curb
+  else if (me.grounded && fell < -2) (me.dip ||= [0, 0])[1] += Math.max(-1.6, fell * 0.17); // your knees bend when you land
   tugOnCuffs(dt, sprinting);
   // Don't stand inside people
   for (const p of people.values()) {
@@ -774,8 +789,6 @@ function finishMove(dt, t, free, crouching) {
   const aiming = !!(mouse.aim && gun && !me.reloadAt && free && !me.onAir);
   if (aiming !== me.aiming) { me.aiming = aiming; send({ t: 'aim', on: aiming }); }
   me.ads = lerp(me.ads, aiming ? 1 : 0, 1 - Math.exp(-16 * dt));
-  me.swayX *= Math.exp(-9 * dt);
-  me.swayY *= Math.exp(-9 * dt);
 
   if (t - lastMove > 1 / (TICK_RATE * 1.5) && me.tp >= 0) {
     lastMove = t;
@@ -1138,6 +1151,7 @@ function frame(ms) {
   const moment = between();
   if (moment) placeCars(moment.a, moment.b, moment.k, dt, t);
   talk(dt);
+  lookAround(dt);
   control(dt);
   if (moment) placePeople(moment, dt);
   stepPool(dt, hear);
@@ -1157,17 +1171,20 @@ function frame(ms) {
   const dead = status.dead > 0, inCar = riding(), lying = status.rest && status.rest.how !== 'work';
   if (!dead && $('bigTitle').textContent === 'WASTED' && !$('big').hidden) big(null);
   shake = Math.max(0, shake - dt * 1.3);
-  const pace = Math.hypot(me.vx, me.vz), bob = me.grounded && !inCar ? Math.min(1, pace / 5) : 0;
+  const pace = Math.hypot(me.vx, me.vz), bob = me.bob = lerp(me.bob || 0, me.grounded && !inCar ? Math.min(1, pace / 5) : 0, 1 - Math.exp(-10 * dt));
+  me.stairs = inCar || lying ? 0 : (me.stairs || 0) * Math.exp(-14 * dt);
+  const dip = spring(me.dip ||= [0, 0], 0, dt);
+  me.tip = lerp(me.tip || 0, inCar || dead ? 0 : (me.vx * Math.cos(me.yaw) - me.vz * Math.sin(me.yaw)) * -0.0022, 1 - Math.exp(-8 * dt)); // lean a tiny bit when you walk sideways
   const eye = lying ? 0.32 : inCar ? PLAYER.eye - (dead ? 0.25 : 0) : dead ? 0.35 : status.stun > 0 ? lerp(0.5, eyeHeight(), clamp(1 - status.stun / 0.5, 0, 1)) : eyeHeight();
   me.eyeNow = lerp(me.eyeNow ?? eye, eye, 1 - Math.exp(-13 * dt));
   const lean = inCar ? tilt(me.yaw) : { pitch: 0, roll: 0 };
   if (lying) me.eyeNow = eye;
   // In bed your head is on the pillow, not in the middle of the mattress
   const pillow = lying ? 0.66 : 0;
-  const camera = move(mat(), me.x + Math.sin(me.bedYaw) * pillow, me.y + me.eyeNow + Math.abs(Math.sin(me.walk)) * 0.045 * bob, me.z + Math.cos(me.bedYaw) * pillow);
+  const camera = move(mat(), me.x + Math.sin(me.bedYaw) * pillow, me.y + me.eyeNow + me.stairs + dip + step(me.walk) * 0.04 * bob, me.z + Math.cos(me.bedYaw) * pillow);
   rotY(camera, me.yaw + Math.sin(t * 41) * 0.012 * shake);
   rotX(camera, me.pitch + lean.pitch + Math.sin(t * 53) * 0.012 * shake);
-  rotZ(camera, (dead ? (inCar ? 0.5 : 1.1) : 0) + lean.roll + tilted(t) + Math.sin(t * 37) * 0.02 * shake);
+  rotZ(camera, (dead ? (inCar ? 0.5 : 1.1) : 0) + lean.roll + me.tip + tilted(t) + Math.sin(t * 37) * 0.02 * shake);
   const playing = atTable() && !dead;
   if (playing) camera.set(poolCamera(tilted(t)));
   const hud = carHud();
@@ -1232,7 +1249,7 @@ function frame(ms) {
       lower: Math.max(me.lower, Math.min(1, me.side * 4), me.item === 'walkie' ? 0 : 1 - Math.abs(me.air * 2 - 1)), use: Math.sin(me.use * Math.PI), ready: t > me.tazeAt, lit: status.lit > 0, pour: me.pour = lerp(me.pour || 0, t - (me.pourAt ?? -9) < 0.5 ? 1 : 0, 1 - Math.exp(-14 * dt)),
       reload: me.reloadAt ? clamp((t - me.reloadAt) / reloadTime(), 0, 1) : 0, lost: status.lost,
       swayX: me.swayX * (1 - me.ads * 0.7) + Math.sin(me.walk) * 0.009 * bob * (1 - me.ads),
-      swayY: me.swayY * (1 - me.ads * 0.7) - Math.abs(Math.cos(me.walk)) * 0.011 * bob * (1 - me.ads) + Math.sin(t * 1.6) * 0.0016,
+      swayY: me.swayY * (1 - me.ads * 0.7) - step(me.walk + 1.2) * 0.011 * bob * (1 - me.ads) + Math.sin(t * 1.6) * 0.0016,
     });
     gfx.target = gfx.moving;
   }

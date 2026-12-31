@@ -336,7 +336,7 @@ function frame(ms) {
       item: handItem || null,
       look: { shirt: '#2b3f73', skin: '#e0ac7e' },
       ads: handAds, kick: 0, lower: 0, use: 0, ready: true, reload: 0, lost: false,
-      swayX: 0, swayY: 0,
+      swayX: 0, swayY: 0, pour: 0,
     });
     gfx.target = gfx.moving;
   } else if (view === 'cars') {

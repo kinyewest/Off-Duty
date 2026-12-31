@@ -1,5 +1,5 @@
 // People and items, built out of simple shapes. Everything faces -z.
-import { mat, copy, move, rotX, rotY, rotZ, scale, rgb } from './math.js';
+import { mat, copy, mul, move, rotX, rotY, rotZ, scale, rgb } from './math.js';
 import { MADE } from './made.js';
 import { face, hairNumber, IRISES } from './faces.js';
 
@@ -605,7 +605,7 @@ function drawArms(r, p, up, { down, lean, s, stride, run, wob, sits, aiming, lon
     body(r, arm, 'plower', longSleeve ? sc : L.skin, side);
     if (side < 0 && p.flags & 4) {
       part(r, arm, 'dome', 0, -0.25, 0, 0.088, 0.055, 0.092, '#b3202c', { rx: Math.PI });
-    } else {
+    } else if (!item || !GRIPS[item]) {
       body(r, move(copy(arm), 0, -0.232, 0), 'phand', L.skin, side);
     }
     if ((p.flags & 3) === 2 || ((p.flags & 3) === 1 && side < 0)) {
@@ -618,6 +618,10 @@ function drawArms(r, p, up, { down, lean, s, stride, run, wob, sits, aiming, lon
       const hand = rotX(move(copy(arm), 0, -0.3, -0.02), calls ? -lift - bend : -Math.PI / 2); // a walkie-talkie stays upright
       if (!LONG.includes(item) && !calls) rotX(hand, item === 'donuts' || item === 'package' ? 0.15 : item === 'cue' ? 1.05 : 0.5);
       drawItem(r, hand, item, { lit: !!(p.flags & 128) });
+      if (GRIPS[item] && !(side < 0 && p.flags & 4)) {
+        const [x, y, z] = holdItem(r, hand, item, L.skin);
+        part(r, hand, 'limb', x * 0.6, y * 0.6, z + 0.02, 0.07, 0.1, 0.07, longSleeve ? sc : L.skin, { rx: Math.PI / 2 });
+      }
     }
   }
 }
@@ -696,15 +700,124 @@ function hat(r, m, L) {
   }
 }
 
+// ---- Hands. Four fingers and a thumb that close around whatever they're holding ----
+// A piece of finger from a to b
+function bone(r, m, a, b, wide, color) {
+  const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], long = Math.hypot(...d), y = d.map((v) => v / long);
+  const up = Math.abs(y[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0];
+  let x = [up[1] * y[2] - up[2] * y[1], up[2] * y[0] - up[0] * y[2], up[0] * y[1] - up[1] * y[0]];
+  const l = Math.hypot(...x); x = x.map((v) => v / l);
+  const z = [x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0]];
+  const k = mul(m, new Float32Array([...x, 0, ...y, 0, ...z, 0, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2, 1]));
+  r.add('limb', scale(k, wide, long + wide * 0.55, wide), color, 0);
+}
+
+// Where the thing you hold is thickest for your fingers: middle x, y, z, then half its width and half its depth.
+// `along`: it points forward, like a flashlight. `across`: a carrying handle. `flat`: it sits on your open hand.
+const GRIPS = {
+  gun: { at: [0, -0.034, 0.012], w: 0.018, d: 0.028, trigger: true },
+  taser: { at: [0, -0.034, 0.012], w: 0.019, d: 0.028, trigger: true },
+  shotgun: { at: [0, -0.03, 0.034], w: 0.02, d: 0.03, trigger: true },
+  tommy: { at: [0, -0.04, 0.014], w: 0.018, d: 0.027, trigger: true },
+  beer: { at: [0, 0.035, -0.03], w: 0.045, d: 0.045 },
+  whiskey: { at: [0, 0.035, -0.03], w: 0.041, d: 0.041 },
+  cocktail: { at: [0, 0.03, -0.03], w: 0.034, d: 0.034 },
+  regret: { at: [0, 0.03, -0.03], w: 0.047, d: 0.047 },
+  water: { at: [0, 0.03, -0.03], w: 0.036, d: 0.036 },
+  coffee: { at: [0, 0.025, -0.025], w: 0.037, d: 0.037 },
+  soda: { at: [0, 0.025, -0.03], w: 0.035, d: 0.035 },
+  hotdog: { at: [0, 0.01, -0.03], w: 0.045, d: 0.034 },
+  zoomies: { at: [0, 0.02, -0.025], w: 0.03, d: 0.03 },
+  moongum: { at: [0, 0.012, -0.02], w: 0.031, d: 0.014 },
+  numbskulls: { at: [0, 0.01, -0.025], w: 0.042, d: 0.024 },
+  cash: { at: [0, 0.0, -0.02], w: 0.036, d: 0.018 },
+  wallet: { at: [0, 0.01, -0.02], w: 0.061, d: 0.014 },
+  walkie: { at: [0, 0.0, -0.01], w: 0.032, d: 0.022 },
+  scanner: { at: [0, 0.01, -0.012], w: 0.045, d: 0.022 },
+  cutters: { at: [0, -0.03, -0.03], w: 0.038, d: 0.013 },
+  cuffs: { at: [0, 0.0, -0.03], w: 0.012, d: 0.012 },
+  key: { at: [0, 0.0, -0.02], w: 0.014, d: 0.01 },
+  paperclip: { at: [0, -0.005, -0.02], w: 0.014, d: 0.008 },
+  darts: { at: [0, 0.018, -0.045], w: 0.009, d: 0.009 },
+  hand: { at: [0, -0.005, -0.02], w: 0.033, d: 0.022 },
+  torch: { at: [0, 0.03, -0.04], w: 0.022, d: 0.022, along: true },
+  cue: { at: [0, 0.02, 0.05], w: 0.018, d: 0.018, along: true },
+  gascan: { at: [0, 0.012, 0], w: 0.014, d: 0.014, along: true },
+  boombox: { at: [0, 0.026, -0.03], w: 0.015, d: 0.01, across: true },
+  donuts: { flat: 0.032 }, package: { flat: 0.024 }, matches: { flat: 0.016 },
+};
+const SUPPORT = { // the other hand on a gun
+  gun: { at: [0, -0.044, 0.004], w: 0.036, d: 0.04, left: true, over: true },
+  shotgun: { at: [0, 0.034, -0.33], w: 0.027, d: 0.027, along: true, left: true, side: true },
+  tommy: { at: [0, -0.014, -0.315], w: 0.018, d: 0.023, left: true },
+};
+
+// Closes a hand around something. Answers where the wrist is.
+function grip(r, m, g, skin, back = 0) {
+  const [x, y, z] = g.at, { w, d } = g, k = move(copy(m), x, y, z + back), dark = tint(skin, 0.93);
+  if (g.left) scale(k, -1, 1, 1);
+  if (g.across) scale(rotY(k, -Math.PI / 2), 1, -1, 1);
+  if (g.along || g.across) rotX(k, -Math.PI / 2);
+  const T = 0.0225, near = w < 0.012 ? -0.004 : -Math.min(w, 0.03);
+  for (let i = 0; i < 4; i++) {
+    const h = (1.5 - i) * 0.0215, c = i % 2 ? dark : skin, t = T * [0.98, 1.04, 1, 0.88][i], o = t * 0.4;
+    const knuckle = [w + o + 0.003, h + 0.002, d * 0.35 + 0.006];
+    if (g.trigger && !i) {
+      // One finger where it shouldn't be yet
+      bone(r, k, [w * 0.7, h + 0.01, -d - 0.046], [w + o, h + 0.004, -d * 0.3], t * 0.92, c);
+      continue;
+    }
+    const bend = [w + o, h, -d - o * 0.6], over = [near, h, -d - o];
+    bone(r, k, bend, knuckle, t, c);
+    bone(r, k, over, bend, t * 0.95, c);
+    if (w >= 0.012) bone(r, k, [-w - o * 0.8, h, -d * 0.45], over, t * 0.88, c);
+  }
+  // The palm goes around the back, and the thumb over the top
+  part(r, k, 'bevel', w + 0.012, -0.004, d * 0.6 + 0.014, 0.034, 0.088, 0.05, skin, { ry: 0.35 });
+  if (!g.over) part(r, k, 'bevel', w * 0.55 + 0.006, -0.008, d + 0.014, w + 0.034, 0.08, 0.03, skin);
+  const top = g.side ? 0.03 : 0.042, base = [w * 0.6, top - 0.012, d + 0.014];
+  const joint = [-w * 0.45 - 0.004, top + 0.004, d + 0.011];
+  bone(r, k, joint, base, 0.027, skin);
+  bone(r, k, [-w - 0.007, top + 0.008, d * 0.2 - 0.012], joint, 0.023, skin);
+  const wrist = g.along ? [w * 0.7 + 0.008, 0, 0.055] : g.across ? [0.01, 0.0, 0.055] : [w * 0.7 + 0.008, -0.034, d + 0.03];
+  return [x + (g.left ? -1 : 1) * wrist[0], y + wrist[1], z + back + wrist[2]];
+}
+
+// An open hand, palm down
+function openHand(r, m, skin) {
+  const dark = tint(skin, 0.93);
+  part(r, m, 'bevel', 0, -0.035, 0.012, 0.09, 0.034, 0.1, skin);
+  for (let i = 0; i < 4; i++) {
+    const f = rotY(rotX(move(copy(m), -0.033 + i * 0.022, -0.032, -0.038), 0.1), (1.5 - i) * 0.09), long = [0.072, 0.084, 0.079, 0.06][i], c = i % 2 ? dark : skin;
+    part(r, f, 'limb', 0, 0, -long * 0.4, 0.0225, long, 0.024, c, { rx: Math.PI / 2 });
+    part(r, f, 'limb', 0, -0.007, -long * 0.95, 0.0205, long * 0.62, 0.022, c, { rx: Math.PI / 2 - 0.3 });
+  }
+  const th = rotY(move(copy(m), -0.046, -0.038, 0.022), 0.75);
+  part(r, th, 'limb', 0, 0, -0.03, 0.026, 0.082, 0.028, skin, { rx: Math.PI / 2 });
+  return [0.01, -0.06, 0.08];
+}
+
+// The hand that goes with an item, or an empty one. Answers where the wrist is.
+export function holdItem(r, m, item, skin) {
+  const g = GRIPS[item];
+  if (!g) return openHand(r, m, skin);
+  if (!g.flat) return grip(r, m, g, skin);
+  const [x, y, z] = openHand(r, move(copy(m), 0, g.flat, -0.03), skin);
+  return [x, y + g.flat, z - 0.03];
+}
+// Pinched between your fingers, like a cuff you're about to put on somebody
+export const pinch = (r, m, skin) => grip(r, m, { at: [0, 0, 0], w: 0.009, d: 0.012 }, skin);
+
 // What you see of yourself: your right arm (and left, on guns) and whatever you're holding.
 export function drawHands(r, camera, v) {
   const m = copy(camera);
   const aiming = LONG.includes(v.item), long = BOTH_HANDS.includes(v.item);
   const a = v.ads;
+  rotX(rotY(m, v.swayX * 1.6 * (1 - a)), v.swayY * -1.2 * (1 - a)); // your hands turn a little later than you do
   move(m, 0.17 * (1 - a) + v.swayX, -0.15 * (1 - a) - (v.item === 'tommy' ? 0.112 : long ? 0.097 : 0.0915) * a + v.swayY - v.lower * 0.35, -0.42 + 0.02 * a + v.kick * 0.07);
   rotX(m, v.kick * 0.22 - v.lower * 0.9 + (v.reload > 0 ? Math.sin(v.reload * Math.PI) * 0.45 : 0));
   rotZ(m, v.reload > 0 ? Math.sin(v.reload * Math.PI) * 0.5 : 0);
-  if (!v.item) { move(m, 0.05, -0.05, 0); rotX(m, 0.12); rotY(m, 0.22); rotZ(m, 0.35); }
+  if (!v.item) { move(m, 0.01, 0.045, -0.05); rotX(m, 0.3); rotY(m, 0.3); rotZ(m, 0.3); }
   else if (v.item === 'cue') { rotY(m, 0.2 - (v.use || 0) * 1.4); rotX(m, 0.85 - (v.use || 0) * 0.85); move(m, 0, 0, -(v.use || 0) * 0.15); }
   else if (v.item === 'darts') { move(m, -0.02, 0.05 + (v.pull || 0) * 0.05, (v.pull || 0) * 0.12 - (v.use || 0) * 0.24); rotX(m, (v.use || 0) * -0.2); }
   else if (v.item === 'gascan') { move(m, 0.02, 0.05 + v.pour * 0.13, -0.16); rotY(m, 0.25); rotX(m, -v.pour * 0.95); }
@@ -714,33 +827,19 @@ export function drawHands(r, camera, v) {
   const drop = v.reload > 0.12 && v.reload < 0.72 ? (v.reload < 0.42 ? (v.reload - 0.12) / 0.3 : (0.72 - v.reload) / 0.3) : 0;
   if (v.item) drawItem(r, m, v.item, { slide: v.kick * 0.045, mag: drop * 0.24, ready: v.ready, lit: v.lit });
   // Crisp flat-shaded low-poly right hand & arm
-  if (v.item) part(r, m, 'hand', 0.004, -0.035, 0.03, 0.064, 0.092, 0.078, skin);
-  else {
-    // Nothing in it: just your hand, held out
-    part(r, m, 'bevel', 0, -0.035, 0.012, 0.086, 0.034, 0.1, skin);
-    for (let i = 0; i < 4; i++) {
-      const f = rotY(rotX(move(copy(m), -0.031 + i * 0.0208, -0.032, -0.038), 0.1), (1.5 - i) * 0.07), long = [0.072, 0.084, 0.079, 0.06][i];
-      part(r, f, 'limb', 0, 0, -long * 0.4, 0.021, long, 0.023, skin, { rx: Math.PI / 2 });
-      part(r, f, 'limb', 0, -0.007, -long * 0.95, 0.019, long * 0.62, 0.021, skin, { rx: Math.PI / 2 - 0.3 });
-    }
-    const th = rotY(move(copy(m), -0.046, -0.038, 0.022), 0.75);
-    part(r, th, 'limb', 0, 0, -0.03, 0.025, 0.082, 0.027, skin, { rx: Math.PI / 2 });
-  }
-  if (aiming) {
-    for (let i = 0; i < 3; i++) part(r, m, 'bevel', -0.003, -0.012 - i * 0.021, -0.016 + i * 0.005, 0.056, 0.02, 0.034, skin);
-    part(r, m, 'bevel', -0.02, 0.012, -0.012, 0.018, 0.022, 0.066, skin);
-  } else if (v.item) part(r, m, 'bevel', -0.022, 0.02, 0.016, 0.022, 0.066, 0.026, skin);
-  const arm = rotX(rotY(move(copy(m), 0.01, -0.06, 0.08), 0.16), 0.5);
-  part(r, arm, 'limb', 0, 0, 0.1, 0.074, 0.26, 0.078, skin, { rx: Math.PI / 2 });
+  const [wx, wy, wz] = holdItem(r, m, v.item, skin);
+  const arm = rotX(rotY(move(copy(m), wx, wy, wz), 0.16), 0.5);
+  part(r, arm, 'limb', 0, 0, 0.1, 0.07, 0.26, 0.074, skin, { rx: Math.PI / 2 });
   part(r, arm, 'cyl', 0, 0, 0.175, 0.088, 0.026, 0.092, cuff, { rx: Math.PI / 2 });
   part(r, arm, 'limb', 0, 0, 0.31, 0.116, 0.32, 0.12, sleeve, { rx: Math.PI / 2 });
   if (aiming && !v.lost) {
-    const l = long ? move(copy(m), -0.006, (v.item === 'tommy' ? -0.03 : -0.012) - drop * 0.12, (v.item === 'tommy' ? -0.3 : -0.33) + v.kick * 0.07 + drop * 0.22) : move(copy(m), -0.02 - drop * 0.02, -0.055 - drop * 0.24, -0.002);
-    part(r, l, 'hand', -0.012, 0, 0, 0.062, 0.076, 0.076, skin);
-    const la = rotX(rotY(move(l, -0.03, -0.02, 0.04), -0.5), 0.5);
-    part(r, la, 'limb', 0, 0, 0.11, 0.072, 0.26, 0.076, skin, { rx: Math.PI / 2 });
-    part(r, la, 'cyl', 0, 0, 0.06, 0.078, 0.022, 0.082, '#22242c', { rx: Math.PI / 2 }); // wristwatch band
-    part(r, la, 'box', 0, 0.04, 0.06, 0.028, 0.008, 0.03, '#e8edf5'); // watch face
+    // The other hand: under the front of a long gun, or wrapped around the first one
+    const l = move(copy(m), 0, -drop * (long ? 0.12 : 0.24), long ? drop * 0.22 : 0);
+    const [lx, ly, lz] = grip(r, l, SUPPORT[v.item] || SUPPORT.gun, skin, v.item === 'shotgun' ? v.kick * 0.072 : 0);
+    const la = rotX(rotY(move(l, lx, ly, lz), -0.5), 0.5);
+    part(r, la, 'limb', 0, 0, 0.1, 0.07, 0.26, 0.074, skin, { rx: Math.PI / 2 });
+    part(r, la, 'cyl', 0, 0, 0.07, 0.078, 0.022, 0.082, '#22242c', { rx: Math.PI / 2 }); // wristwatch band
+    part(r, la, 'box', 0, 0.04, 0.07, 0.028, 0.008, 0.03, '#e8edf5'); // watch face
     part(r, la, 'cyl', 0, 0, 0.185, 0.086, 0.026, 0.09, cuff, { rx: Math.PI / 2 });
     part(r, la, 'limb', 0, 0, 0.32, 0.114, 0.32, 0.118, sleeve, { rx: Math.PI / 2 });
   }
