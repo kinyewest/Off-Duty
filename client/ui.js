@@ -328,7 +328,24 @@ export function hitMark(head) {
 export const gooed = () => $('goo').animate([{ opacity: 0.97, transform: 'none' }, { opacity: 0.9, offset: 0.5, transform: 'translateY(4%)' }, { opacity: 0, transform: 'translateY(16%)' }], 4000);
 export const pain = () => $('pain').animate([{ opacity: 1 }, { opacity: 0 }], 550);
 
-// ---- Name tags and speech bubbles, stuck to people in the 3D world ------------------------
+// ---- Subtitles: who's talking, and what they say -----------------------------------------
+const lines = new Map();
+export function drawSubtitles(list) {
+  const live = new Set();
+  for (const { key, who, text, cop } of list) {
+    live.add(key);
+    if (lines.has(key)) continue;
+    const p = document.createElement('p'), b = document.createElement('b');
+    p.className = cop ? 'cop' : '';
+    b.textContent = `${who}:`;
+    p.append(b, text);
+    $('subs').append(p); // the newest one goes at the bottom
+    lines.set(key, p);
+  }
+  for (const [k, el] of lines) if (!live.has(k)) { el.remove(); lines.delete(k); }
+}
+
+// ---- Name tags, stuck to people in the 3D world ------------------------------------------
 const tags = new Map();
 export function drawTags(list, vp) {
   const w = innerWidth, h = innerHeight, live = new Set();
@@ -344,12 +361,7 @@ export function drawTags(list, vp) {
       tags.set(t.key, el);
     }
     if (el.className !== t.kind) el.className = t.kind;
-    const id = `${t.who || ''}|${t.text}`;
-    if (el.dataset.id !== id) {
-      el.dataset.id = id;
-      el.textContent = t.text;
-      if (t.who) { const s = document.createElement('small'); s.textContent = t.who; el.prepend(s); }
-    }
+    if (el.textContent !== t.text) el.textContent = t.text;
     el.style.transform = `translate(${((x + 1) / 2) * w}px, ${((1 - y) / 2) * h}px) translate(-50%, -100%)`;
   }
   for (const [k, el] of tags) if (!live.has(k)) { el.remove(); tags.delete(k); }

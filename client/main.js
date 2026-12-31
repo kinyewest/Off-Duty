@@ -22,7 +22,7 @@ import { fireMessages, clearFire, drawFire, peekFire } from './fire.js';
 import { barMessages, clearBar, leaveTable, aimPool, stepPool, playPool, poolCamera, drawTable, drawDarts, dartTags, drawBooms, peekBar } from './bar.js';
 import { openSlots, closeSlots, slotsOpen } from './slots.js';
 import { tipsy, soberUp, drift, tilted, stretched, stumble, steering, drawBuzz } from './buzz.js';
-import { $, setupBag, drawSlots, resetBag, feed, big, blackout, drawStatus, drawRide, drawClock, drawJob, drawRest, drawGoal, dayCard, prompt, hitMark, pain, gooed, pop, dollars, drawTags, drawVoices, drawVolumes } from './ui.js';
+import { $, setupBag, drawSlots, resetBag, feed, big, blackout, drawStatus, drawRide, drawClock, drawJob, drawRest, drawGoal, dayCard, prompt, hitMark, pain, gooed, pop, dollars, drawTags, drawSubtitles, drawVoices, drawVolumes } from './ui.js';
 import { setupShop, openShop, closeShop, shopping, shopKey } from './shop.js';
 import { busy, cuffing, cuffTarget, talkingTo, stopGames, startCuff, endCuff, drawCuffing, aimCuff, startPick, pressPick, startTalk, gameKey, stepGames, peek } from './games.js';
 
@@ -107,7 +107,7 @@ let roster = new Map();
 let snaps = [], clockGap = null, delay = DELAY[0], bumpy = 0, items = [];
 const EMPTY = { slots: [], sel: 0, cash: 0, card: 0, whose: '', debt: 0, frozen: false };
 let inv = EMPTY, status = null;
-let effects = [], bubbles = new Map(), aimed = null, left = false;
+let effects = [], said = new Map(), aimed = null, left = false;
 const keys = new Set();
 let friends = new Map(), jobsDone = 0, records = {}, loves = []; // see server/friends.js and server/bar.js
 let tipped = false; // you know how to talk to your friends
@@ -246,7 +246,7 @@ const send = (m) => { if (ws?.readyState === 1) ws.send(JSON.stringify(m)); };
 function enter(m) {
   me = newMe(m);
   people = new Map(m.people.map((p) => [p.id, person(p)]));
-  roster.clear(); bubbles.clear();
+  roster.clear(); said.clear();
   snaps = []; clockGap = null; delay = DELAY[0]; bumpy = 0; items = []; effects = []; status = null; left = kicked = false;
   links = []; strain = 0; upAt = 0; inv = EMPTY;
   friends = new Map(); jobsDone = 0; records = {}; loves = []; tipped = false;
@@ -352,7 +352,8 @@ const on = {
   say(m) {
     const p = people.get(m.id);
     if (!p) return;
-    bubbles.set(m.id, { text: m.text, until: now() + 2.2 + m.text.length * 0.045 });
+    said.delete(m.id); // so whoever spoke last is last
+    said.set(m.id, { key: `${m.id}-${now()}`, text: m.text, from: now(), until: now() + 2.2 + m.text.length * 0.045 });
     play(/[A-Z]{4}/.test(m.text) ? 'scream' : 'talk', hear(p.x, p.z), 0.5, 22);
   },
   shot(m) {
@@ -455,7 +456,7 @@ const on = {
     blackout(null);
     stopGames();
     closeBag();
-    bubbles.clear();
+    said.clear();
     effects = [];
     dayCard(m);
     upAt = now() + 1.8;
@@ -1206,15 +1207,20 @@ function frame(ms) {
   const tags = [];
   for (const [id, p] of people) {
     if (!p.shown) continue;
-    if (gfx.sees(p.x, p.y + 0.9, p.z, 1.5, 2)) drawPerson(gfx, { ...p, id, t, voice: voiceOf(id), hideArms: cuffTarget() === id });
+    const d = Math.hypot(p.x - me.x, p.z - me.z), line = said.get(id);
+    const mouth = line && t - line.from < 0.4 + line.text.length * 0.05 ? 0.4 + Math.sin(t * 23) * 0.35 : 0;
+    if (gfx.sees(p.x, p.y + 0.9, p.z, 1.5, 2)) drawPerson(gfx, { ...p, id, t, voice: voiceOf(id) || mouth, hideArms: cuffTarget() === id });
     const top = p.y + (['dead', 'stun', 'sleep'].includes(p.pose) ? 0.8 : p.pose === 'sit' ? 1.6 : 2.05);
-    const d = Math.hypot(p.x - me.x, p.z - me.z), b = bubbles.get(id);
-    // You can only read what people say if you see them. In Dale's back room you can hear the bar through the wall.
-    if (b && b.until > t && d < 26 && ((d < 14 && inBack(me.x, me.z)) || canSee(me.x, me.y + me.eyeNow, me.z, p.x, p.y + 1.7, p.z, city.solids))) tags.push({ key: `b${id}`, kind: 'bubble', who: p.card.kind === 'player' ? '' : p.card.name, text: b.text, x: p.x, y: top, z: p.z });
+    // You only get what people say if nothing is in the way. In Dale's back room you can hear the bar through the wall.
+    // Once you've started reading a line, you get to finish it.
+    if (line && line.until > t && d < 26) line.heard ||= (d < 14 && inBack(me.x, me.z)) || canSee(me.x, me.y + me.eyeNow, me.z, p.x, p.y + 1.7, p.z, city.solids);
+    if (line) line.near = d < 30;
     if (me.item === 'scanner' && p.card.kind === 'cop' && p.pose !== 'dead') tags.push({ key: `r${id}`, kind: 'radar', text: `${p.card.name} · ${Math.round(d)} m`, x: p.x, y: top, z: p.z });
     if (p.card.kind === 'player') tags.push({ key: `n${id}`, kind: isTalking(id) ? 'name loud' : 'name', text: p.pose === 'sleep' ? `${p.card.name} · zzz` : p.card.name, x: p.x, y: top, z: p.z });
   }
-  for (const [id, b] of bubbles) if (b.until < t) bubbles.delete(id);
+  for (const [id, line] of said) if (line.until < t) said.delete(id);
+  // Three at a time, or you'd never keep up
+  drawSubtitles([...said].filter(([id, line]) => line.heard && line.near && people.has(id)).slice(-3).map(([id, line]) => ({ ...line, who: people.get(id).card.name, cop: people.get(id).card.kind === 'cop' })));
   loves = loves.filter((l) => t - l.t < 1.3);
   loves.forEach((l) => { const p = people.get(l.id); if (p?.shown) tags.push({ key: `h${l.t}${l.id}`, kind: l.up ? 'heart' : 'heart broken', text: l.up ? '♥' : '♥', x: p.x, y: p.y + 2.25 + (t - l.t) * 0.45, z: p.z }); });
   tags.push(...(inBar(me.x, me.z) ? dartTags(t, me) : []));

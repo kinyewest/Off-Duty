@@ -89,11 +89,17 @@ label input, label select { color: var(--ink); }
 
 #hud { position: fixed; inset: 0; pointer-events: none; text-shadow: 0 2px 4px rgb(0 0 0 / 0.7); }
 #tags { position: absolute; inset: 0; overflow: hidden; }
-.name, .bubble { position: absolute; left: 0; top: 0; white-space: nowrap; will-change: transform; }
+.name { position: absolute; left: 0; top: 0; white-space: nowrap; will-change: transform; }
 .name { font-size: 0.9rem; font-weight: 800; }
-.bubble { background: var(--ink); color: var(--night); text-shadow: none; border-radius: 12px; padding: 5px 12px; font-size: 0.95rem; font-weight: 800; }
 .radar { position: absolute; left: 0; top: 0; padding: 2px 9px; border-radius: 9px; font-size: 0.85rem; font-weight: 800; white-space: nowrap; background: rgb(15 58 38 / 0.85); color: #5cff9a; will-change: transform; }
-.bubble small { display: block; font-size: 0.72rem; font-weight: 700; color: #7a5266; }
+/* What people say, just above your pockets */
+#subs { position: absolute; left: 50%; bottom: 122px; transform: translateX(-50%); width: min(980px, 94vw); display: grid; gap: 3px; justify-items: center; }
+#subs p { padding: 2px 13px 4px; border-radius: 8px; background: rgb(10 8 20 / 0.72); font-size: 1.05rem; line-height: 1.3; text-align: center; text-wrap: balance; }
+#subs b { margin-right: 0.45em; color: var(--gold); }
+#subs .cop b { color: #8fc1ff; }
+#hud:has(#stuck:not([hidden])) #subs { bottom: 212px; }
+body:has(#mini:not([hidden]):not(.top)) #subs { bottom: 250px; }
+body:has(#talk:not([hidden])) #subs { display: none; }
 #cross { position: absolute; left: 50%; top: 50%; --gap: 6px; }
 #cross i { position: absolute; background: #fff; box-shadow: 0 0 2px #000; }
 #cross i:nth-child(1) { width: 2px; height: 7px; left: -1px; top: calc(-7px - var(--gap)); }
