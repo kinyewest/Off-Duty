@@ -20,7 +20,7 @@ import { lairAt } from '../shared/town.js';
 const DT = 1 / 20;
 function play(save = null, { start = 'night', ...o } = {}) {
   const log = [];
-  const sim = new Sim({ seed: 11, save, peds: 6, cops: 0, jailer: false, traffic: 0, parked: false, start, send: (id, m) => log.push({ ...m, to: id }), ...o });
+  const sim = new Sim({ seed: 11, save, finds: false, peds: 6, cops: 0, jailer: false, traffic: 0, parked: false, start, send: (id, m) => log.push({ ...m, to: id }), ...o });
   const join = (name, host = false) => sim.players.get(sim.addPlayer(name, host));
   const run = (s) => { for (let i = 0; i < Math.round(s / DT); i++) sim.step(DT); };
   const card = (p) => log.filter((m) => m.t === 'day' && m.to === p.id).at(-1);

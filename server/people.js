@@ -163,6 +163,8 @@ export const SHOUTS = {
   fire: ['I\'M ON FIRE!', 'HOT HOT HOT HOT!', 'STOP DROP AND WHAT?!', 'MY EYEBROWS!', 'IT BURNS! IT ACTUALLY BURNS!'],
   splutter: ['That\'s not a good sound.', 'Why does it smell like lunch?', 'Come on, start... uh oh.'],
   pukedOn: ['MY FACE! IT\'S ON MY FACE!', 'IS THAT A HOT DOG?!', 'IT\'S IN MY MOUTH!', 'WHY IS IT WARM?!', 'This was a NEW SHIRT!'],
+  gunked: ['IS THAT FROM THE SEWER?!', 'IT\'S IN MY EARS!', 'THERE\'S A FISH IN MY SHIRT!', 'I JUST HAD A SHOWER! IN MARCH!', 'WHY IS IT CHUNKY?!', 'SOMETHING IN IT IS MOVING!'],
+  smell: ['Did you just come out of the GROUND?', 'What is that SMELL?', 'Is that... you?', 'Sewer people. I KNEW it.'],
   gross: ['EW!', 'Oh, that\'s nice. That\'s real nice.', 'On my SHOES?!', 'Somebody get a mop!'],
 };
 

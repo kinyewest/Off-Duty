@@ -5,6 +5,7 @@ import { buildCity, inBar, inBack, inStation, groundHeight, setCellDoor, setBack
 import { FLATS, inHome } from '../shared/home.js';
 import { SHOPS, inStore } from '../shared/shops.js';
 import { hideout, inLaundry, lairAt } from '../shared/town.js';
+import { above, inSewer, manhole } from '../shared/sewer.js';
 import { legs } from '../shared/buzz.js';
 import { DART } from '../shared/darts.js';
 import { POOL } from '../shared/pool.js';
@@ -19,6 +20,7 @@ import { hostOnline, joinOnline } from './online.js';
 import { setupVoice, voiceKey, wantsRadio, stepVoice, leaveVoice, hearFriend, micState, voiceOf, isTalking, overRadio, testMic, micTested, changeMic, listMics, peekVoice } from './voice.js';
 import { setupCars, showroom, startCars, setRide, riding, driving, stopDriving, sitDown, tilt, seated, carOf, placeCars, driveCar, bumped, pushOut, aimAtCar, aimAtTank, ownedCars, carMessages, poseCars, drawCars, hearCars, carHud, peekCars } from './cars.js';
 import { fireMessages, clearFire, drawFire, peekFire } from './fire.js';
+import { drawSewer, splashOf, wayUp, wading, nice, GUNKY } from './sewer.js';
 import { barMessages, clearBar, leaveTable, aimPool, stepPool, playPool, poolCamera, drawTable, drawDarts, dartTags, drawBooms, peekBar } from './bar.js';
 import { openSlots, closeSlots, slotsOpen } from './slots.js';
 import { tipsy, soberUp, drift, tilted, stretched, stumble, steering, drawBuzz } from './buzz.js';
@@ -421,9 +423,20 @@ const on = {
   goo(m) {
     const p = at(m.id);
     if (!p) return;
-    burst([p.x, p.y + 1.3, p.z], '#a8b84a', 14);
-    effects.push({ kind: 'puddle', color: '#a8b84a', x: p.x, z: p.z, t: 0, life: 40 });
+    const color = m.gunk ? GUNKY[0] : '#a8b84a';
+    burst([p.x, p.y + 1.3, p.z], color, 14);
+    if (!wading(p)) effects.push({ kind: 'puddle', color, x: p.x, z: p.z, t: 0, life: 40 });
     if (m.id === me.id) { gooed(); play('splash', null, 0.8); shake = Math.max(shake, 0.6); }
+  },
+  sewer(m) { feed(m.down ? 'You\'re in the sewer. No cop is paid enough to follow you down here' : `You're back on the street: ${nice(m.name)}`); if (m.down && !inv.slots.some((i) => i?.type === 'bucket')) feed('All this gunk, and you didn\'t bring a bucket'); },
+  lid(m) { play('lid', hear(m.x, m.z), 0.7, 30); },
+  scoop(m) { play('scoop', m.id === me.id ? null : hear(m.x, m.z), 0.8, 20); const p = at(m.id); if (p) burst([p.x - Math.sin(p.yaw) * 0.8, p.y + 0.3, p.z - Math.cos(p.yaw) * 0.8], GUNKY[0], 10); },
+  dump(m) {
+    const p = at(m.id), mine = m.id === me.id;
+    play('gunk', mine ? null : hear(m.x, m.z), 0.9, 25);
+    if (!p) return;
+    effects.push(...splashOf(p, mine ? 1.25 : 1));
+    if (!inSewer(m.x, m.z)) for (const [d, s] of [[0, 0], [0.9, 0.5], [0.8, -0.5]]) effects.push({ kind: 'puddle', color: GUNKY[d ? 1 : 0], x: m.x - Math.sin(p.yaw) * d + Math.cos(p.yaw) * s, z: m.z - Math.cos(p.yaw) * d - Math.sin(p.yaw) * s, t: 0, life: 40 });
   },
   puke(m) {
     const p = at(m.id);
@@ -758,7 +771,7 @@ function control(dt) {
   const pace = Math.hypot(me.vx, me.vz), before = me.walk;
   if (me.grounded && pace > 0.5) {
     me.walk += pace * dt * 2.1;
-    if (Math.floor(before / Math.PI) !== Math.floor(me.walk / Math.PI)) play('step', null, crouching ? 0.06 : 0.16 + pace * 0.03);
+    if (Math.floor(before / Math.PI) !== Math.floor(me.walk / Math.PI)) play(wading(me) ? 'squelch' : 'step', null, crouching ? 0.06 : 0.16 + pace * 0.03);
   }
   finishMove(dt, t, free, crouching);
 }
@@ -849,7 +862,7 @@ function placePeople({ a, b, k }, dt) {
     p.downFor = down ? p.downFor + dt : 0;
     const before = p.walk;
     p.walk += (p.speed * 2.1 + (p.speed > 0.2 ? 1 : 0)) * dt;
-    if (p.speed > 0.4 && Math.floor(before / Math.PI) !== Math.floor(p.walk / Math.PI)) play('step', hear(p.x, p.z), p.speed > 3 ? 0.4 : 0.16, 16);
+    if (p.speed > 0.4 && Math.floor(before / Math.PI) !== Math.floor(p.walk / Math.PI)) play(wading(p) ? 'squelch' : 'step', hear(p.x, p.z), p.speed > 3 ? 0.4 : 0.16, 16);
   }
 }
 
@@ -875,6 +888,9 @@ function spotText(s) {
     return !n || n.pose === 'dead' || n.pose === 'stun' ? 'Empty the register' : n.pose || n.crouch ? '' : SHOPS[s.shop].verb;
   }
   if (s.kind === 'pump') { const can = me.item === 'gascan' && inv.slots[me.sel]; return can && can.gas >= FIRE.can ? 'Your gas can is full' : can ? `Fill up your gas can (${dollars(Math.ceil(((FIRE.can - can.gas) / FIRE.can) * FIRE.fill))})` : `Pour gas on the floor (${dollars(FIRE.splash)})`; }
+  if (s.kind === 'manhole') return 'Climb down into the sewer';
+  if (s.kind === 'ladder') return `Climb up to ${nice(manhole(s.to).name)}`;
+  if (s.kind === 'gunk') return me.item === 'bucket' && !inv.slots[me.sel]?.gunk ? 'Fill your bucket with gunk' : '';
   if (s.kind === 'pipe') return status.leash ? 'Cuff them to this' : '';
   if (s.kind === 'evidence') return 'Open the evidence locker';
   if (s.kind === 'hospital') return status.lost ? 'Get your hand put back on' : 'Hospital';
@@ -1241,6 +1257,7 @@ function frame(ms) {
   if (Math.hypot(me.x - 2, me.z - 13) < 30) { drawTable(gfx, me, playing, t); }
   drawDarts(gfx, t, dt, at);
   drawFire(gfx, t, [camera[12], camera[13], camera[14]], { people, cars: peekCars().cars, me, hear, onFire: status.fire });
+  drawSewer(gfx, me, t, dt, hear);
   if (moment) drawBooms(gfx, moment.a, moment.b, moment.k, t);
 
   const hands = !dead && !lying && !playing && status.stun <= 0 && !(inCar && inCar.seat === 0) && (cuffing() || (status.cuff?.hands !== 2 && status.hold !== 'cuff'));
@@ -1252,7 +1269,7 @@ function frame(ms) {
     gfx.target = gfx.hands;
     drawHands(gfx, camera, {
       item: me.air > 0.5 ? 'walkie' : me.item, look: me.look, ads: me.ads, kick: me.kick, pull: me.pull, talk: me.air,
-      lower: Math.max(me.lower, Math.min(1, me.side * 4), me.item === 'walkie' ? 0 : 1 - Math.abs(me.air * 2 - 1)), use: Math.sin(me.use * Math.PI), ready: t > me.tazeAt, lit: status.lit > 0, pour: me.pour = lerp(me.pour || 0, t - (me.pourAt ?? -9) < 0.5 ? 1 : 0, 1 - Math.exp(-14 * dt)),
+      lower: Math.max(me.lower, Math.min(1, me.side * 4), me.item === 'walkie' ? 0 : 1 - Math.abs(me.air * 2 - 1)), use: Math.sin(me.use * Math.PI), ready: t > me.tazeAt, lit: status.lit > 0, full: !!inv.slots[me.sel]?.gunk, pour: me.pour = lerp(me.pour || 0, t - (me.pourAt ?? -9) < 0.5 ? 1 : 0, 1 - Math.exp(-14 * dt)),
       reload: me.reloadAt ? clamp((t - me.reloadAt) / reloadTime(), 0, 1) : 0, lost: status.lost,
       swayX: me.swayX * (1 - me.ads * 0.7) + Math.sin(me.walk) * 0.009 * bob * (1 - me.ads),
       swayY: me.swayY * (1 - me.ads * 0.7) - step(me.walk + 1.2) * 0.011 * bob * (1 - me.ads) + Math.sin(t * 1.6) * 0.0016,
@@ -1270,33 +1287,33 @@ function frame(ms) {
   drawVoices({ ...voice, open: settings.voice === 'open' }, [...(voice.how === 2 ? ['You'] : []), ...[...roster.values()].filter((p) => overRadio(p.id)).map((p) => p.name)]);
   drawBuzz(status, t);
   drawJob(status.job);
-  const next = goal();
+  const want = goal(), next = wayUp(me, want);
   drawClock(status, next?.text, !morning() && status.clock > DAY.end - 30 || morning() && status.clock > DAY.work - 30);
   drawRest(status.rest);
   drawGoal(next && !status.rest && screen !== 'bag' && screen !== 'shop' && screen !== 'map' && t > upAt ? { ...next, d: Math.hypot(next.x - me.x, next.z - me.z) } : null, vp);
-  const job = errand(t), pin = pinned(), away = pin && Math.hypot(pin.x - me.x, pin.z - me.z);
+  const sent = errand(t), job = wayUp(me, sent), pin = pinned(), away = pin && Math.hypot(pin.x - me.x, pin.z - me.z);
   drawGoal(screen === 'map' ? null : job, vp, 'job');
-  drawGoal(pin && screen === 'play' && !status.rest && me.x < 900 ? { ...pin, d: away } : null, vp, 'pin');
+  drawGoal(pin && screen === 'play' && !status.rest && (me.x < 900 || inSewer(me.x, me.z)) ? wayUp(me, { ...pin, d: away }) : null, vp, 'pin');
   if (pin && away < 5) { setPin(null); feed(`You made it: ${pin.name}`); }
   drawArea(me.x, me.z);
   if (screen === 'map') {
     if (status.dead) setScreen('play');
-    const spot = lairAt(me.x, me.z) || me, inside = me.x > 900;
+    const spot = lairAt(me.x, me.z) || above(me.x, me.z) || me, inside = me.x > 900;
     drawMap([
       ...ownedCars().map((c) => ({ x: c.x, z: c.z, color: '#7bd4a0', car: true, name: c.own === myName() ? 'Your car' : `${c.own}'s car` })),
       ...[...people.values()].filter((p) => p.shown && p.card.kind === 'player' && p.x < 900).map((p) => ({ x: p.x, z: p.z, yaw: p.yaw, name: p.card.name, color: '#ff9dbb' })),
-      { x: spot.x, z: spot.z, yaw: inside ? 0 : me.yaw, name: 'You', color: '#ff5c8a' },
-    ], [next && { ...next, color: '#ffc94d' }, job && { ...job, color: '#ff9dbb' }]);
+      { x: spot.x, z: spot.z, yaw: inside ? 0 : me.yaw, name: inSewer(me.x, me.z) ? 'You, down there' : 'You', color: '#ff5c8a' },
+    ], [want && { ...want, color: '#ffc94d' }, sent && { ...sent, color: '#ff9dbb' }]);
   }
   hearCars(t);
   const aimer = (GUNS[me.item] || me.item === 'taser' || (me.item === 'darts' && me.pull > 0.4)) && inCar?.seat !== 0;
   $('cross').className = aimer ? '' : 'dot';
   $('cross').style.setProperty('--gap', `${({ shotgun: 15, tommy: 7 }[me.item] || 4) + pace * 1.6 + me.kick * 8}px`);
   $('cross').style.opacity = me.ads > 0.6 || dead || playing || busy() || screen === 'shop' ? 0 : 0.9;
-  const hour = (status.clock / 60) % 24, indoors = inBar(me.x, me.z) || inStation(me.x, me.z) || inHome(me.x, me.z) || inStore(me.x, me.z) || inLaundry(me.x, me.z) || !!lairAt(me.x, me.z);
+  const hour = (status.clock / 60) % 24, indoors = inBar(me.x, me.z) || inStation(me.x, me.z) || inHome(me.x, me.z) || inStore(me.x, me.z) || inLaundry(me.x, me.z) || !!lairAt(me.x, me.z), under = inSewer(me.x, me.z);
   ambience({
     playing: true, inside: inBar(me.x, me.z), barDistance: Math.hypot(me.x + 2, me.z - 14) - 8, hot: status.hot,
-    nature: hour > 5 && hour < 12 ? 'birds' : hour > 20 || hour < 5 ? 'crickets' : '', muffled: indoors,
+    nature: under ? '' : hour > 5 && hour < 12 ? 'birds' : hour > 20 || hour < 5 ? 'crickets' : '', muffled: indoors,
   });
 }
 requestAnimationFrame(frame);

@@ -233,6 +233,7 @@ export const moneyMethods = {
     }
     if (it.type === 'gascan') return this.pour(p, it);
     if (it.type === 'matches') return this.strike(p, it);
+    if (it.type === 'bucket') return this.bucket(p, it);
     const slot = p.sel, no = this.swallow(p, it.type);
     if (no) return this.note(p, no);
     this.usedUp(p, slot);

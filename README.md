@@ -103,7 +103,7 @@ Your friends get their things back whenever they join, as long as they use the s
 
 | Store | What it's for |
 |---|---|
-| TIPSY MART | Coffee makes you faster, hot dogs heal you. Also soda, gas cans, matches, paperclips and scratch tickets |
+| TIPSY MART | Coffee makes you faster, hot dogs heal you. Also soda, gas cans, matches, buckets, paperclips and scratch tickets |
 | DONUT EMERGENCY | Donuts. No cop can say no to them |
 | GUNS & BUNS | A shotgun, a bulletproof vest, and buns |
 | MOE'S PAWN (cash) | A police scanner that shows you every cop, and bolt cutters |
@@ -117,8 +117,18 @@ Your friends get their things back whenever they join, as long as they use the s
 | BURGER MORGUE | Hot dogs, coffee and donuts. No burgers |
 | GROUNDS FOR ARREST | Coffee and donuts, downtown |
 | VEST FRIENDS | Bulletproof vests, police scanners and bolt cutters |
-| GAS & SIP | The same snacks, gas cans and matches, and pumps out front |
+| GAS & SIP | The same snacks, gas cans, matches and buckets, and pumps out front |
 | THE CODFATHER (cash) | Bolt cutters, hot dogs, and something long wrapped in newspaper |
+
+## The sewer
+
+- There are ten manholes in the streets, with green dots on the map (M). Press E on one to climb down.
+- It's a lot smaller than the city on top of it, so it's also a quick way across town. Every ladder has a sign that
+  says where it comes out, and your goals and map pin point at the right ladder.
+- Cops don't follow you down there, so it's a good place to be when they're after you.
+- Things wash up in the dry corners every night. Bring a bag.
+- Buy a bucket ($8) at TIPSY MART or GAS & SIP and fill it with gunk: click next to the gunk, or press E on it.
+  Click again to dump it on everybody in front of you. Cops can't see for a while after that, but they know it was you.
 
 ## Gas and fire
 

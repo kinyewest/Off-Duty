@@ -256,6 +256,7 @@ export const nightMethods = {
     for (const id of [...this.downProps.keys()]) this.standUp(id);
     this.booms.clear();
     this.clearFire();
+    this.washUp();
     this.darts.clear();
     this.cellShutsAt = this.backShutsAt = 0;
     this.fixWall(true);

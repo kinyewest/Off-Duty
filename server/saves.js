@@ -10,6 +10,7 @@ import { CARD_LIMIT, DAY, FIRE, GUNS, INVENTORY, ITEMS, MONEY, PLAYER, PLAYER_CO
 import { BACK_SPOTS, CELL_SPOTS, POLICE_DOOR, inCell } from '../shared/city.js';
 import { gapTo } from '../shared/car.js';
 import { RIDES, RIDE_SPOTS, SHOPS } from '../shared/shops.js';
+import { inSewer } from '../shared/sewer.js';
 import { round } from './util.js';
 
 const SLOTS = INVENTORY.hotbar + INVENTORY.bag, RICHEST = 1e9;
@@ -120,6 +121,7 @@ export const saveMethods = {
     }
     const whose = (i) => { if (i && 'owner' in i) i.owner = ids.get(i.owner.toLowerCase()) || 0; return i; };
     for (const o of d.people) { o.inv.forEach(whose); whose(o.stash); o.evidence.forEach(whose); }
+    for (const [id, i] of this.items) if (inSewer(i.x, i.z)) this.items.delete(id); // what washed up is in the save
     for (const [i, x, y, z] of d.items) this.placeItem(whose(i), x, y, z);
     for (const c of d.cars) {
       const home = RIDE_SPOTS.find((s) => s.x === c.home?.x && s.z === c.home?.z) || this.lot();
@@ -155,6 +157,7 @@ function tidyItem(i) {
   if (i.type === 'wallet' && i.cash) it.cash = whole(i.cash, 0, RICHEST);
   if (i.type === 'cash') it.amount = whole(i.amount, 0, RICHEST);
   if (i.type === 'gascan') it.gas = whole(i.gas, 0, FIRE.can);
+  if (i.type === 'bucket') it.gunk = whole(i.gunk, 0, 1);
   if (i.type === 'matches') it.left = whole(i.left, 1, FIRE.matches);
   if (i.type === 'darts') it.n = whole(i.n, 1, 3);
   if (i.type === 'cue') it.hits = whole(i.hits, 0, 99);

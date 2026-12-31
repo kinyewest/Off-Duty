@@ -227,6 +227,14 @@ const SOUNDS = {
   // Walkie-talkies
   radioOn(o) { noise(o, { type: 'bandpass', from: 2600, end: 1700, len: 0.05, vol: 0.9 }); beep(o, { type: 'square', from: 1240, len: 0.07, vol: 0.16, at: 0.04 }); },
   radioOff(o) { noise(o, { type: 'bandpass', from: 1700, end: 2700, len: 0.17, vol: 0.9 }); noise(o, { type: 'bandpass', from: 900, end: 600, len: 0.05, vol: 0.6, at: 0.16 }); },
+  // Down in the sewer
+  squeak(o) { for (let i = 0; i < 3; i++) beep(o, { type: 'triangle', from: 2600 + Math.random() * 900, end: 3400, len: 0.05, vol: 0.4, at: i * 0.08 }); },
+  drip(o) { beep(o, { from: 1300 + Math.random() * 700, end: 480, len: 0.06, vol: 0.6 }); beep(o, { from: 700, end: 300, len: 0.12, vol: 0.2, at: 0.13 }); },
+  blub(o) { beep(o, { from: 110 + Math.random() * 60, end: 260, len: 0.12, vol: 0.8 }); },
+  squelch(o) { noise(o, { type: 'bandpass', from: 380 + Math.random() * 200, end: 950, len: 0.13, vol: 0.9 }); beep(o, { from: 120, end: 210, len: 0.09, vol: 0.4, at: 0.06 }); },
+  lid(o) { SOUNDS.clank(o); noise(o, { type: 'bandpass', from: 900, end: 350, len: 0.5, vol: 0.6, at: 0.08 }); beep(o, { type: 'triangle', from: 210, end: 160, len: 0.5, vol: 0.4, at: 0.5 }); },
+  scoop(o) { SOUNDS.squelch(o); for (let i = 0; i < 4; i++) beep(o, { from: 150 + i * 45, end: 330 + i * 40, len: 0.09, vol: 0.6, at: 0.1 + i * 0.09 }); },
+  gunk(o) { noise(o, { from: 1700, end: 140, len: 0.4, vol: 1 }); for (let i = 0; i < 5; i++) noise(o, { type: 'bandpass', from: 700 + Math.random() * 500, end: 260, len: 0.09, vol: 0.7, at: 0.15 + Math.random() * 0.4 }); },
   // How the night is going
   pills(o) { for (let i = 0; i < 6; i++) noise(o, { type: 'bandpass', from: 5200, end: 3600, len: 0.03, vol: 0.7, at: i * 0.055 }); SOUNDS.drink(o); },
   puke(o) { for (let i = 0; i < 3; i++) { beep(o, { type: 'sawtooth', from: 150 + Math.random() * 40, end: 70, len: 0.24, vol: 0.4, at: i * 0.3 }); noise(o, { type: 'bandpass', from: 900, end: 300, len: 0.28, vol: 0.8, at: 0.05 + i * 0.3 }); } SOUNDS.splash(o); },

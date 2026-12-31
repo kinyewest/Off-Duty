@@ -2,7 +2,7 @@
 
 export const MAX_PLAYERS = 6; // you + up to 5 friends
 export const TICK_RATE = 20;
-export const NET = 13; // goes up when players with an older version can't join anymore
+export const NET = 14; // goes up when players with an older version can't join anymore
 
 // The city is big, so people nobody can see move to where somebody can. Distances from the closest player.
 export const CROWD = {
@@ -270,6 +270,14 @@ export const VOMIT = {
   blind: 5, // seconds until a cop can see again
   goo: 45, // how long it stays on people
 };
+// What's in the sewer, and what you can do with it if you own a bucket
+export const GUNK = {
+  scoop: 1.8, // how far you can reach into it
+  reach: 3.8, wide: Math.cos((34 * Math.PI) / 180), // where it goes when you dump it
+  blind: 7, // seconds until a cop can see again
+  finds: ['cash', 'cash', 'cash', 'cash', 'cash', 'cash', 'paperclip', 'beer', 'whiskey', 'donuts', 'matches', 'cutters', 'zoomies', 'walkie', 'bucket'], // things that wash up down there
+  cash: [15, 90],
+};
 export const CUE = { reach: 2.1, damage: 22, cooldown: 0.65, snaps: 6 }; // it breaks after this many good hits
 
 // ---- Getting to know people -------------------------------------------------------------
@@ -350,6 +358,7 @@ export const ITEMS = {
   soda: { name: 'Soda', click: 'Click to drink it, or put it in a gas tank' },
   gascan: { name: 'Gas can', click: 'Hold click to pour it out' },
   matches: { name: 'Matches', click: 'Click to light one' },
+  bucket: { name: 'Bucket', click: 'Click by the gunk in the sewer to fill it up' },
   scanner: { name: 'Police scanner' },
   cutters: { name: 'Bolt cutters' },
   beer: { name: 'Beer', click: 'Click to drink it' },

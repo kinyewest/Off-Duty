@@ -7,10 +7,11 @@
 //   p.headUntil       a hangover
 //   p.sick            0 to 100, how close you are to throwing up. p.fullAt is when it got there
 //   p.out             out cold until then
-import { BUZZ, COP, DRINKS, DRUGS, FOOD, FRIENDS, ITEMS, MOB, PLAYER, VOMIT } from '../shared/config.js';
+import { BUZZ, COP, DRINKS, DRUGS, FOOD, FRIENDS, GUNK, ITEMS, MOB, PLAYER, VOMIT } from '../shared/config.js';
 import { inHome } from '../shared/home.js';
 import { wobble } from '../shared/buzz.js';
 import { LOST, lairAt } from '../shared/town.js';
+import { inSewer } from '../shared/sewer.js';
 import { speedOf } from '../shared/car.js';
 import { dist } from './util.js';
 import { SHOUTS } from './people.js';
@@ -93,12 +94,11 @@ export const buzzMethods = {
     if (p.sick >= 100) { if (this.t - p.fullAt > VOMIT.hold && !p.talk) this.puke(p); } // couldn't hold it
     else if (this.t - p.ateAt > VOMIT.settle) p.sick = Math.max(0, p.sick - VOMIT.fade * dt);
     if (!p.spew) return;
-    const fx = -Math.sin(p.yaw), fz = -Math.cos(p.yaw), { got } = p.spew;
-    for (const c of [...this.players.values(), ...this.npcs.values()]) {
-      if (c === p || c.dead || got.has(c.id) || c.car !== p.car) continue;
-      const d = dist(c, p);
-      // Everybody in the car gets some
-      if (!p.car && (d > VOMIT.reach || Math.abs(c.y - p.y) > 1.5 || (d > 0.5 && ((c.x - p.x) * fx + (c.z - p.z) * fz) / d < VOMIT.wide) || !this.sees(p, 1.5, c, c.crouch ? 0.7 : 1.2))) continue;
+    const { got } = p.spew;
+    // Everybody in the car gets some
+    const all = p.car ? [...this.players.values(), ...this.npcs.values()].filter((c) => c !== p && !c.dead && c.car === p.car) : this.inFront(p, VOMIT.reach, VOMIT.wide);
+    for (const c of all) {
+      if (got.has(c.id)) continue;
       got.add(c.id);
       this.pukedOn(p, c);
     }
@@ -108,17 +108,19 @@ export const buzzMethods = {
     if (near) this.say(near, this.of(SHOUTS.gross));
     p.spew = null;
   },
-  pukedOn(p, c) {
+  // `gunk` is for when it came out of a bucket
+  pukedOn(p, c, gunk = false) {
     c.gooUntil = this.t + VOMIT.goo;
-    this.tell({ t: 'goo', id: c.id, by: p.id });
-    if (c.kind === 'player') { this.note(c, `${p.name} threw up on you`); return this.note(p, `You threw up on ${c.name}`); }
+    this.tell({ t: 'goo', id: c.id, by: p.id, gunk });
+    if (c.kind === 'player') { this.note(c, gunk ? `${p.name} dumped a bucket of gunk on you` : `${p.name} threw up on you`); return this.note(p, gunk ? `You got ${c.name} with the gunk` : `You threw up on ${c.name}`); }
     this.upset(p, c, FRIENDS.puked);
     if (c.kind === 'cop') {
       // Right in the eyes. That buys you a few seconds, but they know it was you
-      Object.assign(c, { dazed: this.t + VOMIT.blind, blindUntil: this.t + VOMIT.blind, grab: 0, path: null });
+      const blind = this.t + (gunk ? GUNK : VOMIT).blind;
+      Object.assign(c, { dazed: blind, blindUntil: blind, grab: 0, path: null });
       this.crime(p, 1, c);
     } else if (c.kind === 'ped' && !c.sits && !c.car) this.flee(c, p); // gross, but not worth calling the cops for
-    if (c.stun <= this.t) this.say(c, this.of(SHOUTS.pukedOn)); // last, so it's this and not a scream
+    if (c.stun <= this.t) this.say(c, this.of(gunk ? SHOUTS.gunked : SHOUTS.pukedOn)); // last, so it's this and not a scream
   },
 
   stepBuzz(p, dt) {
@@ -153,7 +155,7 @@ export const buzzMethods = {
   },
   // If you jumped in somewhere with Moon Gum that you can't walk out of: the closest place where you can
   wayOut(p) {
-    if (p.car || p.jail || p.rest || p.pool || p.y > 1.4 || lairAt(p.x, p.z)) return null;
+    if (p.car || p.jail || p.rest || p.pool || p.y > 1.4 || lairAt(p.x, p.z) || inSewer(p.x, p.z)) return null;
     const at = this.nav.point(this.nav.nearest(p.x, p.z));
     return dist(p, at) > 1 || !this.canWalk(p, at) ? at : null;
   },

@@ -4,6 +4,8 @@ import { SHOPS } from '../shared/shops.js';
 import { HOME } from '../shared/home.js';
 import { POLICE, WING } from '../shared/city.js';
 import { LAUNDRY } from '../shared/town.js';
+import { inSewer } from '../shared/sewer.js';
+import { nice, manholes } from './sewer.js';
 import { $ } from './ui.js';
 
 const WIDE = MAP.x1 - MAP.x0, TALL = MAP.z1 - MAP.z0, EDGE = 14; // meters of water and trees around it
@@ -16,12 +18,12 @@ const PLACES = [
   { name: 'Laundromat', x: (LAUNDRY.x0 + LAUNDRY.x1) / 2, z: 42, at: [LAUNDRY.door, 35.6] },
   ...Object.values(SHOPS).filter((s) => !s.street).map((s) => {
     const [dx, dz] = { n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] }[s.face];
-    return { name: nice(s.name), x: s.x - dx * 3, z: s.z - dz * 3, at: [s.x + dx * 1.4, s.z + dz * 1.4] };
+    return { name: named(s.name), x: s.x - dx * 3, z: s.z - dz * 3, at: [s.x + dx * 1.4, s.z + dz * 1.4] };
   }),
 ];
-function nice(s) { return s.toLowerCase().replace(/(^|[\s&])([a-z])/g, (_, a, b) => a + b.toUpperCase()); }
+function named(s) { return s.toLowerCase().replace(/(^|[\s&])([a-z])/g, (_, a, b) => a + b.toUpperCase()); }
 
-let paper, pin = null, city, hover = -1;
+let paper, pin = null, city, hover = -1, hoverAt = null;
 export const pinned = () => pin;
 export function setPin(x, z, name = 'Your pin') {
   pin = x === null ? null : { x, z, name, y: 2.2 };
@@ -42,9 +44,14 @@ export function setupMap(c) {
     return b;
   }));
   $('mapClear').onclick = () => setPin(null);
+  const under = (e) => { const r = $('mapView').getBoundingClientRect(); return [MAP.x0 - EDGE + ((e.clientX - r.left) / r.width) * (WIDE + EDGE * 2), MAP.z0 - EDGE + ((e.clientY - r.top) / r.height) * (TALL + EDGE * 2)]; };
+  $('mapView').onmousemove = (e) => { hoverAt = under(e); };
+  $('mapView').onmouseleave = () => { hoverAt = null; };
   $('mapView').onclick = (e) => {
-    const r = $('mapView').getBoundingClientRect(), x = MAP.x0 - EDGE + ((e.clientX - r.left) / r.width) * (WIDE + EDGE * 2), z = MAP.z0 - EDGE + ((e.clientY - r.top) / r.height) * (TALL + EDGE * 2);
+    const [x, z] = under(e);
     if (pin && Math.hypot(pin.x - x, pin.z - z) < 7) return setPin(null);
+    const hole = manholes.find((h) => Math.hypot(h.x - x, h.z - z) < 6);
+    if (hole) return setPin(hole.x, hole.z, `Manhole: ${nice(hole.name)}`);
     const near = PLACES.map((p) => [Math.hypot(p.x - x, p.z - z), p]).sort((a, b) => a[0] - b[0])[0];
     if (near[0] < 5) return setPin(...near[1].at, near[1].name);
     setPin(Math.min(MAP.x1 - 1, Math.max(MAP.x0 + 1, x)), Math.min(MAP.z1 - 1, Math.max(MAP.z0 + 1, z)));
@@ -88,6 +95,12 @@ export function drawMap(dots, goals) {
   g.drawImage(paper, 0, 0);
   g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
   const label = (text, x, z, c) => { g.font = `800 ${13 * dpr}px "Segoe UI", sans-serif`; const half = g.measureText(text).width / 2 + 4; x = Math.min(w - half, Math.max(half, x)); g.lineWidth = 4 * dpr; g.strokeStyle = '#17122a'; g.strokeText(text, x, z); g.fillStyle = c; g.fillText(text, x, z); };
+  // Manholes. The one you're pointing at says its name
+  for (const h of manholes) {
+    const near = hoverAt && Math.hypot(hoverAt[0] - h.x, hoverAt[1] - h.z) < 6, r = (near ? 7 : 4.5) * dpr;
+    g.beginPath(); g.arc(X(h.x), Z(h.z), r, 0, 7); g.fillStyle = '#a6c03a'; g.strokeStyle = '#17122a'; g.lineWidth = 2 * dpr; g.fill(); g.stroke();
+    if (near) label(`Manhole: ${nice(h.name)}`, X(h.x), Z(h.z) - 16 * dpr, '#c8e05a');
+  }
   PLACES.forEach((p, i) => {
     const on = hover === i || pin?.name === p.name, r = (on ? 11 : 7.5) * dpr;
     g.beginPath(); g.arc(X(p.x), Z(p.z), r, 0, 7); g.fillStyle = on ? '#ffc94d' : '#fff4e2'; g.fill();
@@ -114,7 +127,7 @@ export function drawMap(dots, goals) {
 // Which part of town this is, for the corner of the screen. It speaks up when that changes.
 let area = '';
 export function drawArea(x, z) {
-  const now = x > 900 ? '' : nice(areaAt(x, z)), el = $('area');
+  const now = inSewer(x, z) ? 'The Sewer' : x > 900 ? '' : named(areaAt(x, z)), el = $('area');
   if (now === area) return;
   area = now;
   el.textContent = now;

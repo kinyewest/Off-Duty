@@ -5,6 +5,7 @@ import {
 } from '../shared/config.js';
 import { SHOPS, DALES } from '../shared/shops.js';
 import { REGULARS, lairAt, levelOf } from '../shared/town.js';
+import { above } from '../shared/sewer.js';
 import { legs } from '../shared/buzz.js';
 import { buildCity, seededRandom, SPAWNS, DALE, POLICE_DOOR, inTown, groundHeight, JAILER_POSTS, inCell } from '../shared/city.js';
 import { rayCity, rayPerson, canSee } from '../shared/physics.js';
@@ -23,13 +24,14 @@ import { mobMethods } from './mob.js';
 import { barMethods } from './bar.js';
 import { voiceMethods } from './voice.js';
 import { fireMethods } from './fire.js';
+import { sewerMethods } from './sewer.js';
 import { saveMethods, friendsFirst } from './saves.js';
 
 const SLOTS = INVENTORY.hotbar + INVENTORY.bag;
 
 export class Sim {
   // send(playerId, message) delivers a message to one player. `save` is a game to go on with, see server/saves.js.
-  constructor({ send = () => {}, save = null, seed = Date.now(), peds = PED.count, cops = COP.count, jailer = true, traffic = CAR.traffic, parked = true, keepers = peds > 0, regulars = keepers, start = 'night' } = {}) {
+  constructor({ send = () => {}, save = null, seed = Date.now(), peds = PED.count, cops = COP.count, jailer = true, traffic = CAR.traffic, parked = true, keepers = peds > 0, regulars = keepers, finds = peds > 0, start = 'night' } = {}) {
     this.send = send;
     this.rnd = seededRandom(seed);
     this.t = 1; // never 0, because dead: 0 means alive
@@ -52,6 +54,7 @@ export class Sim {
     this.setupMoney(keepers, seed);
     this.setupBar();
     this.setupFire();
+    this.setupSewer(finds, seed);
     this.dale = this.addNpc('dale', { x: DALE.x, z: DALE.z });
     for (let i = 0; i < peds; i++) this.addNpc('ped', this.somewhere());
     for (let i = 0; i < cops; i++) this.addNpc('cop', this.somewhere());
@@ -137,7 +140,7 @@ export class Sim {
     p.sel = 0;
   }
 
-  makeItem(type, p) { return GUNS[type] ? { type, ammo: GUNS[type].mag } : type === 'gascan' ? { type, gas: 0 } : type === 'matches' ? { type, left: FIRE.matches } : type === 'wallet' ? { type, owner: p.id, name: p.name } : { type }; }
+  makeItem(type, p) { return GUNS[type] ? { type, ammo: GUNS[type].mag } : type === 'gascan' ? { type, gas: 0 } : type === 'bucket' ? { type, gunk: 0 } : type === 'matches' ? { type, left: FIRE.matches } : type === 'wallet' ? { type, owner: p.id, name: p.name } : { type }; }
 
   sendInv(p) {
     const card = this.cardOf(p); // -1 without a card
@@ -615,7 +618,7 @@ export class Sim {
   forget(id) { this.npcs.delete(id); this.tell({ t: 'gone', id }); }
   // How far the closest player is
   closest(x, z) { let best = Infinity; for (const p of this.players.values()) { const at = this.outside(p); best = Math.min(best, Math.hypot(at.x - x, at.z - z)); } return best; }
-  outside(p) { return lairAt(p.x, p.z) || p; } // for somebody in a hideout, that's its front door
+  outside(p) { return lairAt(p.x, p.z) || above(p.x, p.z) || p; } // for somebody in a hideout, that's its front door. In the sewer it's the closest manhole
   hidden(x, z) {
     return ![...this.players.values()].some((p) => { const d = Math.hypot(p.x - x, p.z - z); return d < 30 || (d < 130 && canSee(p.x, p.y + 1.6, p.z, x, 1.4, z, this.city.solids)); });
   }
@@ -984,7 +987,7 @@ export class Sim {
     const people = [];
     for (const c of [...this.players.values(), ...this.npcs.values()]) {
       people.push([c.id, round(c.x), round(c.y), round(c.z), round(c.yaw), round(c.pitch || 0), round(c.speed), this.pose(c), c.crouch ? 1 : 0,
-        (this.cuffs.size && this.handsCuffed(c)) | (c.lost ? 4 : 0) | (c.drunk + c.high > BUZZ.driving ? 8 : 0) | (c.gooUntil > this.t ? 16 : 0) | (c.spew ? 32 : 0) | (c.fireUntil > this.t ? 64 : 0) | (c.litUntil > this.t ? 128 : 0), this.cuffs.size ? this.cuffOf(c)?.id || 0 : 0, c.car, c.seat]);
+        (this.cuffs.size && this.handsCuffed(c)) | (c.lost ? 4 : 0) | (c.drunk + c.high > BUZZ.driving ? 8 : 0) | (c.gooUntil > this.t ? 16 : 0) | (c.spew ? 32 : 0) | (c.fireUntil > this.t ? 64 : 0) | (c.litUntil > this.t ? 128 : 0) | (c.inv && this.held(c)?.gunk ? 256 : 0), this.cuffs.size ? this.cuffOf(c)?.id || 0 : 0, c.car, c.seat]);
     }
     // Cuffs with something on the other end: [who, other person or 0, x, z]
     const links = [];
@@ -1026,7 +1029,7 @@ export class Sim {
   }
 }
 
-Object.assign(Sim.prototype, cuffMethods, jailMethods, carMethods, nightMethods, moneyMethods, buzzMethods, friendMethods, mobMethods, barMethods, fireMethods, voiceMethods, saveMethods);
+Object.assign(Sim.prototype, cuffMethods, jailMethods, carMethods, nightMethods, moneyMethods, buzzMethods, friendMethods, mobMethods, barMethods, fireMethods, sewerMethods, voiceMethods, saveMethods);
 
 // What a player is holding, as other people see it.
 function p2(p) {

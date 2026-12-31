@@ -24,6 +24,7 @@ Object.assign(ICONS, {
   donuts: '<path d="M4 27l8-11h40l8 11v25H4z" fill="#ff9fc4"/><path d="M4 27h56v4H4z" fill="#e0709c"/><circle cx="32" cy="41" r="9" fill="#e0aa62"/><circle cx="32" cy="40" r="8" fill="#fff0f6"/><circle cx="32" cy="41" r="3" fill="#e0709c"/>',
   soda: '<path d="M18 12h28v42H18z" fill="#d8322f"/><path d="M18 27h28v13H18z" fill="#fff4e2"/><path d="M21 6h22l3 6H18zM18 54h28l-3 5H21z" fill="#cfd4e0"/><path d="M23 12h4v42h-4z" fill="#fff" opacity=".35"/>',
   gascan: '<path d="M10 22h34l8 8v30H10z" fill="#d8392f"/><path d="M18 22v-9h20v9h-6v-4h-8v4z" fill="#a52722"/><path d="M44 22l12-14 4 4-11 15z" fill="#e8c454"/><path d="M17 30l24 23M41 30L17 53" stroke="#a52722" stroke-width="4"/>',
+  bucket: '<path d="M14 24C14 2 50 2 50 24" fill="none" stroke="#59607a" stroke-width="4"/><path d="M10 24h44l-6 34H16z" fill="#9aa3b2"/><path d="M8 20h48v8H8z" fill="#c3cad6"/><path d="M13 40h38l-1 5H14z" fill="#7f8797"/>',
   matches: '<path d="M8 32h48v26H8z" fill="#d8a23a"/><path d="M8 50h48v8H8z" fill="#4a2c20"/><path d="M18 14h4v20h-4zm12-4h4v24h-4zm12 4h4v20h-4z" fill="#f1dcae"/><circle cx="20" cy="13" r="5" fill="#c4303b"/><path d="M32-2q9 8 5 14a6 6 0 01-10 0q-3-6 5-14z" fill="#ff9a2e"/><circle cx="44" cy="13" r="5" fill="#c4303b"/>',
   scanner: '<path d="M18 4h3v16h-3z" fill="#8f94a5"/><rect x="13" y="16" width="38" height="44" rx="6" fill="#59607a"/><rect x="18" y="22" width="28" height="19" rx="2" fill="#0f3a26"/><path d="M23 34h3v3h-3zm8-7h3v3h-3zm8 6h3v3h-3z" fill="#5cff9a"/><circle cx="22" cy="50" r="3" fill="#ff5a4f"/><circle cx="32" cy="50" r="3" fill="#ffc94d"/><circle cx="42" cy="50" r="3" fill="#63d471"/>',
   cutters: '<g fill="none" stroke-linecap="round"><path d="M30 30L16 58M34 30l14 28" stroke="#e0533f" stroke-width="7"/><path d="M34 30l-6-14 4-10M30 30l6-14-4-10" stroke="#c3c8d4" stroke-width="6"/></g><circle cx="32" cy="28" r="4" fill="#59607a"/>',
@@ -283,6 +284,7 @@ export function drawStatus(me, item, tazeLeft, inv, strain, cops, friends, onAir
   if (item?.type === 'taser') ammo = `${tazeLeft > 0 ? `${tazeLeft.toFixed(1)}s` : 'READY'}<small>Taser</small>`;
   if (what?.click) ammo = `<small>${what.name}: ${what.click[0].toLowerCase()}${what.click.slice(1)}</small>`;
   if (item?.type === 'gascan') ammo = item.gas ? `${item.gas} / ${FIRE.can}<small>Gas can: hold click to pour it out</small>` : '<small>Your gas can is empty. Fill it up at GAS & SIP</small>'.replace('&', '&amp;');
+  if (item?.type === 'bucket' && item.gunk) ammo = 'FULL<small>Bucket of gunk: click to dump it on somebody</small>';
   if (item?.type === 'matches') ammo = me.lit ? `${me.lit}s<small>Click to drop it, or press E on a gas tank</small>` : `${item.left}<small>Matches: click to light one</small>`;
   if (item?.type === 'wallet') ammo = `${dollars(Math.min(inv.cash, MONEY.tip))}<small>Click to drop it · ${safe(plastic(inv))}</small>`;
   if (item?.type === 'scanner') ammo = `${cops}<small>Police scanner: ${cops === 1 ? 'cop' : 'cops'} out there</small>`;

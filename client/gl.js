@@ -5,6 +5,7 @@ import { BAR, POLICE, WING } from '../shared/city.js';
 import { HOME } from '../shared/home.js';
 import { MART, BANK } from '../shared/shops.js';
 import { LAUNDRY, ROOMS } from '../shared/town.js';
+import { SEWER } from '../shared/sewer.js';
 import { skyAt } from './sky.js';
 import { MADE, FRONT } from './made.js';
 import { paintFaces, SHEET, IRISES } from './faces.js';
@@ -544,7 +545,7 @@ void main() {
     base *= 1.0 - 0.32 * grid(uv / 1.5, 0.012);
   }
 #endif
-  float in1 = ${[BAR, POLICE, { ...WING, z0: 0.4 }, HOME, MART, BANK, LAUNDRY, ROOMS].map(indoors).reduce((a, b) => `max(${a}, ${b})`)};
+  float in1 = ${[BAR, POLICE, { ...WING, z0: 0.4 }, HOME, MART, BANK, LAUNDRY, ROOMS, SEWER].map(indoors).reduce((a, b) => `max(${a}, ${b})`)};
 
   float sun = max(dot(n, uSun), 0.0);
   if (uShadowOn > 0.5 && sun > 0.0) {
@@ -570,7 +571,8 @@ void main() {
   }
   vec3 view = normalize(uEye - vPos);
   vec3 c = base * light + base * glow * 1.8;
-  // Glass reflects a bit of sky
+  // Glass reflects a bit of sky, and there is none in the sewer
+  if (vPos.x > ${SEWER.x0.toFixed(1)}) glass = 0.0;
   if (glass > 0.02) { vec3 r = reflect(-view, n); r.y = abs(r.y) + 0.12; c += glass * sky(normalize(r)) * (0.16 + 0.6 * pow(1.0 - max(dot(n, view), 0.0), 3.0)); }
   c += uUp * 0.2 * pow(1.0 - max(dot(n, view), 0.0), 3.0) * (1.0 - in1);
   float dist = length(uEye - vPos);

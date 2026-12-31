@@ -11,7 +11,7 @@ import { skyAt } from '../client/sky.js';
 const DT = 1 / 20;
 function setup(players = 1, { start = 'morning', cops = 0, peds = 0 } = {}) {
   const log = [];
-  const sim = new Sim({ seed: 5, peds, cops, jailer: false, traffic: 0, start, send: (id, m) => log.push({ to: id, ...m }) });
+  const sim = new Sim({ seed: 5, peds, cops, finds: false, jailer: false, traffic: 0, start, send: (id, m) => log.push({ to: id, ...m }) });
   const ps = Array.from({ length: players }, (_, i) => sim.players.get(sim.addPlayer(`P${i + 1}`)));
   const run = (s) => { for (let i = 0; i < Math.round(s / DT); i++) sim.step(DT); };
   const act = (p, t, o = {}) => sim.input(p.id, { t, ...o });
