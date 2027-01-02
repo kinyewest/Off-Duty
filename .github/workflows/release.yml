@@ -41,4 +41,4 @@ jobs:
         run: |
           # The checkout step can drop the tag's message, so get the tag again.
           git fetch --force origin "refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
-          gh release create "$GITHUB_REF_NAME" dist/OffDuty-*.zip --verify-tag --title "Off Duty $GITHUB_REF_NAME" --notes-from-tag
+          gh release create "$GITHUB_REF_NAME" dist/OffDuty-*.zip --verify-tag --title "Off Duty $GITHUB_REF_NAME: $(node -p "require('./package.json').updateName")" --notes-from-tag

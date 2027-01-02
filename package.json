@@ -1,7 +1,8 @@
 {
   "name": "off-duty",
   "productName": "Off Duty",
-  "version": "0.15.0",
+  "version": "0.16.0",
+  "updateName": "The Quwazi Update",
   "private": true,
   "description": "Off Duty: a first-person multiplayer game about off-duty cops in Tipsy City",
   "type": "module",
